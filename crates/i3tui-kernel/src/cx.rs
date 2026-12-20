@@ -252,6 +252,16 @@ impl Cx {
     /// so go by its size there.
     pub fn use_area(&mut self) -> Rect {
         self.watches_area = true;
+    /// Whether focus is on this container or under it in any view, as
+    /// of this render, whatever the window's focus. For logic that goes
+    /// by where focus is, like a form moving to its next field or
+    /// checking the one you left. Draw focus with [`Focus::shown`]
+    /// instead, so a view that lost the window's focus draws none. Once
+    /// called, focus coming or going renders it again.
+    pub fn use_focus_holds(&mut self) -> bool {
+        self.use_focus().has()
+    }
+
         self.area
     }
 

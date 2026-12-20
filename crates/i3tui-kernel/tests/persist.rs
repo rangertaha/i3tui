@@ -159,7 +159,7 @@ fn persisted_values_come_back_after_restore() {
 
 /// A focusable row that shows `*` while it has focus.
 fn item(cx: &mut Cx, name: &&'static str) -> Element {
-    let mark = if cx.use_focus().has() { "*" } else { " " };
+    let mark = if cx.use_focus_holds() { "*" } else { " " };
     Element::from(Text::new(format!("{mark}{name}"))).focusable(true)
 }
 

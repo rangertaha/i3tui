@@ -83,6 +83,9 @@ pub(crate) struct Node {
     pub(crate) tab_order: i32,
     /// Keeps Tab and clicks inside it once focus is in it.
     pub(crate) focus_scope: bool,
+    /// As a scope, the last node under it that had focus, where a
+    /// request for it goes back to. `None` when it had focus itself.
+    pub(crate) remembered: Option<NodeId>,
     /// A scope that also traps clicks while it's shown.
     pub(crate) modal: bool,
     /// Laid out over the view and drawn on top, in this layer.
@@ -162,6 +165,7 @@ impl Node {
             focusable: false,
             tab_order: 0,
             focus_scope: false,
+            remembered: None,
             modal: false,
             overlay: None,
             watches_focus: false,
@@ -189,6 +193,7 @@ impl Node {
     /// always the newest, so a closure sees what its render saw.
     pub(crate) fn set_input(&mut self, attrs: &mut Attrs) {
         let takes = attrs.on_key.is_some()
+            || attrs.on_key_capture.is_some()
             || attrs.on_click.is_some()
             || attrs.on_mouse.is_some()
             || attrs.on_double_click.is_some()
@@ -199,6 +204,7 @@ impl Node {
             // The box it had is filled again, a render needn't allocate.
             let input = self.input.get_or_insert_default();
             input.on_key = attrs.on_key.take();
+            input.on_key_capture = attrs.on_key_capture.take();
             input.on_click = attrs.on_click.take();
             input.on_mouse = attrs.on_mouse.take();
             input.on_double_click = attrs.on_double_click.take();
@@ -225,6 +231,12 @@ impl Node {
     /// Its key handler.
     pub(crate) fn on_key(&self) -> Option<&Handler<KeyEvent>> {
         self.input.as_ref()?.on_key.as_ref()
+    }
+
+    /// Its key handler that runs before focus's, see
+    /// [`crate::Element::on_key_capture`].
+    pub(crate) fn on_key_capture(&self) -> Option<&Handler<KeyEvent>> {
+        self.input.as_ref()?.on_key_capture.as_ref()
     }
 
     /// Its click handler.
@@ -278,6 +290,7 @@ pub(crate) struct Input {
     pub(crate) on_double_click: Option<Handler<MouseEvent>>,
     pub(crate) on_hover: Option<Rc<dyn Fn(bool)>>,
     pub(crate) on_paste: Option<Handler<str>>,
+    pub(crate) on_key_capture: Option<Handler<KeyEvent>>,
     pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
 }
 

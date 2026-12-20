@@ -30,8 +30,6 @@
 //! - A card's word that its child sits alone in its lines is read through
 //!   `card::framed`, which checks the rect too, so it never reaches a
 //!   grandchild that shares the card.
-//! - A component draws its focus from `Focus::shown`, never `Focus::has`,
-//!   which stays true in a pane you've left.
 
 // Bytes here are bytes: headers, digits and source offsets, nothing drawn.
 #![allow(clippy::disallowed_methods)]
@@ -301,21 +299,6 @@ fn only_a_focused_control_turns_its_value_with_the_wheel() {
     none(
         "a wheel read by hand, use base::turned for a value",
         &found("MouseKind::ScrollUp", &scrollers, |_| false),
-    );
-}
-
-#[test]
-fn focus_is_drawn_from_shown() {
-    // A field's registry moves among fields and checks the one you left
-    // by where focus is, whatever the window's focus.
-    none(
-        "focus drawn from Focus::has, use Focus::shown",
-        &found("focus.has()", &[], |code| {
-            code.contains("e.focus.has()") || code.contains("let has = focus.has()")
-        })
-        .into_iter()
-        .chain(found("use_focus().has()", &[], |_| false))
-        .collect::<Vec<_>>(),
     );
 }
 

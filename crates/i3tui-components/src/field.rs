@@ -214,6 +214,8 @@ struct Entry {
     label: String,
     check: Run,
     focus: Focus,
+    /// Whether focus was on it or in it as of its last render.
+    holds: bool,
 }
 
 /// The fields of a Form or a Stepper's step, in order, so it can check
@@ -267,7 +269,7 @@ impl Registry {
 
     /// Where focus is among the fields, as of their last render.
     fn focused(&self) -> Option<usize> {
-        self.0.borrow().iter().position(|e| e.focus.has())
+        self.0.borrow().iter().position(|e| e.holds)
     }
 
     /// Whether focus is on the last field.
@@ -356,10 +358,10 @@ pub(crate) fn use_field(
     let registry = cx.use_context::<Registry>();
     let status = cx.use_state(Status::default);
     let focus = cx.use_focus();
+    let has = cx.use_focus_holds();
     let id = *cx.use_ref(next_id).borrow();
     let was = cx.use_ref(|| false);
     let seen = cx.use_ref(|| value.to_owned());
-    let has = focus.has();
     if let Some(check) = &check {
         let left = *was.borrow() && !has;
         let changed = *seen.borrow() != value && status.get() != Status::Unchecked;
@@ -390,6 +392,7 @@ pub(crate) fn use_field(
                 }
             }),
             focus,
+            holds: has,
         });
     }
     let gone = registry.clone();
@@ -717,7 +720,7 @@ impl Draw for TextLine {
                 } else if let Some(cell) = buf.cell_mut((x, area.y)) {
                     cell.modifier.insert(Modifier::REVERSED);
                 }
-                cx.set_cursor(x, area.y, CursorShape::Bar);
+                c.cursor_at((x - area.x, 0), CursorShape::Bar);
             }
             return;
         }
@@ -762,7 +765,7 @@ impl Draw for TextLine {
             put(buf, area, x + cursor - left, area.y, "▏", 1, self.bar);
         }
         if cursor >= left && cursor < left + room {
-            cx.set_cursor(x + cursor - left, area.y, CursorShape::Bar);
+            c.cursor_at((x + cursor - left - area.x, 0), CursorShape::Bar);
         }
     }
 

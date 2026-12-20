@@ -37,21 +37,23 @@ impl Focus {
     }
 
     /// Whether focus is on this container or one under it in any view,
-    /// as of this render. For structure, not looks: a shared container
-    /// has it in every view when one view focuses it, and it keeps it
-    /// while the window's focus is away. Draw focus with
-    /// [`Focus::shown`] in a render, or [`DrawCx::focused`] in a leaf.
+    /// as of this render, the window's focus or not. Only the kernel
+    /// reads it: a component asks [`Cx::use_focus_holds`] for logic and
+    /// [`Focus::shown`] for looks.
     ///
-    /// [`DrawCx::focused`]: crate::DrawCx::focused
+    /// [`Cx::use_focus_holds`]: crate::Cx::use_focus_holds
     #[must_use]
-    pub fn has(&self) -> bool {
+    pub(crate) fn has(&self) -> bool {
         self.has
     }
 
-    /// Whether to draw it focused: it [`Focus::has`] focus in a view that
-    /// has the window's focus, so a tree hosted in a pane you've left, or
-    /// in a terminal that lost the focus, draws none
-    /// ([`crate::Event::FocusLost`]). For looks, as of this render.
+    /// Whether to draw it focused: focus is on it or under it in a view
+    /// that has the window's focus, so a tree hosted in a pane you've
+    /// left, or in a terminal that lost the focus, draws none
+    /// ([`crate::Event::FocusLost`]). For looks, as of this render. A
+    /// leaf reads [`DrawCx::focused`] instead.
+    ///
+    /// [`DrawCx::focused`]: crate::DrawCx::focused
     #[must_use]
     pub fn shown(&self) -> bool {
         self.shown
@@ -88,6 +90,13 @@ impl Element {
 
     /// Keeps Tab and Shift+Tab inside this container once focus is in
     /// it, for panes. A click outside still moves focus out.
+    ///
+    /// It remembers the last container under it that had focus, and
+    /// [`Focus::request`] on it goes back there, so you come back to a
+    /// pane where you left it. Hidden, it hands focus on as anything
+    /// does, and it still remembers when it shows again. When that
+    /// container is gone or can't take focus, a request goes to the
+    /// first focusable as usual.
     #[must_use]
     pub fn focus_scope(mut self) -> Self {
         self.attrs.focus_scope = true;
@@ -505,16 +514,27 @@ impl Tree {
         viewport: Viewport,
     ) -> Option<Vec<NodeId>> {
         for id in self.overlays(root).into_iter().rev() {
-            let Some(mut trail) = self.hit(id, x, y, viewport, 0) else {
+            let Some(mut trail) = self.hit_overlay(id, x, y, viewport) else {
                 continue;
             };
-            if trail.len() < 2 && !self.node(id).children.is_empty() {
-                continue;
-            }
             trail.extend(self.trail(Some(root), id).into_iter().skip(1));
             return Some(trail);
         }
         self.hit(root, x, y, viewport, 0)
+    }
+
+    /// What's under `(x, y)` in overlay `id`, deepest first up to `id`.
+    /// It covers the whole view, so only where something in it is, or
+    /// anywhere in it when it has nothing in it.
+    pub(crate) fn hit_overlay(
+        &mut self,
+        id: NodeId,
+        x: u16,
+        y: u16,
+        viewport: Viewport,
+    ) -> Option<Vec<NodeId>> {
+        let trail = self.hit(id, x, y, viewport, 0)?;
+        (trail.len() >= 2 || self.node(id).children.is_empty()).then_some(trail)
     }
 
     /// The overlays the view rooted at `root` shows, in the order they're
@@ -1008,6 +1028,7 @@ impl Kernel {
                 self.views[view].focus.unrevealed = Some(node);
             }
         }
+        self.remember_in_scopes(view);
         let new = &self.views[view].focus.trail;
         let changed: Vec<NodeId> = old
             .iter()
@@ -1020,6 +1041,48 @@ impl Kernel {
             self.tree.mark_dirty(id, crate::Why::Context);
         }
         self.share_focus();
+    }
+
+    /// Tells each focus scope on `view`'s focus trail where focus is in
+    /// it now, so a request for the scope goes back there.
+    fn remember_in_scopes(&mut self, view: ViewId) {
+        let trail = &self.views[view].focus.trail;
+        let Some(focused) = trail.first().copied() else {
+            return;
+        };
+        for id in trail {
+            if let Some(node) = self.tree.get_mut(*id)
+                && node.focus_scope
+            {
+                node.remembered = (*id != focused).then_some(focused);
+            }
+        }
+    }
+
+    /// Where a request for scope `scope`, reached at path `p` in the view
+    /// rooted at `root`, goes back to: the last node under it that had
+    /// focus, if it's still there, under it, and can take focus now.
+    fn remembered(
+        &self,
+        root: NodeId,
+        scope: NodeId,
+        p: PathId,
+        top: Option<NodeId>,
+    ) -> Option<(NodeId, PathId)> {
+        let node = self.tree.get(scope).filter(|node| node.focus_scope)?;
+        let back = node.remembered?;
+        if !self.tree.get(back)?.focusable {
+            return None;
+        }
+        let q = self.tree.path_through(root, back, scope)?;
+        let trail = self.tree.trail_at(root, back, q);
+        let under = self
+            .tree
+            .path_of(root, &trail[trail.iter().position(|id| *id == scope)?..]);
+        (under == Some(p)
+            && self.tree.shown_at(root, back, q)
+            && top.is_none_or(|modal| trail.contains(&modal)))
+        .then_some((back, q))
     }
 
     /// Scrolls focus that moved since the last frame into view again, now
@@ -1118,13 +1181,19 @@ impl Kernel {
                 }
                 // Nothing behind an open modal takes focus from it. In a
                 // shared container placed in it, it's reached there.
-                let p = match self.top_modal(view) {
+                let top = self.top_modal(view);
+                let p = match top {
                     Some(modal) => self.tree.path_through(root, node, modal),
                     None => self.tree.home(root, node),
                 };
                 let Some(p) = p else {
                     continue;
                 };
+                // A scope goes back to where focus last was in it.
+                if let Some(back) = self.remembered(root, node, p, top) {
+                    self.focus_stop(view, back, true);
+                    continue;
+                }
                 // Only what can take focus now. A request for a hidden
                 // container is dropped, not kept for when it shows.
                 let target = self

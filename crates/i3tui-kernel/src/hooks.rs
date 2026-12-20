@@ -136,7 +136,8 @@ pub(crate) struct Store {
     pub(crate) posted: SecondaryMap<NodeId, HashMap<TypeId, Box<dyn Any + Send>>>,
     /// Where senders put their posts.
     pub(crate) inbox: Arc<Inbox>,
-    /// Each view's focused node and its ancestors, what `Focus::has` reads.
+    /// Each view's focused node and its ancestors, what
+    /// `Cx::use_focus_holds` reads.
     pub(crate) focus_chain: Vec<NodeId>,
     /// The same of views with the window's focus, what `Focus::shown` reads.
     pub(crate) shown_chain: Vec<NodeId>,

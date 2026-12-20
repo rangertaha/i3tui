@@ -2,9 +2,13 @@
 //! focus that hides it.
 //!
 //! A leaf calls [`Canvas::cursor_at`] as it draws. The kernel keeps the
-//! last one a frame set, and the host reads it with [`Kernel::cursor`] to
-//! put the terminal's own cursor there. A view that lost the focus
-//! ([`Event::FocusLost`]) draws no focus at all, so it sets no cursor.
+//! last request a focused leaf made in a frame, and the host reads it
+//! with [`Kernel::cursor`] to put the terminal's own cursor there. After
+//! drawing, the kernel drops the request when:
+//!
+//! - the cell is outside what the leaf may write, or scrolled out of view
+//! - an overlay drawn after the leaf, and not around it, covers the cell
+//! - the view lost the window's focus ([`Event::FocusLost`])
 //!
 //! [`Event::FocusLost`]: crate::Event::FocusLost
 //! [`Canvas::cursor_at`]: crate::Canvas::cursor_at
@@ -12,8 +16,10 @@
 use std::cell::Cell;
 
 use crate::canvas::ToScreen;
-use crate::draw::DrawCx;
-use crate::kernel::{Kernel, ViewId};
+use crate::kernel::{Kernel, ViewId, Viewport};
+#[cfg(test)]
+use crate::testing::plant::{Fault, planted};
+use crate::tree::{NodeId, Tree};
 
 /// How the terminal draws its cursor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -38,11 +44,21 @@ pub struct Cursor {
     pub shape: CursorShape,
 }
 
+/// A leaf's request for the cursor, kept until the frame ends.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Request {
+    pub(crate) cursor: Cursor,
+    /// The leaf that asked, `None` for a canvas no leaf of the tree
+    /// draws on.
+    pub(crate) node: Option<NodeId>,
+}
+
 thread_local! {
-    /// The cursor the frame being drawn set. A frame draws on one thread
-    /// from start to end, so one slot does. A leaf may draw a kernel of
-    /// its own, whose frame keeps the outer one's aside until it ends.
-    static SET: Cell<Option<Cursor>> = const { Cell::new(None) };
+    /// The request the frame being drawn holds. A frame draws on one
+    /// thread from start to end, so one slot does. A leaf may draw a
+    /// kernel of its own, whose frame keeps the outer one's aside until
+    /// it ends.
+    static SET: Cell<Option<Request>> = const { Cell::new(None) };
 }
 
 /// Starts a draw pass with no cursor set.
@@ -50,41 +66,73 @@ pub(crate) fn begin() {
     SET.with(|set| set.set(None));
 }
 
-/// The cursor the pass set, if any.
-pub(crate) fn take() -> Option<Cursor> {
+/// The request the pass holds, if any.
+pub(crate) fn take() -> Option<Request> {
     SET.with(Cell::take)
 }
 
-/// Puts back what [`take`] took before a frame began, the cursor of a
+/// Puts back what [`take`] took before a frame began, the request of a
 /// frame drawing this one inside a leaf.
-pub(crate) fn restore(outer: Option<Cursor>) {
+pub(crate) fn restore(outer: Option<Request>) {
     SET.with(|set| set.set(outer));
 }
 
-/// Asks for the cursor at `x`, `y` of the buffer a leaf draws into,
+/// Asks for the cursor at `x`, `y` of the buffer leaf `node` draws into,
 /// mapped to the frame's cell by `to_screen`. A cell the frame doesn't
 /// show sets nothing.
-pub(crate) fn request(to_screen: ToScreen, x: u16, y: u16, shape: CursorShape) {
+pub(crate) fn request(
+    to_screen: ToScreen,
+    node: Option<NodeId>,
+    x: u16,
+    y: u16,
+    shape: CursorShape,
+) {
     if let Some((x, y)) = to_screen.map(x, y) {
-        SET.with(|set| set.set(Some(Cursor { x, y, shape })));
+        let cursor = Cursor { x, y, shape };
+        SET.with(|set| set.set(Some(Request { cursor, node })));
     }
 }
 
-impl DrawCx {
-    /// Puts the terminal's cursor at `x`, `y`, in buffer cells, drawn as
-    /// `shape`. Only a focused leaf sets it, and only inside its own area
-    /// where it shows, so a leaf can call it whatever its focus. The last
-    /// call in a frame wins. It does what [`Canvas::cursor_at`] does, in
-    /// the buffer's cells.
-    ///
-    /// [`Canvas::cursor_at`]: crate::Canvas::cursor_at
-    pub fn set_cursor(&self, x: u16, y: u16, shape: CursorShape) {
-        let area = self.area();
-        let inside = x >= area.x && x < area.right() && y >= area.y && y < area.bottom();
-        if !self.focused() || !inside {
-            return;
+impl Tree {
+    /// The cursor the frame drawing the view rooted at `root` asked for,
+    /// if it shows: not when the view is `blurred`, nor when an overlay
+    /// drawn after the leaf, and not around it, has something on the
+    /// cell. A request outside the leaf's cells, or scrolled away, was
+    /// never kept.
+    pub(crate) fn resolve_cursor(
+        &mut self,
+        root: NodeId,
+        viewport: Viewport,
+        blurred: bool,
+    ) -> Option<Cursor> {
+        let Request { cursor, node } = take()?;
+        if blurred {
+            return None;
         }
-        request(self.to_screen(), x, y, shape);
+        // Most views have no overlay, and then nothing more to look at.
+        let looks = !self.overlay_nodes.is_empty();
+        #[cfg(test)]
+        let looks = looks && !planted(Fault::CursorThroughOverlay);
+        let (Some(node), true) = (node, looks) else {
+            return Some(cursor);
+        };
+        let overlays = self.overlays(root);
+        let trail = self.trail(Some(root), node);
+        // The leaf is drawn with the innermost overlay around it, or
+        // under them all when there's none.
+        let drawn_in = trail
+            .iter()
+            .find(|id| self.get(**id).is_some_and(|node| node.overlay.is_some()));
+        let after = drawn_in
+            .and_then(|id| overlays.iter().position(|at| at == id))
+            .map_or(0, |at| at + 1);
+        let covered = overlays[after..].iter().any(|id| {
+            !trail.contains(id)
+                && self
+                    .hit_overlay(*id, cursor.x, cursor.y, viewport)
+                    .is_some()
+        });
+        (!covered).then_some(cursor)
     }
 }
 

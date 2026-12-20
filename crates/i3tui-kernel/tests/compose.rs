@@ -2600,6 +2600,105 @@ fn check_lets_a_field_take_home_and_the_page_keys_for_its_text() {
     let field = |n: usize| {
         Element::from(Text::new(format!("field {n}")))
             .key(format!("f{n}"))
+
+/// A pane of three focusable lines in a focus scope. Each time `ask`
+/// goes up it asks for focus, which goes back to where it last was in
+/// the pane.
+fn scope_pane(cx: &mut Cx, props: &(&'static str, u32)) -> Element {
+    let (name, ask) = *props;
+    let focus = cx.use_focus();
+    let seen = cx.use_ref(|| 0u32);
+    if *seen.borrow() != ask {
+        *seen.borrow_mut() = ask;
+        focus.request();
+    }
+    let catalog = Catalog::kernel();
+    let mut lines = Fragment::new();
+    for n in 0..3 {
+        let line = format!("{name}{n}");
+        lines = lines.child(
+            Element::from(Text::new(line.clone()))
+                .key(line)
+                .focusable(true),
+        );
+    }
+    sample(&catalog, "RowsOf").wrap(lines.into(), 1)
+}
+
+/// Two scoped panes under a capture that takes `h`, to hide the second
+/// pane or show it again, and `r`, to ask for focus in it.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "a component gets its props by reference"
+)]
+fn scoped_panes(cx: &mut Cx, _: &()) -> Element {
+    let hidden = cx.use_state(|| false);
+    let ask = cx.use_state(|| 0u32);
+    let second = component(scope_pane, ("b", ask.get()))
+        .key("b")
+        .focus_scope()
+        .hidden(hidden.get());
+    let catalog = Catalog::kernel();
+    let panes = Fragment::new()
+        .child(component(scope_pane, ("a", 0)).key("a").focus_scope())
+        .child(second);
+    sample(&catalog, "Columns")
+        .wrap(panes.into(), 1)
+        .on_key_capture(move |key| {
+            match key.code {
+                KeyCode::Char('h') => hidden.set(!hidden.get()),
+                KeyCode::Char('r') => ask.set(ask.get() + 1),
+                _ => return i3tui_kernel::Handled::No,
+            }
+            i3tui_kernel::Handled::Yes
+        })
+}
+
+#[test]
+fn scopes_that_remember_and_a_capture_keep_the_invariants() {
+    let key = |c: char| Step::Key(KeyCode::Char(c), Mods::NONE);
+    let steps = [
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        key('r'),
+        Step::Key(KeyCode::Tab, Mods::NONE),
+        Step::ClickFocusable(0),
+        key('r'),
+        key('h'),
+        key('r'),
+        key('h'),
+        Step::ClickFocusable(4),
+        Step::WindowFocus(false),
+        key('r'),
+        Step::Resize(12, 6),
+        Step::WindowFocus(true),
+        Step::Key(KeyCode::BackTab, Mods::NONE),
+    ];
+    run_checked_each(component(scoped_panes, ()), (40, 8), &steps);
+}
+
+#[test]
+fn a_capture_over_any_tree_keeps_the_invariants() {
+    // A window manager's keys over whatever runs in it.
+    let catalog = Catalog::kernel();
+    for inner in catalog.components() {
+        let root = Element::from(Stack::new().child(inner.sample(3))).on_key_capture(|key| {
+            if key.code == KeyCode::Char('w') {
+                i3tui_kernel::Handled::Yes
+            } else {
+                i3tui_kernel::Handled::No
+            }
+        });
+        let steps = [
+            Step::Key(KeyCode::Tab, Mods::NONE),
+            Step::Key(KeyCode::Char('w'), Mods::NONE),
+            Step::Key(KeyCode::Enter, Mods::NONE),
+            Step::WindowFocus(false),
+            Step::Key(KeyCode::Char('w'), Mods::NONE),
+            Step::WindowFocus(true),
+        ];
+        run_checked_each(root, (40, 8), &steps);
+    }
+}
             .focusable(true)
             .on_key(|key| match key.code {
                 KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown => {

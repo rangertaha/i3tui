@@ -210,6 +210,8 @@ impl Draw for Lines {
             .iter()
             .rposition(|(r, a, _)| *r == crow && *a <= cat)
             .unwrap_or(0);
+        // Where the cursor goes, asked for once the buffer's done with.
+        let mut asked = None;
         let mut view = self.top.get();
         let top = view.view_of(self.cursor, at, h, rows.len());
         self.top.set(view);
@@ -228,7 +230,7 @@ impl Draw for Lines {
                 }
                 let here = focused && row == crow && a + off == cat;
                 if here {
-                    cx.set_cursor(x, y, shape);
+                    asked = Some((x - area.x, y - area.y));
                 }
                 let style = if here {
                     self.style.add_modifier(Modifier::REVERSED)
@@ -241,7 +243,7 @@ impl Draw for Lines {
             let ends_here =
                 row == crow && cat >= b && (i + 1 == rows.len() || rows[i + 1].0 != row);
             if focused && ends_here && x < area.x + room {
-                cx.set_cursor(x, y, shape);
+                asked = Some((x - area.x, y - area.y));
                 if self.block {
                     put(
                         buf,
@@ -262,6 +264,9 @@ impl Draw for Lines {
             for (r, y) in (0..h).zip(area.y..) {
                 let (glyph, style) = if r >= at && r < at + len {
                     ("┃", self.thumb)
+        if let Some(at) = asked {
+            c.cursor_at(at, shape);
+        }
                 } else {
                     ("│", self.track)
                 };

@@ -411,6 +411,7 @@ struct PaneProps {
 /// focus when `Alt` and its number ask for it.
 fn pane_view(cx: &mut Cx, p: &PaneProps) -> Element {
     let focus = cx.use_focus();
+    let holds = cx.use_focus_holds();
     // The ask answered, and the tries at it: a list with no rows yet
     // takes no focus, so it asks again each 20 ms for a while.
     let done = cx.use_ref(|| (0u64, 0u8));
@@ -419,7 +420,7 @@ fn pane_view(cx: &mut Cx, p: &PaneProps) -> Element {
     let asking = pane == p.n && answered != count;
     cx.use_tick_when(Duration::from_millis(20), asking);
     if asking {
-        if focus.has() || tries >= 100 {
+        if holds || tries >= 100 {
             *done.borrow_mut() = (count, 0);
         } else {
             *done.borrow_mut() = (answered, tries + 1);

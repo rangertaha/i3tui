@@ -239,7 +239,8 @@ impl<'f> Canvas<'f> {
             return;
         }
         if let Some((x, y)) = self.on(at) {
-            crate::cursor::request(self.to_screen, x, y, shape);
+            let node = self.owner.map(|owner| owner.node);
+            crate::cursor::request(self.to_screen, node, x, y, shape);
         }
     }
 
@@ -510,7 +511,8 @@ mod tests {
                     prop_assert_eq!(&buf[at], &before[at], "{:?} changed outside {:?}", at, rect);
                 }
             }
-            if let Some(cursor) = crate::cursor::take() {
+            if let Some(asked) = crate::cursor::take() {
+                let cursor = asked.cursor;
                 prop_assert!(inside.contains(Position::new(cursor.x, cursor.y)));
             }
         }

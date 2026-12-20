@@ -42,11 +42,9 @@ impl DrawCx {
     }
 
     /// Whether the view being drawn has focus on this leaf, or on the
-    /// nearest focusable above it. Unlike [`Focus::has`] it's per view,
-    /// so a shared container shows focus only where it has it. Use this
-    /// to draw focus.
-    ///
-    /// [`Focus::has`]: crate::Focus::has
+    /// nearest focusable above it, and the view has the window's focus.
+    /// It's per view, so a shared container shows focus only where it
+    /// has it. Use this to draw focus.
     #[must_use]
     pub fn focused(&self) -> bool {
         self.focused

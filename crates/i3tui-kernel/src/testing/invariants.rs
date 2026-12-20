@@ -90,6 +90,17 @@ pub enum Violation {
         /// What's wrong.
         problem: String,
     },
+    /// The terminal's cursor shows where it shouldn't: in a view that
+    /// lost the window's focus, with nothing focused, or on a cell where
+    /// what's on top isn't under the focused container.
+    Cursor {
+        /// Steps done.
+        step: usize,
+        /// The cell it's on.
+        cell: (u16, u16),
+        /// What's wrong.
+        problem: String,
+    },
     /// Tab missed a focusable, or went out of tree order.
     TabOrder {
         /// Steps done.
@@ -185,6 +196,7 @@ pub enum Violation {
 }
 
 impl fmt::Display for Violation {
+    #[expect(clippy::too_many_lines, reason = "an arm for each violation")]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Panicked { step, message } => {
@@ -221,6 +233,11 @@ impl fmt::Display for Violation {
             } => {
                 write!(f, "after step {step}: focus ring on {path}: {problem}")
             }
+            Self::Cursor {
+                step,
+                cell,
+                problem,
+            } => write!(f, "after step {step}: the cursor at {cell:?}: {problem}"),
             Self::TabOrder {
                 step,
                 path,
@@ -331,6 +348,7 @@ fn kernel_checks(t: &mut TestApp, step: usize) -> Result<(), Violation> {
     parts_apart(t, step)?;
     focus_shown(t, step)?;
     focus_ring(t, &audit, step)?;
+    cursor_shown(t, step)?;
     let Some(mut r) = t.replay() else {
         return Ok(());
     };
@@ -466,9 +484,11 @@ fn focus_shown(t: &TestApp, step: usize) -> Result<(), Violation> {
 fn focus_ring(t: &TestApp, audit: &Audit, step: usize) -> Result<(), Violation> {
     let tree = &t.kernel.tree;
     let focus = model::focus(t);
+    // A view that lost the window's focus draws none.
+    let blurred = !t.kernel.has_window_focus(t.view);
     for (id, near, focused) in &audit.drawn {
         let path = || model::path(tree, *id);
-        let should = near.is_some() && *near == focus;
+        let should = !blurred && near.is_some() && *near == focus;
         if *focused != should {
             return Err(Violation::FocusRing {
                 step,
@@ -511,6 +531,57 @@ fn focus_ring(t: &TestApp, audit: &Audit, step: usize) -> Result<(), Violation> 
         }
     }
     Ok(())
+}
+
+/// The terminal's cursor shows only in a view with the window's focus,
+/// on a cell of the screen where what's on top, as a click finds it, is
+/// the focused container or under it.
+fn cursor_shown(t: &mut TestApp, step: usize) -> Result<(), Violation> {
+    let Some(cursor) = t.kernel.cursor(t.view) else {
+        return Ok(());
+    };
+    let cell = (cursor.x, cursor.y);
+    let wrong = |problem: String| {
+        Err(Violation::Cursor {
+            step,
+            cell,
+            problem,
+        })
+    };
+    if !t.kernel.has_window_focus(t.view) {
+        return wrong("the view lost the window's focus".to_owned());
+    }
+    let Some(focus) = model::focus(t) else {
+        return wrong("nothing has focus".to_owned());
+    };
+    if !t
+        .buf
+        .area
+        .contains(ratatui_core::layout::Position::new(cell.0, cell.1))
+    {
+        return wrong("it's off the screen".to_owned());
+    }
+    let root = model::view_root(t);
+    let viewport = t.kernel.views[t.view].viewport;
+    let hit = t.kernel.tree.hit_view(root, cell.0, cell.1, viewport);
+    // Looking lays shared containers out where the pointer is, as a
+    // click does. They go back to where they count.
+    t.kernel.tree.put_holders_back(root, viewport);
+    let tree = &t.kernel.tree;
+    let hit = hit.unwrap_or_default();
+    let near = hit
+        .iter()
+        .copied()
+        .find(|id| tree.get(*id).is_some_and(|node| node.focusable));
+    if near == Some(focus) {
+        return Ok(());
+    }
+    wrong(format!(
+        "{} is on top there, not under the focused {}",
+        hit.first()
+            .map_or_else(|| "nothing".to_owned(), |id| model::path(tree, *id)),
+        model::path(tree, focus)
+    ))
 }
 
 /// The app built again and given the same steps shows the same.

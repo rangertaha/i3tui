@@ -78,21 +78,13 @@ struct TallTyping {
 }
 
 impl Draw for TallTyping {
-    fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
-        #[expect(
-            deprecated,
-            reason = "drawn straight into the buffer until it moves onto Canvas"
-        )]
-        let (buf, area) = c.raw();
-        for y in 0..area.height {
-            buf.set_string(
-                area.x,
-                area.y + y,
-                format!("l{y}"),
-                ratatui_core::style::Style::default(),
-            );
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        let style = ratatui_core::style::Style::default();
+        for y in 0..c.area().height {
+            c.cell((0, y), "l", style);
+            c.cell((1, y), &y.to_string(), style);
         }
-        cx.set_cursor(area.x + 1, area.y + self.line, CursorShape::Block);
+        c.cursor_at((1, self.line), CursorShape::Block);
     }
 
     fn measure(&self, limits: i3tui_kernel::Limits) -> i3tui_kernel::Size {
@@ -192,14 +184,15 @@ fn a_kernel_drawn_inside_a_leaf_leaves_the_outer_frame_s_cursor_alone() {
     assert_eq!((at.x, at.y), (3, 0));
 }
 
-/// Says what its render's focus says: `has` and `shown`.
+/// Says what its render's focus says: whether it holds focus, and
+/// whether it's shown.
 #[allow(clippy::trivially_copy_pass_by_ref, reason = "a component's props")]
 fn focus_words(cx: &mut i3tui_kernel::Cx, _: &()) -> i3tui_kernel::Element {
     let focus = cx.use_focus();
     let word = |on: bool| if on { "yes" } else { "no" };
     i3tui_kernel::Element::from(Text::new(format!(
         "has {} shown {}",
-        word(focus.has()),
+        word(cx.use_focus_holds()),
         word(focus.shown())
     )))
     .focusable(true)
@@ -207,11 +200,115 @@ fn focus_words(cx: &mut i3tui_kernel::Cx, _: &()) -> i3tui_kernel::Element {
 
 #[test]
 fn a_view_that_lost_the_window_s_focus_renders_its_focus_unshown() {
-    // Focus::has stays, a form's structure goes by it. Looks go by shown.
+    // Holding focus stays, a form's structure goes by it. Looks go by shown.
     let mut t = TestApp::new(i3tui_kernel::component(focus_words, ())).size(20, 1);
     t.press(KeyCode::Tab);
     t.frame();
     assert!(t.screen().contains("has yes shown yes"), "{}", t.screen());
+
+/// Children a line each, from the top.
+struct Lines;
+
+impl i3tui_kernel::Layout for Lines {
+    fn measure(
+        &self,
+        limits: i3tui_kernel::Limits,
+        children: &mut i3tui_kernel::Children<'_>,
+    ) -> i3tui_kernel::Size {
+        limits.clamp(i3tui_kernel::Size {
+            width: limits.max.width,
+            height: u16::try_from(children.len()).unwrap_or(u16::MAX),
+        })
+    }
+
+    fn arrange(&self, area: Rect, children: &mut i3tui_kernel::Children<'_>, out: &mut Vec<Rect>) {
+        for y in (area.y..area.bottom()).take(children.len()) {
+            out.push(Rect::new(area.x, y, area.width, 1));
+        }
+        while out.len() < children.len() {
+            out.push(Rect::ZERO);
+        }
+    }
+}
+
+/// `children` a line each.
+fn lines(children: Vec<i3tui_kernel::Element>) -> i3tui_kernel::Element {
+    let mut stack = Stack::new();
+    for child in children {
+        stack = stack.child(child);
+    }
+    i3tui_kernel::Element::from(stack).layout(Lines)
+}
+
+/// An overlay with `text` on its first line and nothing else, so it
+/// covers only that line.
+fn cover(text: &str, layer: u8) -> i3tui_kernel::Element {
+    lines(vec![Text::new(text).into()]).overlay(layer)
+}
+
+#[test]
+fn an_overlay_over_the_cursor_s_cell_hides_it() {
+    let root = Stack::new()
+        .child(leaf(Typing { at: 3 }).focusable(true))
+        .child(cover("cover", 0));
+    let mut t = TestApp::new(root.into()).size(10, 2);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert!(t.focused().is_some(), "the leaf has focus");
+    assert_eq!(cursor(&mut t), None, "\n{}", t.screen());
+    assert_eq!(i3tui_kernel::testing::compose::check(&mut t), Ok(()));
+}
+
+#[test]
+fn an_overlay_beside_the_cursor_s_cell_leaves_it() {
+    let root = lines(vec![
+        Text::new("first line").into(),
+        leaf(Typing { at: 3 }).focusable(true),
+        cover("cover", 0),
+    ]);
+    let mut t = TestApp::new(root).size(10, 2);
+    t.press(KeyCode::Tab);
+    t.frame();
+    let at = cursor(&mut t).unwrap_or_else(|| panic!("a cursor:\n{}", t.screen()));
+    assert_eq!((at.x, at.y), (3, 1));
+}
+
+#[test]
+fn a_leaf_in_an_overlay_keeps_its_cursor_unless_a_higher_one_covers_it() {
+    let typing = |layer: u8| lines(vec![leaf(Typing { at: 3 }).focusable(true)]).overlay(layer);
+    let mut t = TestApp::new(
+        Stack::new()
+            .child(Text::new("under"))
+            .child(typing(1))
+            .into(),
+    )
+    .size(10, 2);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert!(cursor(&mut t).is_some(), "its own overlay is around it");
+
+    let root = Stack::new()
+        .child(Text::new("under"))
+        .child(typing(1))
+        .child(cover("on top", 2));
+    let mut t = TestApp::new(root.into()).size(10, 2);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert!(t.focused().is_some(), "the leaf has focus");
+    assert_eq!(cursor(&mut t), None, "\n{}", t.screen());
+}
+
+#[test]
+fn the_cursor_goes_and_comes_back_with_the_window_s_focus() {
+    let mut t = app();
+    t.press(KeyCode::Tab);
+    t.apply(i3tui_kernel::testing::Step::WindowFocus(false));
+    assert_eq!(cursor(&mut t), None);
+    assert_eq!(i3tui_kernel::testing::compose::check(&mut t), Ok(()));
+    t.apply(i3tui_kernel::testing::Step::WindowFocus(true));
+    assert!(cursor(&mut t).is_some());
+    assert_eq!(i3tui_kernel::testing::compose::check(&mut t), Ok(()));
+}
     let view = t.view();
     t.with(|kernel| kernel.event(view, Event::FocusLost));
     t.frame();

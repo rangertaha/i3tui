@@ -258,6 +258,7 @@ impl Kernel {
         // again with the failure shown, so the frame never ends on a leaf
         // drawn part way. A failed owner draws none of its leaves, so
         // each round has fewer to fail.
+        let mut cursor = None;
         for _ in 0..MAX_PASSES {
             // Leaves draw only their own cells, so clear the view first or
             // a removed leaf's text would stay.
@@ -271,6 +272,11 @@ impl Kernel {
             crate::cursor::begin();
             crate::parts::clear();
             self.tree.draw_view(root, buf, pass);
+            // Before holders go back, as an overlay is looked in the way
+            // a click would be.
+            cursor = self
+                .tree
+                .resolve_cursor(root, viewport, pass.focus.is_none());
             // Drawing lays each shared container out at each placement,
             // the last one drawn wins; focus goes by the one it counts at.
             // Where each counts is as the layout before the draw found it.
@@ -291,7 +297,7 @@ impl Kernel {
         let parts = crate::parts::end(outer_parts);
         if let Some(view) = self.views.get_mut(id) {
             view.focus.unrevealed = None;
-            view.cursor = crate::cursor::take();
+            view.cursor = cursor;
             view.parts = parts;
         }
         crate::cursor::restore(outer);

@@ -82,8 +82,9 @@ impl PartialEq for Shared {
 /// from the start.
 fn focused(cx: &mut Cx, page: &Shared) -> Element {
     let focus = cx.use_focus();
-    cx.use_tick_when(Duration::from_millis(20), !focus.has());
-    if !focus.has() {
+    let holds = cx.use_focus_holds();
+    cx.use_tick_when(Duration::from_millis(20), !holds);
+    if !holds {
         focus.request();
     }
     (*page.0).clone()

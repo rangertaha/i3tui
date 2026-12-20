@@ -907,12 +907,13 @@ fn a_click_outside_every_focusable_keeps_focus() {
 fn field(cx: &mut Cx, props: &(&'static str, bool)) -> Element {
     let (name, wants) = *props;
     let focus = cx.use_focus();
+    let holds = cx.use_focus_holds();
     let first = cx.use_state(|| true);
     if wants && first.get() {
         first.set(false);
         focus.request();
     }
-    let text = if focus.has() {
+    let text = if holds {
         format!("[{name}]")
     } else {
         name.to_owned()
@@ -944,15 +945,13 @@ fn a_request_focuses_the_first_focusable_inside() {
 /// Asks for focus once. It isn't focusable itself, the second line is.
 fn asks(cx: &mut Cx, _: &()) -> Element {
     let focus = cx.use_focus();
+    let holds = cx.use_focus_holds();
     let first = cx.use_state(|| true);
     if first.get() {
         first.set(false);
         focus.request();
     }
-    rows([
-        Text::new(if focus.has() { "*" } else { "-" }).into(),
-        item("y"),
-    ])
+    rows([Text::new(if holds { "*" } else { "-" }).into(), item("y")])
 }
 
 #[test]
@@ -1323,4 +1322,228 @@ fn a_key_right_after_one_that_opens_a_modal_goes_into_it() {
     t.type_text("ox");
     assert_eq!(focused(&t), "root/opener/Stack/Stack#modal/Text#m1");
     assert_eq!(take_log(), ["a:o", "m1:x"]);
+}
+
+thread_local! {
+    static PANES: RefCell<Vec<(&'static str, Focus)>> = const { RefCell::new(Vec::new()) };
+    static HIDE_RIGHT: Cell<Option<State<bool>>> = const { Cell::new(None) };
+}
+
+/// The focus of pane `name`, as its last render had it.
+fn pane_focus(name: &str) -> Focus {
+    PANES
+        .with(|panes| {
+            panes
+                .borrow()
+                .iter()
+                .find(|(at, _)| *at == name)
+                .map(|(_, focus)| *focus)
+        })
+        .unwrap_or_else(|| panic!("pane {name} rendered"))
+}
+
+/// A pane of two focusable lines, `{name}1` and `{name}2`. It keeps its
+/// focus where the test can ask for it.
+fn pane(cx: &mut Cx, name: &&'static str) -> Element {
+    let focus = cx.use_focus();
+    PANES.with(|panes| {
+        let mut panes = panes.borrow_mut();
+        panes.retain(|(at, _)| at != name);
+        panes.push((name, focus));
+    });
+    rows([item(&format!("{name}1")), item(&format!("{name}2"))])
+}
+
+/// Panes `left` and `right`, each a focus scope. `right` hides while
+/// the state is true.
+fn two_panes(cx: &mut Cx, _: &()) -> Element {
+    let hide = cx.use_state(|| false);
+    HIDE_RIGHT.with(|slot| slot.set(Some(hide)));
+    rows([
+        item("top"),
+        component(pane, "left").key("left").focus_scope(),
+        component(pane, "right")
+            .key("right")
+            .focus_scope()
+            .hidden(hide.get()),
+    ])
+}
+
+fn hide_right(hide: bool) {
+    HIDE_RIGHT
+        .with(Cell::get)
+        .unwrap_or_else(|| panic!("the panes rendered"))
+        .set(hide);
+}
+
+#[test]
+fn a_request_on_a_scope_goes_back_to_where_focus_last_was_in_it() {
+    let mut t = TestApp::new(component(two_panes, ())).size(10, 5);
+    // Never focused: a request goes to its first focusable.
+    pane_focus("right").request();
+    t.frame();
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#right/Stack/Text#right1"
+    );
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#right/Stack/Text#right2"
+    );
+
+    pane_focus("left").request();
+    t.frame();
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#left/Stack/Text#left1"
+    );
+    pane_focus("right").request();
+    t.frame();
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#right/Stack/Text#right2",
+        "back where it was"
+    );
+}
+
+#[test]
+fn a_scope_hidden_and_shown_again_still_remembers() {
+    let mut t = TestApp::new(component(two_panes, ())).size(10, 5);
+    pane_focus("right").request();
+    t.frame();
+    t.press(KeyCode::Tab);
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#right/Stack/Text#right2"
+    );
+
+    // Hidden, it hands focus on as anything does.
+    hide_right(true);
+    t.frame();
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#left/Stack/Text#left2"
+    );
+    // Moved by you, focus doesn't come back by itself when it shows.
+    let (x, y) = center(&t, "root/two_panes/Stack/Text#top");
+    t.click(x, y);
+    hide_right(false);
+    t.frame();
+    assert_eq!(focused(&t), "root/two_panes/Stack/Text#top");
+    // A request goes back where it was.
+    pane_focus("right").request();
+    t.frame();
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#right/Stack/Text#right2"
+    );
+}
+
+#[test]
+fn a_scope_whose_remembered_container_went_falls_back_to_its_first() {
+    let mut t = TestApp::new(component(two_panes, ())).size(10, 5);
+    pane_focus("right").request();
+    t.frame();
+    t.press(KeyCode::Tab);
+    // Focused itself, a scope remembers nothing under it.
+    let (x, y) = center(&t, "root/two_panes/Stack/Text#top");
+    t.click(x, y);
+    hide_right(true);
+    t.frame();
+    hide_right(false);
+    t.frame();
+    pane_focus("right").request();
+    t.frame();
+    assert_eq!(
+        focused(&t),
+        "root/two_panes/Stack/pane#right/Stack/Text#right2"
+    );
+}
+
+/// Logs the keys its capture hears and takes `takes`.
+fn captures(name: &'static str, takes: char, element: Element) -> Element {
+    element.on_key_capture(move |key| {
+        let code = match key.code {
+            KeyCode::Char(c) => c.to_string(),
+            KeyCode::Tab => "Tab".to_owned(),
+            _ => return Handled::No,
+        };
+        log(format!("{name} captured {code}"));
+        if key.code == KeyCode::Char(takes) || (takes == '\t' && key.code == KeyCode::Tab) {
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn a_capture_hears_keys_from_the_root_down_before_the_focused_container() {
+    // The focused line takes every key, as a terminal or an input would.
+    let greedy = item("input").on_key(|key| {
+        if let KeyCode::Char(c) = key.code {
+            log(format!("input:{c}"));
+        }
+        Handled::Yes
+    });
+    let root = captures(
+        "outer",
+        'w',
+        Stack::new()
+            .child(captures("inner", 'v', rows([greedy, item("next")])))
+            .into(),
+    );
+    let mut t = TestApp::new(root).size(10, 2);
+    t.press(KeyCode::Tab);
+    take_log();
+
+    t.press(KeyCode::Char('a'));
+    assert_eq!(
+        take_log(),
+        ["outer captured a", "inner captured a", "input:a"]
+    );
+    t.press(KeyCode::Char('v'));
+    assert_eq!(take_log(), ["outer captured v", "inner captured v"]);
+    t.press(KeyCode::Char('w'));
+    assert_eq!(take_log(), ["outer captured w"], "never reaches the input");
+}
+
+#[test]
+fn a_captured_tab_moves_no_focus() {
+    let root = captures("outer", '\t', rows([item("a"), item("b")]));
+    let mut t = TestApp::new(root).size(10, 2);
+    t.press(KeyCode::Tab);
+    assert_eq!(focused(&t), "nothing");
+    assert_eq!(take_log(), ["outer captured Tab"]);
+}
+
+/// A capture on the root, over a line and a modal that's open while the
+/// state is 1.
+fn capture_behind(cx: &mut Cx, _: &()) -> Element {
+    let open = cx.use_state(|| 1u8);
+    SHOWN.with(|slot| slot.set(Some(open)));
+    captures(
+        "behind",
+        'w',
+        rows([
+            item("a"),
+            captures("modal", 'm', rows([item("m1")]))
+                .key("dialog")
+                .modal(true)
+                .hidden(open.get() != 1),
+        ]),
+    )
+}
+
+#[test]
+fn nothing_behind_an_open_modal_captures_keys() {
+    let mut t = TestApp::new(component(capture_behind, ())).size(10, 3);
+    take_log();
+    t.press(KeyCode::Char('w'));
+    assert_eq!(take_log(), ["modal captured w"]);
+    shown().set(0);
+    t.frame();
+    t.press(KeyCode::Char('w'));
+    assert_eq!(take_log(), ["behind captured w"]);
 }

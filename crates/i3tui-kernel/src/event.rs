@@ -255,6 +255,18 @@ impl Element {
         self
     }
 
+    /// Runs `f` on keys while focus is on this container or under it,
+    /// before the focused container hears them. Captures run from the
+    /// root down, so an outer container's keys, a window manager's say,
+    /// win over a focused input or terminal that would take every key.
+    /// `Handled::Yes` stops the key there, and nothing under it or on
+    /// the way back up hears it. `Handled::No` passes it on down.
+    #[must_use]
+    pub fn on_key_capture(mut self, f: impl Fn(&KeyEvent) -> Handled + 'static) -> Self {
+        self.attrs.on_key_capture = Some(Rc::new(f));
+        self
+    }
+
     /// Runs `f` when a mouse button goes down over this container or
     /// under it. `Handled::No` passes the click to the parent.
     #[must_use]
@@ -582,6 +594,9 @@ impl Kernel {
         let Some((from, modal)) = self.typing_target(view) else {
             return;
         };
+        if self.capture_key(&from, modal, key) == Handled::Yes {
+            return;
+        }
         if self.bubble_key(&from, modal, key) == Handled::Yes {
             return;
         }
@@ -596,6 +611,24 @@ impl Kernel {
         if modal.is_none() {
             self.fall_back(key);
         }
+    }
+
+    /// Runs the key captures on `trail` from the top down, until one
+    /// takes `key`. Above an open modal `last` none hear it, as with
+    /// [`Kernel::bubble_key`].
+    fn capture_key(&mut self, trail: &[NodeId], last: Option<NodeId>, key: &KeyEvent) -> Handled {
+        let end = last
+            .and_then(|last| trail.iter().position(|id| *id == last))
+            .map_or(trail.len(), |at| at + 1);
+        let handlers = self
+            .tree
+            .handlers(&trail[..end], None, |node| node.on_key_capture());
+        for (id, handler) in handlers.iter().rev() {
+            if self.run_handler(*id, || handler(key)) == Handled::Yes {
+                return Handled::Yes;
+            }
+        }
+        Handled::No
     }
 
     /// Tells what the pointer left it left, deepest first, then what it

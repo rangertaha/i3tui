@@ -32,6 +32,8 @@ pub(crate) enum Fault {
     /// Tab from the last focusable goes to the second, not the first, so
     /// the second is a stop twice before the first comes round.
     TabRepeats,
+    /// The cursor shows through an overlay drawn over its cell.
+    CursorThroughOverlay,
 }
 
 thread_local! {
@@ -327,6 +329,31 @@ mod tests {
         assert_eq!(clean, Ok(()));
         assert!(
             matches!(planted, Err(Violation::KeyedState { .. })),
+            "{planted:?}"
+        );
+    }
+
+    /// A focusable leaf that asks for the cursor on its first cell.
+    #[derive(Clone, PartialEq)]
+    struct Typing;
+
+    impl crate::Draw for Typing {
+        fn draw(&self, c: &mut crate::Canvas<'_>, _cx: &crate::DrawCx) {
+            c.cursor_at((0, 0), crate::CursorShape::Bar);
+        }
+    }
+
+    #[test]
+    fn a_cursor_through_an_overlay_is_caught() {
+        let root: Element = Stack::new()
+            .child(crate::leaf(Typing).focusable(true))
+            .child(Element::from(Stack::new().child(Text::new("over"))).overlay(0))
+            .into();
+        let steps = [Step::Key(KeyCode::Tab, Mods::NONE)];
+        let (planted, clean) = checked(&root, &steps, Fault::CursorThroughOverlay);
+        assert_eq!(clean, Ok(()));
+        assert!(
+            matches!(&planted, Err(Violation::Cursor { problem, .. }) if problem.contains("on top")),
             "{planted:?}"
         );
     }

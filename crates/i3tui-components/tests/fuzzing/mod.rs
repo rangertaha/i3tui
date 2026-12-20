@@ -115,6 +115,7 @@ pub(crate) fn step() -> impl Strategy<Value = Step> {
         1 => (0u16..130, 0u16..45).prop_map(|(w, h)| Step::Resize(w, h)),
         1 => text().prop_map(Step::Type),
         1 => (1u64..5000).prop_map(|ms| Step::Advance(Duration::from_millis(ms))),
+        1 => any::<bool>().prop_map(Step::WindowFocus),
     ]
 }
 

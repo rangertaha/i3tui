@@ -104,7 +104,7 @@ fn click(kernel: &mut Kernel, view: ViewId, x: u16, y: u16) {
 
 /// A focusable row that shows `*` while it has focus.
 fn item(cx: &mut Cx, name: &&'static str) -> Element {
-    let mark = if cx.use_focus().has() { "*" } else { " " };
+    let mark = if cx.use_focus_holds() { "*" } else { " " };
     Element::from(Text::new(format!("{mark}{name}"))).focusable(true)
 }
 
@@ -721,9 +721,9 @@ fn focus_drawn_per_view() {
     assert_eq!(frame(&mut kernel, b, 4, 2), " f\nx");
 }
 
-/// A focusable row that shows `*` while `Focus::has` says so.
+/// A focusable row that shows `*` while `Cx::use_focus_holds` says so.
 fn marks(cx: &mut Cx, name: &&'static str) -> Element {
-    let mark = if cx.use_focus().has() { "*" } else { " " };
+    let mark = if cx.use_focus_holds() { "*" } else { " " };
     Element::from(Text::new(format!("{mark}{name}"))).focusable(true)
 }
 

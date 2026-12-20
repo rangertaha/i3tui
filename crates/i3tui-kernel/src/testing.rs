@@ -53,6 +53,8 @@ pub enum Step {
     Resize(u16, u16),
     /// The clock moved on.
     Advance(Duration),
+    /// The window gained the focus, or lost it.
+    WindowFocus(bool),
     /// A message on the bus, what the test kit's samples listen for.
     Signal(Signal),
     /// A frame drawn.
@@ -261,6 +263,13 @@ impl TestApp {
                     store.send(std::any::TypeId::of::<Signal>(), value);
                 });
                 self.draw();
+            }
+            Step::WindowFocus(on) => {
+                self.send(if on {
+                    Event::FocusGained
+                } else {
+                    Event::FocusLost
+                });
             }
             Step::Frame => self.draw(),
             Step::Settle => {

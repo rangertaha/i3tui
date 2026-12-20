@@ -77,6 +77,7 @@ pub(crate) struct Attrs {
     /// Over the builder's own, or `Stack` for a component.
     pub(crate) layout: Option<LayoutRef>,
     pub(crate) on_key: Option<Handler<KeyEvent>>,
+    pub(crate) on_key_capture: Option<Handler<KeyEvent>>,
     pub(crate) on_click: Option<Handler<MouseEvent>>,
     pub(crate) on_mouse: Option<Handler<MouseEvent>>,
     pub(crate) on_double_click: Option<Handler<MouseEvent>>,
