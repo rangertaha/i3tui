@@ -199,6 +199,81 @@ const SHIFTED_DIGITS: &[(char, char)] = &[
     (')', '0'),
 ];
 
+/// A control byte a terminal sends for a Ctrl chord, and the one chord
+/// i3tui reads it as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LegacyControl {
+    /// The byte, as a terminal without the kitty keyboard protocol sends it.
+    pub byte: u8,
+    /// The key it's read as.
+    pub key: Key,
+    /// Whether Ctrl stays on it: `Ctrl+]`, but plain `Tab`.
+    pub ctrl: bool,
+    /// The keys that send the same byte with Ctrl, read as `key`.
+    pub aliases: &'static [char],
+}
+
+/// The control bytes more than one key sends, each with the one spelling
+/// a binding uses for it. Without the kitty keyboard protocol a terminal
+/// sends one byte for all of them, and the terminal reader names the byte
+/// its own way (0x1D as `Ctrl+5`). With the protocol the same keys come as
+/// themselves (`Ctrl+]`, `Ctrl+i`). [`Chord::normal`] folds both to the
+/// spelling here, so a binding fires in either terminal.
+///
+/// Two pairs share no byte and stay apart: Backspace sends DEL (0x7F) and
+/// `Ctrl+h` sends 0x08, and a line of text erases on both
+/// ([`Chord::erases`]). `Ctrl+j` is 0x0A, never Enter in raw mode.
+pub const LEGACY_CONTROLS: &[LegacyControl] = &[
+    LegacyControl {
+        byte: 0x00,
+        key: Key::Space,
+        ctrl: true,
+        aliases: &['@'],
+    },
+    LegacyControl {
+        byte: 0x09,
+        key: Key::Tab,
+        ctrl: false,
+        aliases: &['i'],
+    },
+    LegacyControl {
+        byte: 0x0D,
+        key: Key::Enter,
+        ctrl: false,
+        aliases: &['m'],
+    },
+    LegacyControl {
+        byte: 0x1B,
+        key: Key::Esc,
+        ctrl: false,
+        aliases: &['['],
+    },
+    LegacyControl {
+        byte: 0x1C,
+        key: Key::Char('\\'),
+        ctrl: true,
+        aliases: &['4'],
+    },
+    LegacyControl {
+        byte: 0x1D,
+        key: Key::Char(']'),
+        ctrl: true,
+        aliases: &['5'],
+    },
+    LegacyControl {
+        byte: 0x1E,
+        key: Key::Char('^'),
+        ctrl: true,
+        aliases: &['6'],
+    },
+    LegacyControl {
+        byte: 0x1F,
+        key: Key::Char('_'),
+        ctrl: true,
+        aliases: &['7', '/'],
+    },
+];
+
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -349,15 +424,21 @@ impl Chord {
     /// - with `$mod`, the character over a digit is the digit with Shift
     ///   (`$mod+!` is `$mod+Shift+1`): `$mod`'s digits are workspaces,
     ///   written as i3 writes them
-    /// - Ctrl+i, Ctrl+m and Ctrl+[ are Tab, Enter and Esc, the bytes a
-    ///   terminal sends for them ([`Self::control_byte`])
+    /// - a Ctrl chord that shares its control byte with another key is
+    ///   that key ([`LEGACY_CONTROLS`]): `Ctrl+i` is `Tab`, `Ctrl+5` is
+    ///   `Ctrl+]`
     ///
     /// A keypad name already reads as the key it types (`KP_Add` is `+`).
     #[must_use]
-    pub fn normal(mut self) -> Self {
-        if let Some(key) = self.control_byte() {
-            return Self::plain(key);
-        }
+    pub fn normal(self) -> Self {
+        // Before and after: `$mod+Ctrl+@` is NUL before `$mod` makes `@`
+        // a digit, and `Ctrl+Shift+2` only after Shift makes it `@`.
+        let chord = self.legacy_alias().unwrap_or(self).normal_char();
+        chord.legacy_alias().unwrap_or(chord)
+    }
+
+    /// [`Self::normal`] but for the control bytes.
+    fn normal_char(mut self) -> Self {
         let Key::Char(c) = self.key else { return self };
         if c.is_alphabetic() {
             match lower_of(c) {
@@ -386,9 +467,9 @@ impl Chord {
     /// Whether a terminal can ever send this chord as written: Shift
     /// with a sign that has nothing over it (`Shift+question`) arrives
     /// as the sign alone, and `$mod` with the character over a digit is
-    /// written `$mod+Shift+` the digit. Ctrl+i, Ctrl+m and Ctrl+[ are
-    /// the bytes of Tab, Enter and Esc, and read as those keys
-    /// ([`Self::control_byte`]). Bound as written, any of them would be
+    /// written `$mod+Shift+` the digit. A Ctrl chord that shares its
+    /// control byte with another key arrives as that key
+    /// ([`Self::legacy_alias`]). Bound as written, any of them would be
     /// some other key, so a binder refuses them before [`Self::normal`].
     #[must_use]
     pub fn can_arrive(&self) -> bool {
@@ -397,22 +478,28 @@ impl Chord {
             self.shift && !c.is_alphabetic() && !c.is_ascii_digit() && shifted_char(c).is_none();
         let digit_symbol_under_mod =
             self.modifier && SHIFTED_DIGITS.iter().any(|(over, _)| *over == c);
-        !(symbol_with_shift || digit_symbol_under_mod || self.control_byte().is_some())
+        !(symbol_with_shift || digit_symbol_under_mod || self.legacy_alias().is_some())
     }
 
-    /// The key a terminal sends for this chord when it is Ctrl alone with
-    /// `i`, `m` or `[`: Tab, Enter or Esc. None for any other chord.
+    /// The chord this one arrives as when it's a Ctrl chord whose control
+    /// byte is another key's ([`LEGACY_CONTROLS`]): `Ctrl+i` is `Tab`,
+    /// `Ctrl+5` and `Alt+Ctrl+5` are `Ctrl+]` and `Alt+Ctrl+]`. None for
+    /// a chord that's its own spelling. Alt and `$mod` stay, as Alt only
+    /// puts an ESC before the byte.
     #[must_use]
-    pub const fn control_byte(&self) -> Option<Key> {
-        if !self.ctrl || self.alt || self.shift || self.modifier {
+    pub fn legacy_alias(&self) -> Option<Self> {
+        if !self.ctrl || self.shift {
             return None;
         }
-        match self.key {
-            Key::Char('i') => Some(Key::Tab),
-            Key::Char('m') => Some(Key::Enter),
-            Key::Char('[') => Some(Key::Esc),
-            _ => None,
-        }
+        let Key::Char(c) = self.key else { return None };
+        LEGACY_CONTROLS
+            .iter()
+            .find(|legacy| legacy.aliases.contains(&c))
+            .map(|legacy| Self {
+                ctrl: legacy.ctrl,
+                key: legacy.key,
+                ..*self
+            })
     }
 
     /// This chord as typed with `$mod` let go: what under [`Self::under_mod`]
@@ -637,6 +724,17 @@ mod tests {
             ("Ctrl+m", "Return"),
             ("Ctrl+i", "Tab"),
             ("Ctrl+bracketleft", "Escape"),
+            ("Ctrl+5", "Ctrl+bracketright"),
+            ("Ctrl+4", "Ctrl+backslash"),
+            ("Ctrl+6", "Ctrl+asciicircum"),
+            ("Ctrl+Shift+6", "Ctrl+asciicircum"),
+            ("Ctrl+7", "Ctrl+underscore"),
+            ("Ctrl+slash", "Ctrl+underscore"),
+            ("Ctrl+Shift+minus", "Ctrl+underscore"),
+            ("Ctrl+at", "Ctrl+space"),
+            ("Ctrl+Shift+2", "Ctrl+space"),
+            ("$mod+Ctrl+5", "$mod+Ctrl+bracketright"),
+            ("Alt+Ctrl+i", "Alt+Tab"),
             ("Shift+W", "W"),
             ("Shift+question", "?"),
         ] {
@@ -646,6 +744,8 @@ mod tests {
         assert_ne!(normal("$mod+Shift+1"), normal("$mod+1"));
         assert_ne!(normal("Shift+Tab"), normal("Tab"));
         assert_ne!(normal("Ctrl+Shift+m"), normal("Return"));
+        assert_ne!(normal("Ctrl+h"), normal("BackSpace"));
+        assert_ne!(normal("Ctrl+3"), normal("Escape"));
     }
 
     #[test]

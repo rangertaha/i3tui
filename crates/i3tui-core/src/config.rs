@@ -3438,8 +3438,7 @@ fn as_mod(chord: Chord) -> Chord {
 fn sendable(chord: Chord) -> Result<Chord, String> {
     if chord.can_arrive() {
         Ok(chord.normal())
-    } else if let Some(key) = chord.control_byte() {
-        let key = Chord::plain(key);
+    } else if let Some(key) = chord.legacy_alias() {
         Err(format!(
             "no terminal sends {chord}: it arrives as {key}, bind {key}"
         ))

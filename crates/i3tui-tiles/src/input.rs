@@ -18,9 +18,9 @@ use crate::keys::{Chord, Key};
 /// alternate keys (the client asks it to); a layout's own shifted
 /// character is then kept as it is. One that does not reports the key
 /// under a symbol with Shift held (`3`, Shift), taken as the character
-/// a US keyboard makes (`#`), the last guess. Ctrl+i, Ctrl+[ and Ctrl+m,
-/// reported as themselves, are Tab, Esc and Enter as every other
-/// terminal sends them.
+/// a US keyboard makes (`#`), the last guess. A Ctrl chord that shares
+/// its control byte with another key is read as that key, with the kitty
+/// protocol or without ([`crate::keys::LEGACY_CONTROLS`]).
 #[must_use]
 pub fn chord(event: &KeyEvent) -> Option<Chord> {
     if event.kind == KeyEventKind::Release {
@@ -107,12 +107,107 @@ mod tests {
             let read = chord(&event(KeyCode::Char(c), KeyModifiers::CONTROL));
             assert_eq!(read, Some(Chord::plain(key)), "Ctrl+{c}");
         }
-        // With Shift or Alt too, a chord of its own.
+        // With Shift, a chord of its own. Alt only puts an ESC first.
+        let shift = chord(&event(
+            KeyCode::Char('i'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        ));
+        assert_eq!(shift.map(|chord| chord.key), Some(Key::Char('i')));
         let alt = chord(&event(
             KeyCode::Char('i'),
             KeyModifiers::CONTROL | KeyModifiers::ALT,
         ));
-        assert_eq!(alt.map(|chord| chord.key), Some(Key::Char('i')));
+        assert_eq!(
+            alt.map(|chord| (chord.key, chord.alt)),
+            Some((Key::Tab, true))
+        );
+    }
+
+    const NONE: KeyModifiers = KeyModifiers::NONE;
+    const CTRL: KeyModifiers = KeyModifiers::CONTROL;
+    const CTRL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
+
+    /// What crossterm reports for `byte` from a terminal without the kitty
+    /// keyboard protocol, as its `parse_event` reads it.
+    fn legacy(byte: u8) -> (KeyCode, KeyModifiers) {
+        match byte {
+            0x00 => (KeyCode::Char(' '), CTRL),
+            0x09 => (KeyCode::Tab, NONE),
+            0x0D => (KeyCode::Enter, NONE),
+            0x1B => (KeyCode::Esc, NONE),
+            0x7F => (KeyCode::Backspace, NONE),
+            0x01..=0x1A => (KeyCode::Char(char::from(byte - 1 + b'a')), CTRL),
+            0x1C..=0x1F => (KeyCode::Char(char::from(byte - 0x1C + b'4')), CTRL),
+            _ => panic!("{byte:#04x} is no control byte"),
+        }
+    }
+
+    /// Every key that sends `byte`, as crossterm reports it from a terminal
+    /// with the kitty protocol: the key under any Shift, with its
+    /// modifiers. `Ctrl+@` is `Ctrl+Shift+2` there, `Ctrl+_` is
+    /// `Ctrl+Shift+minus`.
+    fn kitty(byte: u8) -> Vec<(KeyCode, KeyModifiers)> {
+        let ctrl = |c| (KeyCode::Char(c), CTRL);
+        let ctrl_shift = |c| (KeyCode::Char(c), CTRL_SHIFT);
+        match byte {
+            0x00 => vec![ctrl(' '), ctrl('@'), ctrl_shift('2')],
+            0x09 => vec![(KeyCode::Tab, NONE), ctrl('i')],
+            0x0D => vec![(KeyCode::Enter, NONE), ctrl('m')],
+            0x1B => vec![(KeyCode::Esc, NONE), ctrl('[')],
+            0x1C => vec![ctrl('\\'), ctrl('4')],
+            0x1D => vec![ctrl(']'), ctrl('5')],
+            0x1E => vec![ctrl('^'), ctrl_shift('6'), ctrl('6')],
+            0x1F => vec![ctrl('_'), ctrl_shift('-'), ctrl('/'), ctrl('7')],
+            0x7F => vec![(KeyCode::Backspace, NONE)],
+            0x01..=0x1A => vec![ctrl(char::from(byte - 1 + b'a'))],
+            _ => panic!("{byte:#04x} is no control byte"),
+        }
+    }
+
+    #[test]
+    fn every_control_byte_is_one_chord_with_the_kitty_protocol_or_without() {
+        for byte in (0x00..=0x1F).chain([0x7F]) {
+            for alt in [false, true] {
+                // ESC ESC reads as a plain Esc without the protocol: the one
+                // pair that can't be told apart.
+                if alt && byte == 0x1B {
+                    continue;
+                }
+                let with_alt = |(code, mods): (KeyCode, KeyModifiers)| {
+                    let mods = if alt { mods | KeyModifiers::ALT } else { mods };
+                    chord(&event(code, mods))
+                };
+                let read = with_alt(legacy(byte));
+                assert!(read.is_some(), "{byte:#04x}");
+                for kitty in kitty(byte) {
+                    assert_eq!(with_alt(kitty), read, "{byte:#04x} as {kitty:?}, Alt {alt}");
+                }
+                // The binding's spelling reads as the key pressed.
+                if let Some(read) = read {
+                    let written = read.to_string().parse::<Chord>().map(Chord::normal);
+                    assert_eq!(written, Ok(read), "{byte:#04x} written {read}");
+                }
+            }
+        }
+        // Backspace and Ctrl+h are two bytes, kept apart.
+        let backspace = chord(&event(KeyCode::Backspace, NONE));
+        assert_ne!(backspace, chord(&event(KeyCode::Char('h'), CTRL)));
+    }
+
+    #[test]
+    fn every_legacy_control_s_byte_is_what_crossterm_reads() {
+        for control in crate::keys::LEGACY_CONTROLS {
+            let read = chord(&event(legacy(control.byte).0, legacy(control.byte).1));
+            let spelled = Chord {
+                ctrl: control.ctrl,
+                ..Chord::plain(control.key)
+            };
+            assert_eq!(read, Some(spelled), "{:#04x}", control.byte);
+            for alias in control.aliases {
+                let alias = chord(&event(KeyCode::Char(*alias), CTRL));
+                assert_eq!(alias, Some(spelled), "{:#04x}", control.byte);
+            }
+        }
     }
 
     #[test]
