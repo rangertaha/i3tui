@@ -84,7 +84,10 @@ fn rolling(c: &mut Criterion) {
             add(&mut m, at);
         });
     });
+}
 
+/// Sorted tables: rows placed as they come, held, and sorted whole.
+fn sorting(c: &mut Criterion) {
     // A sorted table with room, every row kept: what a row added costs
     // without any going. Made again before it fills, the making not
     // timed.
@@ -151,6 +154,34 @@ fn rolling(c: &mut Criterion) {
             });
         });
     }
+}
+
+/// The batch of the oldest dropped, and a full table refusing.
+fn dropping(c: &mut Criterion) {
+    // The one row that sets a batch going: the oldest sixteenth dropped
+    // at once. Made full again before each, the making not timed.
+    for sorted in [false, true] {
+        let name = if sorted {
+            "batch_dropped_sorted_93750"
+        } else {
+            "batch_dropped_93750"
+        };
+        c.bench_function(name, |b| {
+            b.iter_custom(|iters| {
+                let mut took = Duration::ZERO;
+                for _ in 0..iters {
+                    let full = MOST_KEPT + MOST_KEPT / 16;
+                    let mut m = table(full, sorted, None);
+                    m.keep_last(Some(MOST_KEPT));
+                    // Still under: keep_last on a table at the slack drops none.
+                    let start = Instant::now();
+                    add(&mut m, full + 1);
+                    took += start.elapsed();
+                }
+                took
+            });
+        });
+    }
 
     let mut m = table(MOST_ROWS, false, None);
     let mut at = MOST_ROWS;
@@ -162,5 +193,5 @@ fn rolling(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, rolling);
+criterion_group!(benches, rolling, sorting, dropping);
 criterion_main!(benches);

@@ -450,8 +450,13 @@ pub struct Model {
     pub status: Option<String>,
     columns: Vec<Column>,
     rows: Vec<Row>,
-    /// Each row's place in `rows`, by key.
+    /// Each row's id by key: its place in `rows` and `row_base`, so the
+    /// oldest rows dropped from the front ([`Model::keep_last`]) leave
+    /// every other id as it was. Read with [`Model::at`].
     index: HashMap<String, usize>,
+    /// What the first row's id is less its place: how many rows have gone
+    /// from the front since the rows were last numbered.
+    row_base: usize,
     /// How many of the newest rows it keeps, the oldest going in batches
     /// past it; none to keep every row up to [`MOST_ROWS`].
     keep: Option<usize>,
@@ -544,12 +549,46 @@ impl Model {
         if self.rows.len() <= keep + slack {
             return;
         }
-        let over = self.rows.len() - keep;
-        let gone: HashSet<String> = self.rows[..over]
-            .iter()
-            .map(|row| row.key.clone())
-            .collect();
-        self.remove_keys(&gone);
+        self.drop_oldest(self.rows.len() - keep);
+    }
+
+    /// The place in `rows` of the row of key `key`.
+    fn at(&self, key: &str) -> Option<usize> {
+        self.index.get(key).map(|id| id - self.row_base)
+    }
+
+    /// The first `over` rows dropped: [`Model::remove`] for rows that are
+    /// all at the front, the keys of those alone looked at, every other
+    /// row's id left as it was.
+    fn drop_oldest(&mut self, over: usize) {
+        let over = over.min(self.rows.len());
+        if over == 0 {
+            return;
+        }
+        let in_order = self.in_order();
+        for row in self.rows.drain(..over) {
+            self.index.remove(&row.key);
+            self.ticks.remove(&row.key);
+        }
+        self.row_base += over;
+        if in_order {
+            // The order kept, without the gone rows: nothing compared.
+            if !self.keys.is_empty() {
+                self.keys.drain(..over);
+            }
+            self.sorted = self
+                .sorted
+                .iter()
+                .filter_map(|&at| at.checked_sub(over))
+                .collect();
+            self.places = vec![0; self.sorted.len()];
+            self.renumber(0, usize::MAX);
+            self.moves = self.moves.wrapping_add(1);
+        } else {
+            self.stale();
+        }
+        self.changed();
+        self.touch_all();
     }
 
     /// Takes one message its source sent, at `now` (`HH:MM:SS`, an
@@ -836,7 +875,7 @@ impl Model {
         for row in rows {
             let row = row_of(row, || unused_key(&mut next, |key| named.contains(key)))?;
             if !trend.is_empty()
-                && let Some(&before) = self.index.get(&row.key)
+                && let Some(before) = self.at(&row.key)
             {
                 let before = self.rows[before].cells.clone();
                 self.tick(&trend, &row.key, &before, &row.cells);
@@ -850,6 +889,7 @@ impl Model {
         }
         self.rows = made;
         self.index = index;
+        self.row_base = 0;
         self.next_key = next;
         if !self.ticks.is_empty() {
             let index = &self.index;
@@ -939,7 +979,7 @@ impl Model {
                 }
             };
             self.touch(&row.key);
-            if let Some(&at) = self.index.get(&row.key) {
+            if let Some(at) = self.at(&row.key) {
                 if !trend.is_empty() {
                     let before = std::mem::take(&mut self.rows[at].cells);
                     self.tick(&trend, &row.key, &before, &row.cells);
@@ -975,7 +1015,7 @@ impl Model {
                     break;
                 }
                 let at = self.rows.len();
-                self.index.insert(row.key.clone(), at);
+                self.index.insert(row.key.clone(), self.row_base + at);
                 if self.new_keys.len() >= MOST_NEW_KEYS {
                     self.new_keys.remove(0);
                 }
@@ -1156,9 +1196,10 @@ impl Model {
             self.index.remove(key);
         }
         // Only the rows after the first gone one moved in `rows`.
+        let base = self.row_base;
         for (at, row) in self.rows.iter().enumerate().skip(first) {
-            if let Some(place) = self.index.get_mut(&row.key) {
-                *place = at;
+            if let Some(id) = self.index.get_mut(&row.key) {
+                *id = base + at;
             }
         }
         if in_order {
@@ -1364,7 +1405,7 @@ impl Model {
     /// ([`Model::resort`]).
     #[must_use]
     pub fn sorted_place(&self, key: &str) -> Option<usize> {
-        let at = *self.index.get(key)?;
+        let at = self.at(key)?;
         self.places.get(at).copied()
     }
 
@@ -1384,7 +1425,7 @@ impl Model {
     /// The row of key `key`.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Row> {
-        self.rows.get(*self.index.get(key)?)
+        self.rows.get(self.at(key)?)
     }
 
     /// The rows shown `from` on, `count` of them, as sorted.
@@ -2065,6 +2106,33 @@ mod tests {
             .collect();
         assert!(all.apply(&json!({"upsert": rows}), "12:00:00").is_err());
         assert_eq!(all.len(), MOST_ROWS);
+    }
+
+    /// Once the oldest have gone from the front, every row is still found
+    /// by its key, through removals, changes and new rows after.
+    #[test]
+    fn rows_are_found_by_key_after_the_oldest_go() {
+        for sorted in [false, true] {
+            let mut m = numbered();
+            if sorted {
+                m.step_sort("n");
+            }
+            m.keep_last(Some(8));
+            upsert_range(&mut m, 0, 40);
+            assert_eq!(m.apply(&json!({"remove": ["r35"]}), "12:00:00"), Ok(()));
+            let changed = json!({"upsert": [{"key": "r37", "n": 5}, {"key": "r40", "n": 1}]});
+            assert_eq!(m.apply(&changed, "12:00:00"), Ok(()));
+            upsert_range(&mut m, 41, 60);
+            let shown = keys(&mut m);
+            assert!(shown.len() >= 8, "{shown:?}");
+            for (at, key) in shown.iter().enumerate() {
+                assert_eq!(m.get(key).map(|row| row.key.as_str()), Some(key.as_str()));
+                assert_eq!(m.place_of(key), Some(at), "{key} sorted {sorted}");
+                assert_eq!(m.sorted_place(key), Some(at), "{key} sorted {sorted}");
+            }
+            assert_eq!(m.get("r0"), None);
+            assert_eq!(m.get("r35"), None);
+        }
     }
 
     /// Asked to keep fewer than it has, it drops the oldest at once.
