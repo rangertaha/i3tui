@@ -103,6 +103,14 @@ path = "examples/badge/counts.rs"
 name = "badge-variants"
 path = "examples/badge/variants.rs"
 
+[[example]]
+name = "breadcrumb-folded"
+path = "examples/breadcrumb/folded.rs"
+
+[[example]]
+name = "breadcrumb-walk"
+path = "examples/breadcrumb/walk.rs"
+
 [lints]
 workspace = true
 

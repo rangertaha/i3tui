@@ -230,6 +230,8 @@ impl Layout for CrumbLayout {
 mod imp {
     use i3tui_kernel::{Component, Cx, Element, Handled, KeyEvent, Stack};
 
+    use i3tui_text::cells::width;
+
     use super::{Crumb, CrumbLayout, Props};
     use crate::base::{Shrink, Skin, Strip, bold, clicked, fire, focus_style, is_press, step};
 
@@ -242,9 +244,25 @@ mod imp {
             let skin = Skin::of(cx);
             let n = props.items.len();
             let last = n.saturating_sub(1);
-            // Where `h` and `l` are, the last item until they move.
+            // Where `h` and `l` are, the last item until they move. They
+            // step only over the items that show, as the layout folds them
+            // for `max_items` and for room, so the cursor is never on one
+            // you can't see.
             let cursor = cx.use_state(|| None::<usize>);
-            let at = cursor.get().unwrap_or(last).min(last);
+            let widths: Vec<u16> = props.items.iter().map(|item| width(item).get()).collect();
+            let shown = CrumbLayout {
+                max: props.max_items,
+            }
+            .shown(
+                &widths,
+                width(&props.separator).get(),
+                width("…").get(),
+                cx.use_area().width,
+            );
+            let visible: Vec<usize> = (0..n).filter(|i| shown.has(*i)).collect();
+            let wanted = cursor.get().unwrap_or(last).min(last);
+            let pos = visible.iter().rposition(|i| *i <= wanted).unwrap_or(0);
+            let at = visible.get(pos).copied().unwrap_or(last);
             let current = if skin.look.plain { bold() } else { skin.text() };
             let sep_style = props
                 .variant
@@ -281,7 +299,8 @@ mod imp {
                 .focusable(n > 0)
                 .on_key(move |key: &KeyEvent| {
                     if let Some(s) = step(key) {
-                        cursor.set(Some(s.from(at, n)));
+                        let to = s.from(pos, visible.len());
+                        cursor.set(Some(visible.get(to).copied().unwrap_or(at)));
                         Handled::Yes
                     } else if is_press(key) && key.code == i3tui_kernel::KeyCode::Enter {
                         fire(pick.as_ref(), at + 1);

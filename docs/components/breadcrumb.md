@@ -42,7 +42,7 @@ The current item is drawn in the theme's text colour, the ones before it in `mut
 ~ › projects › i3tui › docs › components          Info
 ```
 
-`.max_items(n)` keeps the first and last items and folds the middle into `…`.
+`.max_items(n)` keeps the first and last items and folds the middle into `…`, which counts as one of the `n`. Below 3 it still shows the first, `…` and the last.
 
 ![breadcrumb folded](../img/components/breadcrumb-folded.svg)
 
@@ -59,7 +59,7 @@ The current item is drawn in the theme's text colour, the ones before it in `mut
 |---|---|---|---|
 | `Breadcrumb::new(items)` | `impl IntoIterator<Item = impl Into<String>>` |  | the path, root first |
 | `.separator(s)` | `&str` | `" › "` | between items; `/` is the ASCII fallback |
-| `.max_items(n)` | `usize` | `0` (all) | keeps the first and last items and folds the middle into `…` |
+| `.max_items(n)` | `usize` | `0` (all) | keeps the first and last items and folds the middle into `…`, which counts as one |
 
 Plus the [common options](../kernel/composition.md#common-options).
 
@@ -163,8 +163,8 @@ Under a Navbar at `Xs`. The links are folded into `≡`, and the breadcrumb keep
 
 | keys | does |
 |---|---|
-| `h`, `Left` | the item before |
-| `l`, `Right` | the item after |
+| `h`, `Left` | the item before, over the folded ones |
+| `l`, `Right` | the item after, over the folded ones |
 | `Enter` | go to it |
 
 :::{admonition} Not built yet
