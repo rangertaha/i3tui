@@ -91,6 +91,29 @@ A bar that belongs to a component, its status bar, a header or its input line, i
 - Numbers that go up are `ok` with `▲`, down are `danger` with `▼`. A cell that just changed flashes: filled with its colour for a moment, then plain.
 - Identifiers that matter (hashes, symbols) can take `warning`'s amber, the rest stays `text` or `muted`.
 
+## Times
+
+Times are shown in your zone: the system's, unless the config sets one.
+
+```text
+timezone local              # the system's (TZ, else /etc/localtime)
+timezone UTC
+timezone +05:30             # a fixed offset
+timezone America/New_York   # a named zone, daylight saving and all
+```
+
+A time sent with its offset (`2026-07-01T12:00:00Z`, `…+02:00`) or as epoch milliseconds is one moment, shown as the clock reads it here: `2026-07-01 08:00:00` in New York. A time sent without an offset, or a date alone, says nothing of where it was, so it's shown as it came. This covers a table's and a list's time columns, a log's times, a chart's time axis, notifications, a file's modified time, the bar clock, and what today is in calendars and date pickers. Searches find a time as it's shown and as it was sent. Exports and events keep the time as the source sent it.
+
+An app hosting components itself gives them a zone with a `Provider`:
+
+```rust
+# use i3tui::kernel::{Element, Provider};
+# fn zoned(app: Element) -> Element {
+let zone = i3tui::theme::Zone::parse("Europe/Paris").expect("a zone");
+Provider::new(zone).child(app).into()
+# }
+```
+
 ![A menu open over a pane: dark panels, keys on the right, the chosen item a chip](../img/look/menu.svg)
 
 ## The Tron look

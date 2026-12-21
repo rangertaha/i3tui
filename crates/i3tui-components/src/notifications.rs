@@ -208,7 +208,7 @@ impl PartialEq for Notices {
 }
 
 fn now_secs() -> i64 {
-    chrono::Local::now().timestamp()
+    chrono::Utc::now().timestamp()
 }
 
 impl Notices {
@@ -225,7 +225,7 @@ impl Notices {
             "read": false,
             "context": notice.context,
         });
-        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        let now = shared.fed.borrow().stamp();
         shared
             .fed
             .borrow_mut()
@@ -310,7 +310,7 @@ impl Shared {
             .collect();
         rows.sort();
         let gone: Vec<String> = rows.into_iter().take(over).map(|(_, _, k)| k).collect();
-        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        let now = fed.stamp();
         fed.apply(&json!({ "remove": gone }), &now);
     }
 }
@@ -663,12 +663,12 @@ mod imp {
         }
     }
 
-    fn when(at: i64) -> String {
+    fn when(at: i64, zone: i3tui_theme::Zone) -> String {
         let Some(t) = chrono::DateTime::from_timestamp(at, 0) else {
             return String::new();
         };
-        let t = t.with_timezone(&chrono::Local);
-        if t.date_naive() == chrono::Local::now().date_naive() {
+        let t = zone.of(t);
+        if t.date() == zone.today() {
             t.format("%H:%M").to_string()
         } else {
             t.format("%-d %b").to_string()
@@ -924,7 +924,7 @@ mod imp {
                             row,
                             x,
                             y,
-                            &format!("{:<7}", when(n.at)), // ascii: a time
+                            &format!("{:<7}", when(n.at, skin.zone)), // ascii: a time
                             7,
                             base.patch(skin.muted()),
                         );
@@ -998,7 +998,7 @@ mod imp {
             let write = {
                 let shared = Rc::clone(&shared);
                 move |change: Value| {
-                    let now = chrono::Local::now().format("%H:%M:%S").to_string();
+                    let now = shared.fed.borrow().stamp();
                     shared.fed.borrow_mut().apply(&change, &now);
                     shared.changed();
                 }

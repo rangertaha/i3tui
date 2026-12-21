@@ -75,6 +75,8 @@ pub(crate) struct Skin {
     theme: Theme,
     pub(crate) bp: Breakpoint,
     pub(crate) look: Look,
+    /// The zone times are shown in.
+    pub(crate) zone: i3tui_theme::Zone,
 }
 
 impl Skin {
@@ -85,6 +87,7 @@ impl Skin {
             theme: use_theme(cx),
             bp: use_breakpoint(cx),
             look: use_look(cx),
+            zone: i3tui_theme::use_zone(cx),
         }
     }
 

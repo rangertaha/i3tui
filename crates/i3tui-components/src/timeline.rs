@@ -243,10 +243,7 @@ mod imp {
             let whole = buf.area;
             let inner = boxed.draw(buf, whole, focused);
             let muted = skin.muted();
-            let now = p.now.then(|| {
-                p.now_at
-                    .unwrap_or_else(|| chrono::Local::now().naive_local())
-            });
+            let now = p.now.then(|| p.now_at.unwrap_or_else(|| skin.zone.now()));
 
             let range = look.window.or_else(|| window(p));
             let bar = u16::from(wide || look.typing || !look.query.is_empty());

@@ -172,3 +172,84 @@ fn a_table_with_a_time_is_newest_first_and_a_new_row_goes_on_top() {
     assert!(frames_until(&mut t, "row-new"), "{}", t.screen());
     assert_eq!(names_in_order(&t, &all), all, "{}", t.screen());
 }
+
+/// A table of times in the zone given, fed `rows` after a schema whose
+/// `time` column is a time.
+fn zoned(zone: &str, rows: &[serde_json::Value]) -> i3tui_kernel::testing::TestApp {
+    let mut text =
+        json!({"schema": {"columns": ["name", {"key": "time", "type": "time"}]}}).to_string();
+    text.push('\n');
+    text.push_str(&json!({ "upsert": rows }).to_string());
+    text.push('\n');
+    let feed = Feed::json_lines(std::io::Cursor::new(text.into_bytes()));
+    let zone = i3tui_theme::Zone::parse(zone).unwrap_or_else(|e| panic!("{e}"));
+    app(
+        i3tui_kernel::Provider::new(zone).child(Table::feed(feed)),
+        80,
+        10,
+    )
+}
+
+/// A time sent with its offset, or as epoch milliseconds, shows as the
+/// clock reads it in the zone given; one with no offset, or a date
+/// alone, shows as it came.
+#[test]
+fn a_tables_times_show_in_the_zone_given() {
+    // 2026-07-01 12:00:00 UTC.
+    let rows = [
+        json!({"key": "a", "name": "utc", "time": "2026-07-01T12:00:00Z"}),
+        json!({"key": "b", "name": "paris", "time": "2026-07-01T14:00:00+02:00"}),
+        json!({"key": "c", "name": "epoch", "time": 1_782_907_200_250_u64}),
+        json!({"key": "d", "name": "naive", "time": "2026-07-01T12:00:00"}),
+        json!({"key": "e", "name": "day", "time": "2026-07-01"}),
+    ];
+    let mut t = zoned("America/New_York", &rows);
+    assert!(frames_until(&mut t, "naive"), "{}", t.screen());
+    let screen = t.screen();
+    let line = |name: &str| {
+        screen
+            .lines()
+            .find(|line| line.contains(name))
+            .unwrap_or_else(|| panic!("no {name}\n{screen}"))
+            .to_owned()
+    };
+    assert!(line("utc").contains("2026-07-01 08:00:00"), "{screen}");
+    assert!(line("paris").contains("2026-07-01 08:00:00"), "{screen}");
+    assert!(
+        line("epoch").contains("2026-07-01 08:00:00.250"),
+        "{screen}"
+    );
+    assert!(line("naive").contains("2026-07-01T12:00:00"), "{screen}");
+    assert!(line("day").contains("2026-07-01"), "{screen}");
+    assert!(
+        !line("day").contains("06-30"),
+        "a date alone moved: {screen}"
+    );
+
+    let mut t = zoned("+05:30", &rows[..1]);
+    assert!(
+        frames_until(&mut t, "2026-07-01 17:30:00"),
+        "{}",
+        t.screen()
+    );
+}
+
+/// A search finds a time as it's shown, as well as it was sent.
+#[test]
+fn a_tables_search_finds_a_time_as_shown() {
+    let rows = [
+        json!({"key": "a", "name": "first", "time": "2026-07-01T12:00:00Z"}),
+        json!({"key": "b", "name": "second", "time": "2026-07-01T13:00:00Z"}),
+    ];
+    let mut t = zoned("Asia/Tokyo", &rows);
+    assert!(frames_until(&mut t, "second"), "{}", t.screen());
+    t.press(i3tui_kernel::KeyCode::Tab);
+    t.press(i3tui_kernel::KeyCode::Char('/'));
+    for c in "22:00".chars() {
+        t.press(i3tui_kernel::KeyCode::Char(c));
+    }
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("second"), "{screen}");
+    assert!(!screen.contains("first"), "{screen}");
+}

@@ -392,7 +392,7 @@ impl<T: Turned> Outside<T> for Scripted<'_> {
         Instant::now()
     }
 
-    fn clock(&self) -> (String, Duration) {
+    fn clock(&self, _: i3tui_theme::Zone) -> (String, Duration) {
         ("00:00".to_owned(), Duration::from_secs(60))
     }
 

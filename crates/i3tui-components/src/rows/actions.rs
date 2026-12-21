@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 use crate::base::{Shrink, Skin, bold, write, write_fit};
 use crate::check::{Check, Radio};
-use crate::date_picker::{Date, DatePicker, today};
+use crate::date_picker::{Date, DatePicker};
 use crate::form::{Field, Form, FormState};
 use crate::input::{Input, InputKind};
 use crate::range::Range;
@@ -563,7 +563,7 @@ struct Answers {
 
 impl Answers {
     /// Each field's value to begin with, from its `default`.
-    fn of(fields: &[FieldSpec]) -> Self {
+    fn of(fields: &[FieldSpec], zone: i3tui_theme::Zone) -> Self {
         let mut answers = Self::default();
         for spec in fields {
             let default = spec.default.clone().unwrap_or_default();
@@ -593,7 +593,7 @@ impl Answers {
             });
             answers.text.push(match spec.kind {
                 FieldKind::Date { .. } if read_day(&default).is_none() => {
-                    today().format("%Y-%m-%d").to_string()
+                    zone.today().format("%Y-%m-%d").to_string()
                 }
                 _ => default,
             });
@@ -675,6 +675,7 @@ fn add_field(
     state: &FormState<Answers>,
     i: usize,
     spec: &FieldSpec,
+    zone: i3tui_theme::Zone,
 ) -> Form<Answers> {
     let label = spec.label.clone();
     let message = spec.message.clone();
@@ -748,7 +749,7 @@ fn add_field(
             form.field(label, select)
         }
         FieldKind::Date { first, last } => {
-            let begin = read_day(&text.get()).unwrap_or_else(today);
+            let begin = read_day(&text.get()).unwrap_or_else(|| zone.today());
             let mut picker = DatePicker::new(begin)
                 .on_change(move |day: Date| text.set(day.format("%Y-%m-%d").to_string()));
             if let Some(day) = first.and_then(day_of) {
@@ -825,7 +826,8 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, p: &FormProps) -> Element {
             let fields = p.form.fields.clone();
-            let state = cx.use_form(Answers::of(&fields));
+            let zone = i3tui_theme::use_zone(cx);
+            let state = cx.use_form(Answers::of(&fields, zone));
             let (send, close) = (p.on_send.clone(), p.on_close.clone());
             let named = fields.clone();
             let mut form = Form::new(&state)
@@ -834,7 +836,7 @@ mod imp {
                 .on_submit(move |answers: Answers| send.call(answers.values(&named)))
                 .on_cancel(move || fire(Some(&close), ()));
             for (i, spec) in fields.iter().enumerate() {
-                form = add_field(form, &state, i, spec);
+                form = add_field(form, &state, i, spec, zone);
             }
             Modal::<()>::new("")
                 .title(p.form.title.clone())

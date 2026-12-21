@@ -1487,8 +1487,8 @@ mod imp {
                     }
                     drop(st);
                     if moving_in {
-                        let now = chrono::Local::now().format("%H:%M:%S").to_string();
                         let mut fed = fed_m.borrow_mut();
+                        let now = fed.stamp();
                         fed.apply(&json!({"upsert": [{"key": key, "column": to}]}), &now);
                         // Read already: the board moved it in place.
                         let _ = fed.model.take_touched();

@@ -20,7 +20,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::actions::{self, Actions, Does, Step, Target, actions_panel, copy_text};
 use super::feed::{Fed, Feed, use_feed_keeping};
-use super::marks::{FLASH, Flashes, SLIDE, field_text};
+use super::marks::{FLASH, Flashes, SLIDE, Times, cell_text, field_text, time_text};
 use super::menu::{self, Act, Facts, Menu, Tab, fields, menu_panel};
 use super::out::{Format, ListEvent, Sinks, Taps, Writer, emit};
 use super::window::{Order, View, Window};
@@ -112,10 +112,21 @@ pub(crate) fn shown_order<'a>(model: &'a mut Model, found: Option<&'a Found>) ->
 /// The widest text of each of some fields, kept up as rows change: only
 /// the rows touched are measured again, and every row when rows go or
 /// the fields change.
+/// The field at `path` of `row` as shown: a top-level time field in
+/// its zone ([`Times`]), anything else as [`field_text`] shows it.
+pub(crate) fn path_text(row: &Row, path: &[String], times: &Times, nothing: &str) -> String {
+    match path {
+        [key] => cell_text(key, row.cells.get(key), times, nothing),
+        _ => field_text(value_at(row, path), nothing),
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Widths {
     /// The fields measured, each as a path.
     fields: Vec<Vec<String>>,
+    /// The time fields and zone they were measured with.
+    times: Times,
     /// Each row's widths, by key, a field's at its place.
     each: HashMap<String, Vec<u16>>,
     /// For each field, how many rows have each width.
@@ -129,15 +140,16 @@ impl Widths {
         model: &Model,
         fields: &[Vec<String>],
         touched: &Touched,
+        times: &Times,
     ) -> Vec<u16> {
         let measure = |row: &Row| -> Vec<u16> {
             fields
                 .iter()
-                .map(|path| width(&field_text(value_at(row, path), "")).get())
+                .map(|path| width(&path_text(row, path, times, "")).get())
                 .collect()
         };
         match touched {
-            Touched::Rows(keys) if self.fields == fields => {
+            Touched::Rows(keys) if self.fields == fields && self.times == *times => {
                 for key in keys {
                     if let Some(row) = model.get(key) {
                         self.set(key, measure(row));
@@ -146,6 +158,7 @@ impl Widths {
             }
             _ => {
                 self.fields = fields.to_vec();
+                self.times.clone_from(times);
                 self.each.clear();
                 self.counts = vec![BTreeMap::new(); fields.len()];
                 for row in (0..model.len()).filter_map(|n| model.sorted_row(n)) {
@@ -239,6 +252,8 @@ pub(crate) struct Kept<H> {
     /// Each row's fields as one text in lower case, by key, kept while a
     /// search is on.
     texts: Option<HashMap<String, String>>,
+    /// The time fields and zone `texts` were made with.
+    texts_for: Times,
     /// The rows `f` keeps.
     pub(crate) filter: Option<Filter>,
     pub(crate) checked: HashSet<String>,
@@ -276,6 +291,7 @@ impl<H> Kept<H> {
             typing: false,
             found: None,
             texts: None,
+            texts_for: Times::default(),
             filter: None,
             checked: HashSet::new(),
             flashes: Flashes::default(),
@@ -1008,13 +1024,20 @@ impl<H: Host> Ctl<H> {
     }
 }
 
-/// Every field of `row` as one text in lower case, for a search. Fields
-/// are kept apart, so a match can't span two.
-fn row_text(row: &Row) -> String {
+/// Every field of `row` as one text in lower case, for a search, and a
+/// time as it's shown too ([`Times`]), so either is found. Fields are
+/// kept apart, so a match can't span two.
+fn row_text(row: &Row, times: &Times) -> String {
     let mut text = String::new();
-    for value in row.cells.values() {
+    for (key, value) in &row.cells {
         text.push_str(&shown(Some(value)).to_lowercase());
         text.push('\n');
+        if times.has(key)
+            && let Some(time) = time_text(value, times.zone)
+        {
+            text.push_str(&time);
+            text.push('\n');
+        }
     }
     text
 }
@@ -1023,18 +1046,23 @@ fn row_text(row: &Row) -> String {
 /// changed. A new query or filter tries every row, and a change tries
 /// only the rows it touched. They're put in view order again only when
 /// that changed.
-pub(crate) fn find<H>(model: &Model, st: &mut Kept<H>, touched: &Touched) {
+pub(crate) fn find<H>(model: &Model, st: &mut Kept<H>, touched: &Touched, times: &Times) {
+    let same = st.texts_for == *times;
     if st.query.is_empty() {
         st.texts = None;
-    } else if let (Some(texts), Touched::Rows(keys)) = (&mut st.texts, touched) {
+    } else if let (Some(texts), Touched::Rows(keys), true) = (&mut st.texts, touched, same) {
         for key in keys {
             if let Some(row) = model.get(key) {
-                texts.insert(key.clone(), row_text(row));
+                texts.insert(key.clone(), row_text(row, times));
             }
         }
     } else {
         let rows = (0..model.len()).filter_map(|n| model.sorted_row(n));
-        st.texts = Some(rows.map(|row| (row.key.clone(), row_text(row))).collect());
+        st.texts = Some(
+            rows.map(|row| (row.key.clone(), row_text(row, times)))
+                .collect(),
+        );
+        st.texts_for.clone_from(times);
     }
     if st.query.is_empty() && st.filter.is_none() {
         st.found = None;

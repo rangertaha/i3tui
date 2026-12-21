@@ -276,7 +276,7 @@ mod imp {
         DayPicked, DaySelected, Props, bounds, day_of, months, shade, time_range, week_of,
     };
     use crate::base::{Skin, put};
-    use crate::date_picker::{Date, today};
+    use crate::date_picker::Date;
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use i3tui_text::cells::width;
 
@@ -314,7 +314,7 @@ mod imp {
                 g: false,
             });
             let mut look = looking.get();
-            let today = today();
+            let today = skin.zone.today();
             let to = p.to.unwrap_or(today);
             let from = p
                 .from

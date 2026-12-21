@@ -235,7 +235,7 @@ mod imp {
     }
 
     impl State {
-        fn new(p: &Props, now: Duration) -> Self {
+        fn new(p: &Props, now: Duration, zone: i3tui_theme::Zone) -> Self {
             let mut count = match p.way {
                 Way::Down(from) => Count::countdown(from, now),
                 Way::Up => Count::stopwatch(now),
@@ -246,7 +246,7 @@ mod imp {
             Self {
                 count,
                 laps: Vec::new(),
-                since: chrono::Local::now().format("%H:%M").to_string(),
+                since: zone.now().format("%H:%M").to_string(),
                 ticked: None,
                 asked: Vec::new(),
             }
@@ -284,7 +284,7 @@ mod imp {
             let emit = cx.emitter();
             let now = cx.now();
             let state = cx
-                .use_ref(|| Rc::new(RefCell::new(State::new(p, now))))
+                .use_ref(|| Rc::new(RefCell::new(State::new(p, now, skin.zone))))
                 .borrow()
                 .clone();
             let redraw = cx.use_state(|| 0u64);

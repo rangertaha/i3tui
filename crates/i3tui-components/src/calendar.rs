@@ -415,7 +415,7 @@ mod imp {
 
     use super::{CalendarRangeChanged, EventOpened, EventSelected, Kind, Paint, Props, View};
     use crate::base::{Shrink, Skin, bold, put, put_fit};
-    use crate::date_picker::{Date, DateTime, today};
+    use crate::date_picker::{Date, DateTime};
     use crate::heatmap::{DayPicked, DaySelected, day_of, months, week_of};
     use crate::plot::{Boxed, Broadcast, Painted, use_channel};
     use crate::rows::{Taps, use_feed};
@@ -764,7 +764,7 @@ mod imp {
                     }
                 }
             }
-            let today = p.today.unwrap_or_else(today);
+            let today = p.today.unwrap_or_else(|| skin.zone.today());
             if let Some(day) = heard.as_ref().and_then(day_of) {
                 look.day = Some(day);
                 look.event = None;

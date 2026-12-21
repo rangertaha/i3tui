@@ -264,6 +264,8 @@ pub(crate) struct Fed {
     /// Counts the reads started. Only the newest one's items are taken,
     /// and an older read stops at its next item.
     reads: Arc<AtomicU64>,
+    /// The zone changes are stamped in, as the last render saw it.
+    zone: i3tui_theme::Zone,
 }
 
 impl Fed {
@@ -271,6 +273,12 @@ impl Fed {
     /// feed starts again.
     pub(crate) fn read_id(&self) -> u64 {
         self.reads.load(Ordering::Acquire)
+    }
+
+    /// The clock now as a change is stamped (`HH:MM:SS`), in the zone
+    /// the last render saw.
+    pub(crate) fn stamp(&self) -> String {
+        self.zone.stamp()
     }
 
     /// How many lines it has heard from the feed, the ones skipped too.
@@ -289,7 +297,7 @@ impl Fed {
                 What::Skipped(reason) => self.skip(reason),
             }
         }
-        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        let now = self.zone.stamp();
         for step in merged(changes) {
             match step {
                 Step::One(change) => self.read += u64::from(self.apply(&change, &now)),
@@ -366,6 +374,8 @@ pub(crate) fn use_feed_keeping(
     let (sender, batch) = cx.use_stream::<In>(buffer);
     let reads = Arc::clone(&shared.borrow().reads);
     let runtime = cx.use_context::<Runtime>();
+    let zone = i3tui_theme::use_zone(cx);
+    shared.borrow_mut().zone = zone;
     let fed_by = match feed {
         Feed::Source(source) => Some(source.clone()),
         _ => None,
@@ -413,14 +423,14 @@ pub(crate) fn use_feed_keeping(
     if let Some(schema) = schema
         && state.model.schema_value() != Some(schema)
     {
-        let now = chrono::Local::now().format("%H:%M:%S").to_string();
+        let now = zone.stamp();
         state.apply(&json!({ "schema": schema }), &now);
         state.inferred = false;
     }
     state.model.keep_last(keep);
     match feed {
         Feed::Rows(rows) if state.rows_from_code.as_ref() != Some(rows) => {
-            let now = chrono::Local::now().format("%H:%M:%S").to_string();
+            let now = zone.stamp();
             // The model takes no row before a schema, so rows from code
             // without one bring their own.
             if schema.is_none() && (state.inferred || !state.model.has_schema()) {

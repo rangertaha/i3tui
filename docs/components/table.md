@@ -445,6 +445,8 @@ Column::number("Volume").format(Number::Short)
 
 With no sort asked for, a table with a time column (one made with `Column::time`, or named `time`, `timestamp` or `ts`) is newest first, as a List is, and a new row goes to the top as it comes. Without a time column the rows stay in the order they came. Turning a sort off goes back to this.
 
+A time column's cells show in your zone ([Times](../customize/look.md#times)): one sent with its offset, or as epoch milliseconds, as `2026-07-01 08:00:00`, with milliseconds when it has some; one sent without an offset as it came.
+
 In a live table sorted by `Chg %`, rows would move every tick, and you can't read a row that's moving. So a sort you choose holds: rows keep their places, new rows go last, and they're sorted again every few seconds, or when you press `S`. While rows are out of order the bar says how long it's been, `held 3 s`. A new sort, from `s` or the menu, sorts at once. The cursor stays on its row through every sort, and the rows in view stay put as rows come and go above them.
 
 ```rust

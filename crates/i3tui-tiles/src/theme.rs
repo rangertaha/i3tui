@@ -90,6 +90,8 @@ pub struct Theme {
     /// Whether colours are off (`NO_COLOR`): every style keeps its
     /// weight, and selection is reversed rather than coloured.
     pub no_colour: bool,
+    /// The zone times are shown in (`timezone`).
+    pub zone: i3tui_theme::Zone,
 }
 
 /// `lines edge`'s glyphs: a top line on its row's top eighth, a bottom
@@ -364,7 +366,8 @@ pub fn shown_theme(inputs: &ThemeInputs<'_>) -> Theme {
     look.over(
         colours
             .with_lines(config.lines)
-            .with_glyphs(Glyphs::of(config.glyphs())),
+            .with_glyphs(Glyphs::of(config.glyphs()))
+            .with_zone(config.timezone),
     )
 }
 
@@ -528,6 +531,7 @@ impl Theme {
             glyphs: Glyphs::UNICODE,
             line_style: Lines::Rounded,
             no_colour: false,
+            zone: i3tui_theme::Zone::Local,
         }
     }
 
@@ -782,6 +786,12 @@ impl Theme {
         Self { glyphs, ..self }
     }
 
+    /// This theme showing times in `zone`.
+    #[must_use]
+    pub const fn with_zone(self, zone: i3tui_theme::Zone) -> Self {
+        Self { zone, ..self }
+    }
+
     /// A highlight rule's colour, `rule.1` to `rule.4`.
     #[must_use]
     pub fn rule(&self, slot: u8) -> Fg {
@@ -889,6 +899,20 @@ fn slot<T>(n: u8, slots: &[T]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The config's `timezone` is the zone the theme hands its panes.
+    #[test]
+    fn the_config_zone_is_the_theme_zone() {
+        assert_eq!(
+            Shown::new(&Config::default()).theme().zone,
+            i3tui_theme::Zone::Local
+        );
+        let Ok(config) = Config::parse("timezone Europe/Paris\n") else {
+            panic!("the line reads");
+        };
+        let zone = Shown::new(&config).theme().zone;
+        assert_eq!(zone.name(), "Europe/Paris");
+    }
 
     /// The text roles, by name.
     fn inks(theme: &Theme) -> Vec<(String, Color)> {

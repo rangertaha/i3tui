@@ -35,6 +35,8 @@ async-trait = "0.1"
 futures-core = "0.3"
 # The clock at the right end of the bar, and the time a record is shown at.
 chrono = "0.4"
+# Named time zones (`timezone America/New_York`), the IANA database built in.
+chrono-tz = "0.10"
 # OSC 52: copied text to the terminal's clipboard, base64.
 base64 = "0.23.1"
 # Drawing, and the terminal through the crossterm it re-exports.

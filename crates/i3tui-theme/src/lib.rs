@@ -13,6 +13,7 @@ mod role;
 mod theme;
 mod tone;
 mod variant;
+mod zone;
 
 pub use colour::{BadColour, Bg, Fg, Hue, Ink, Rgb, Stroke, contrast, mix, on};
 pub use file::{LARGEST, ThemeError};
@@ -22,3 +23,4 @@ pub use role::{Kind, Role};
 pub use theme::{Roles, Source, THEMES, Theme};
 pub use tone::{FLASH, Tone, ToneColours};
 pub use variant::Variant;
+pub use zone::{Zone, use_zone};

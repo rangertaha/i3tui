@@ -305,7 +305,7 @@ impl Outside<Model> for Sim {
         self.start + now_of(&self.world)
     }
 
-    fn clock(&self) -> (String, Duration) {
+    fn clock(&self, _: i3tui_theme::Zone) -> (String, Duration) {
         let millis =
             u64::try_from(now_of(&self.world).as_millis()).unwrap_or(u64::MAX) + self.second * 1000;
         let minutes = millis / 60_000;

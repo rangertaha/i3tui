@@ -77,11 +77,12 @@ impl Series {
 
 /// The series read from a feed's rows, by field name, after the code's.
 fn fed_chart(cx: &mut Cx, (props, sourcing): &(Props, Sourcing)) -> Element {
+    let zone = i3tui_theme::use_zone(cx);
     let (feed, series) = use_fed_rows(cx, sourcing, |rows| {
         let mut by_name: std::collections::BTreeMap<&str, Vec<(NaiveDateTime, f64)>> =
             std::collections::BTreeMap::new();
         for row in rows {
-            let Some(at) = time(row.cells.get("time")) else {
+            let Some(at) = time(row.cells.get("time"), zone) else {
                 continue;
             };
             for (name, cell) in &row.cells {

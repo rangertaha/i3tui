@@ -1060,8 +1060,9 @@ mod imp {
     use crate::card::Border;
     use crate::list::Dir;
     use crate::rows::{
-        Ctl, FLASH, Fed, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Widths, Wiring,
-        facts, field_text, find, flash, settle, shown_order, sign_tone, trend_tone, use_rows,
+        Ctl, FLASH, Fed, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Times, Widths,
+        Wiring, cell_text, facts, field_text, find, flash, settle, shown_order, sign_tone,
+        trend_tone, use_rows,
     };
     use crate::sourced::with_badge;
     use i3tui_text::cells::width;
@@ -1746,6 +1747,7 @@ mod imp {
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let mut skin = Skin::of(cx);
+            let zone = skin.zone;
             if p.colours == Colours::BlueOrange {
                 skin = skin.blue_orange();
             }
@@ -1807,7 +1809,8 @@ mod imp {
             // New rows flash once, and ticked cells flash.
             st.mark(model, now, FLASH);
             let touched = model.take_touched();
-            find(model, st, &touched);
+            let times = Times::of(model, zone);
+            find(model, st, &touched, &times);
             let own = &mut st.own;
             own.group.clone_from(&p.group);
             if let Some(field) = &p.group {
@@ -1835,7 +1838,7 @@ mod imp {
                 })
                 .collect();
             let paths: Vec<Vec<String>> = shown.iter().map(|c| vec![c.0.clone()]).collect();
-            let widest = st.own.widths.of(model, &paths, &touched);
+            let widest = st.own.widths.of(model, &paths, &touched, &times);
             let spec = |key: &str| p.columns.iter().find(|c| c.key == key);
             let wants: Vec<(u16, u8, bool)> = shown
                 .iter()
@@ -2070,7 +2073,7 @@ mod imp {
                         Cell {
                             x,
                             w,
-                            text: field_text(row.cells.get(ckey), ""),
+                            text: cell_text(ckey, row.cells.get(ckey), &times, ""),
                             right: *number,
                             style,
                             ground: cell_ground,

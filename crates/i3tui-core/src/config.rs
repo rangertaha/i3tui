@@ -504,6 +504,10 @@ pub struct Config {
     pub intents: Vec<IntentLauncher>,
     /// How panes', finders' and floats' lines are drawn (`lines`).
     pub lines: Lines,
+    /// The zone times are shown in (`timezone`): the system's unless set.
+    /// A time sent with its offset, or as epoch milliseconds, is shown
+    /// as the clock reads it here.
+    pub timezone: i3tui_theme::Zone,
     /// Whether the focused pane is boxed on all four sides (`focus_border
     /// box`): the tiling's outer edges take a line too, so every tiled
     /// pane is closed all round and the focus's box is whole; or only
@@ -1019,7 +1023,7 @@ const ON_OFF: &[&str] = &["on", "off"];
 
 /// The settings: each one's name (its config line's first word), the
 /// values it takes (none listed: any), and what it does.
-const SETTINGS: [(&str, &[&str], &str); 27] = [
+const SETTINGS: [(&str, &[&str], &str); 28] = [
     ("theme", &THEMES, "the colours: one of the built-in themes"),
     (
         "statusbars",
@@ -1030,6 +1034,11 @@ const SETTINGS: [(&str, &[&str], &str); 27] = [
         "lines",
         &["rounded", "middle", "edge"],
         "how borders are drawn: rounded corners, square ones (middle), or at the screen's edge",
+    ),
+    (
+        "timezone",
+        &[],
+        "the zone times are shown in: local (the system's), UTC, an offset (+05:30) or a zone's name (America/New_York)",
     ),
     (
         "os",
@@ -1178,6 +1187,7 @@ impl Config {
                 .unwrap_or_else(|| DEFAULT_THEME.to_owned()),
             "statusbars" => self.statusbars.name().to_owned(),
             "lines" => self.lines.name().to_owned(),
+            "timezone" => self.timezone.name(),
             "os" => self.os.name().to_owned(),
             "glyphs" => self.glyphs().name().to_owned(),
             "option_as_alt" => on(self.option_as_alt),
@@ -1604,6 +1614,7 @@ impl Config {
             channels: Vec::new(),
             intents: Vec::new(),
             lines: Lines::Rounded,
+            timezone: i3tui_theme::Zone::Local,
             focus_box: false,
             focus_lines: FocusLines::Heavy,
             name_chip: true,
@@ -2668,6 +2679,10 @@ impl Config {
                         return Err(format!("lines is rounded, middle or edge, not {other}"));
                     }
                 };
+                Ok(Block::Top)
+            }
+            (Block::Top, ["timezone", zone]) => {
+                self.timezone = i3tui_theme::Zone::parse(zone)?;
                 Ok(Block::Top)
             }
             // A bare number is milliseconds, as neovim's; a unit as any
@@ -4683,6 +4698,21 @@ mod tests {
         assert!(Config::parse("lines middle\n").is_ok_and(|config| config.lines == Lines::Middle));
         assert!(Config::parse("lines edge\n").is_ok_and(|config| config.lines == Lines::Edge));
         assert!(Config::parse("lines top\n").is_err());
+        assert_eq!(Config::default().timezone, i3tui_theme::Zone::Local);
+        let zone = |line: &str| Config::parse(line).map(|config| config.timezone.name());
+        assert_eq!(
+            zone("timezone America/New_York\n"),
+            Ok("America/New_York".into())
+        );
+        assert_eq!(zone("timezone utc\n"), Ok("UTC".into()));
+        assert_eq!(zone("timezone +05:30\n"), Ok("+05:30".into()));
+        assert!(zone("timezone Mars/Olympus\n").is_err());
+        assert!(Config::parse("timezone Asia/Tokyo\n").is_ok_and(|config| {
+            config
+                .settings()
+                .iter()
+                .any(|s| s.name == "timezone" && s.value == "Asia/Tokyo")
+        }));
         // The defaults, as the default config shows them commented out.
         let shown = "statusline mode pane | program position\n";
         let Ok(shown) = Config::parse(shown) else {

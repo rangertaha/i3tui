@@ -11,9 +11,12 @@
 - `SHELL_KEYS_LEFT` and `I3_SHELL_KEYS` are gone. `SHELL_ALT_KEYS` lists the keys a shell pane keeps.
 - `Ctrl+4`, `Ctrl+5`, `Ctrl+6`, `Ctrl+7`, `Ctrl+/`, `Ctrl+@` and `Ctrl+2` read as `Ctrl+\`, `Ctrl+]`, `Ctrl+^`, `Ctrl+_`, `Ctrl+_`, `Ctrl+Space` and `Ctrl+Space`, the keys that send the same byte. A line that binds one of the first spellings is listed in `:config issues`. `Alt+Ctrl+i`, `m` and `[` read as `Alt+Tab`, `Alt+Return` and `Alt+Escape`.
 - `KeyCode` has an `Insert` key. A `match` on `KeyCode` with no `_` arm needs one for it.
+- Times with an offset or in epoch milliseconds now show in your zone, not as sent, in table and list time columns, logs, charts and notifications. Charts read epoch seconds in your zone, not UTC. Set `timezone UTC` to see UTC.
+- The tiling `Theme` has a `zone` field: a `Theme { .. }` written out in full needs it.
 
 ### Changes
 
+- A `timezone` setting: `local` (the default), `UTC`, an offset such as `+05:30`, or a named zone such as `America/New_York`. Times sent with their offset, or as epoch milliseconds, show as the clock reads them there, and so do the bar clock and what counts as today. Times with no offset, and dates alone, show as sent. Components hosted outside tiling take a `Zone` from a `Provider`.
 - The crates came over from ctm in imux as i3tui-core, i3tui-tiles, i3tui-widgets, i3tui-data and i3tui-app. The widgets have since given way to components.
 - The design docs: kernel, layout, components, forms, FDC3, Rune, and seven example apps.
 - `app_key Ctrl+bracketright`, on by default: `Ctrl+]` opens the leader from any mode, a shell pane too, and works through tmux, ssh and i3. Twice sends `Ctrl+]` to the program. `Ctrl+] Esc` goes to COMMAND. `app_key none` turns it off.

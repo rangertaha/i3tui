@@ -661,9 +661,9 @@ mod imp {
     use crate::card::Border;
     use crate::rows::{
         Actions, Ctl, Does, FLASH, Filter, Found, Host, Kept, Levels, Order, Placed, Tab, Taps,
-        Took, Widths, Wiring, alert_tone, facts, field_text, fields, find, flash, name_of,
-        next_new_for, next_numbers, numbers_word, render_levels, settle, shown_order, sign_tone,
-        slide_in, text_tone, trend_tone, use_rows,
+        Times, Took, Widths, Wiring, alert_tone, facts, field_text, fields, find, flash, name_of,
+        next_new_for, next_numbers, numbers_word, path_text, render_levels, settle, shown_order,
+        sign_tone, slide_in, text_tone, trend_tone, use_rows,
     };
     use crate::sourced::with_badge;
     use i3tui_text::cells::width;
@@ -1019,6 +1019,7 @@ mod imp {
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
+            let zone = skin.zone;
             let wiring = Wiring {
                 feed: &p.feed,
                 id: p.id.as_deref(),
@@ -1063,7 +1064,8 @@ mod imp {
             // The rows that changed since the last frame, the only ones
             // searched and measured again.
             let touched = model.take_touched();
-            find(model, st, &touched);
+            let times = Times::of(model, zone);
+            find(model, st, &touched, &times);
 
             // The field shown: `d`'s, else the code's, else the schema's.
             let own = &mut st.own;
@@ -1238,7 +1240,7 @@ mod imp {
                     row: r,
                     number,
                     checked: p.multi.then(|| st.checked.contains(&row.key)),
-                    text: field_text(value_at(row, &path), ""),
+                    text: path_text(row, &path, &times, ""),
                     style,
                     ground,
                     badge,
@@ -1311,7 +1313,7 @@ mod imp {
             let widest = st
                 .own
                 .widest
-                .of(model, std::slice::from_ref(&path), &touched)
+                .of(model, std::slice::from_ref(&path), &touched, &times)
                 .first()
                 .copied()
                 .unwrap_or(0);

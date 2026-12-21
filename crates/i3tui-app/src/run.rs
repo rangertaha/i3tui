@@ -113,6 +113,10 @@ impl<T: Application> Turned for T {
         Application::minute(self, clock);
     }
 
+    fn zone(&mut self) -> i3tui_theme::Zone {
+        self.manager().theme().zone
+    }
+
     fn animating(&mut self, _: Instant) -> bool {
         self.manager().animating()
     }
@@ -329,8 +333,8 @@ impl<T: Turned> Outside<T> for Real {
         Instant::now()
     }
 
-    fn clock(&self) -> (String, Duration) {
-        let now = chrono::Local::now();
+    fn clock(&self, zone: i3tui_theme::Zone) -> (String, Duration) {
+        let now = zone.now();
         let next = Duration::from_secs(60 - u64::from(chrono::Timelike::second(&now)));
         (now.format("%H:%M").to_string(), next)
     }

@@ -494,7 +494,7 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::draw::{Clock, Hit, Look, Month, Year, hit_of};
-    use super::{BOXED, Date, FIELD, Props, add_days, add_minutes, add_months, first_of, today};
+    use super::{BOXED, Date, FIELD, Props, add_days, add_minutes, add_months, first_of};
     use crate::base::{
         ByWidth, Column, Flow, Outline, Shared, Skin, Strip, bold, fire, focus_style, use_follow,
     };
@@ -540,7 +540,7 @@ mod imp {
             if open.get() && !field.focused {
                 open.set(false);
             }
-            let now = today();
+            let now = skin.zone.today();
             let clamp = {
                 let (min, max) = (p.min, p.max);
                 move |d: Date| {

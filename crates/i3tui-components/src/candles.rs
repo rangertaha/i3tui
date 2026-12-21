@@ -189,6 +189,7 @@ impl From<Candles> for Element {
 
 /// Candles read from their feed's rows, oldest first.
 fn fed_candles(cx: &mut Cx, (props, from): &(Props, Fed)) -> Element {
+    let zone = i3tui_theme::use_zone(cx);
     let symbol = from.symbol.as_deref();
     let (feed, bars) = use_fed_rows(cx, &from.sourcing, |rows| {
         let mut bars: Vec<Ohlc> = rows
@@ -200,7 +201,7 @@ fn fed_candles(cx: &mut Cx, (props, from): &(Props, Fed)) -> Element {
             .filter_map(|row| {
                 let cell = |name: &str| number(row.cells.get(name));
                 let bar = Ohlc::new(
-                    time(row.cells.get("time"))?,
+                    time(row.cells.get("time"), zone)?,
                     cell("open")?.get(),
                     cell("high")?.get(),
                     cell("low")?.get(),

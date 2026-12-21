@@ -370,6 +370,10 @@ pub(crate) trait Turned {
     fn wake_with(&mut self, wake: Arc<dyn Fn() + Send + Sync>);
     /// The clock's minute changed: `clock` as `HH:MM`.
     fn minute(&mut self, clock: &str);
+    /// The zone its clock reads in: the system's unless it says.
+    fn zone(&mut self) -> i3tui_theme::Zone {
+        i3tui_theme::Zone::Local
+    }
     /// Whether it draws in steps at `now`: the loop draws again a
     /// [`FRAME`] on.
     fn animating(&mut self, now: Instant) -> bool;
@@ -420,8 +424,9 @@ pub(crate) trait Outside<T: Turned> {
     fn stop(&self) -> bool;
     /// The time now.
     fn now(&self) -> Instant;
-    /// The clock as `HH:MM`, and how long until its next minute.
-    fn clock(&self) -> (String, Duration);
+    /// The clock in `zone` as `HH:MM`, and how long until its next
+    /// minute.
+    fn clock(&self, zone: i3tui_theme::Zone) -> (String, Duration);
     /// Draws `app`.
     fn draw(&mut self, app: &mut T) -> io::Result<()>;
     /// Puts `text` on the clipboard.
@@ -534,7 +539,7 @@ fn turns<T: Turned, O: Outside<T>>(
             app.exit();
             return Ok(());
         }
-        let (clock, next_minute) = outside.clock();
+        let (clock, next_minute) = outside.clock(app.zone());
         if plan.minute(&clock) {
             app.minute(&clock);
         }

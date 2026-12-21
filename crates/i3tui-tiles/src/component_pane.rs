@@ -236,7 +236,7 @@ impl<A: App> Component<A> for ComponentPane {
             return;
         }
         self.handed = Some(*theme);
-        self.theme.set(kernel_theme(theme));
+        self.theme.set(kernel_theme(theme), theme.zone);
     }
 
     fn cursor(&self) -> Option<Position> {
@@ -322,12 +322,14 @@ impl<A: App> Component<A> for ComponentPane {
 #[derive(Default)]
 struct ThemeSlot {
     theme: RefCell<Option<i3tui_theme::Theme>>,
+    zone: std::cell::Cell<i3tui_theme::Zone>,
     root: RefCell<Option<Sender>>,
 }
 
 impl ThemeSlot {
-    fn set(&self, theme: i3tui_theme::Theme) {
+    fn set(&self, theme: i3tui_theme::Theme, zone: i3tui_theme::Zone) {
         *self.theme.borrow_mut() = Some(theme);
+        self.zone.set(zone);
         if let Some(root) = self.root.borrow().as_ref() {
             root.post(Box::new(ThemeChanged));
         }
@@ -361,7 +363,9 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
     // Tiling kept the keys that are its own before it sends one here,
     // so a key held with `$mod` is the tree's: a shell's Alt+b say.
     let keys = Provider::new(HandedKeys).child((*props.child).clone());
-    Element::from(ThemeProvider::new(theme).child(keys)).transparent()
+    // The config's `timezone`, for every time the tree shows.
+    let zoned = Provider::new(props.slot.zone.get()).child(keys);
+    Element::from(ThemeProvider::new(theme).child(zoned)).transparent()
 }
 
 /// The tiling theme as the kernel's: each role in the colour tiling draws

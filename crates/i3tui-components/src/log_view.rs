@@ -479,6 +479,7 @@ mod imp {
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
+            let zone = skin.zone;
             let schema = schema();
             let wiring = Wiring {
                 feed: &p.feed,
@@ -544,7 +545,11 @@ mod imp {
             });
             st.sort_model(model, false);
             let touched = model.take_touched();
-            find(model, st, &touched);
+            let zoned = crate::rows::Times {
+                keys: vec!["time".to_owned()],
+                zone,
+            };
+            find(model, st, &touched, &zoned);
 
             let mut painted = Painted::blank(area);
             let buf = &mut painted.cells;
@@ -591,6 +596,9 @@ mod imp {
                 let mut x = inner.x + 1;
                 let line = line_of(row);
                 if times && let Some(time) = &line.time {
+                    // In the zone shown, when it says where it was.
+                    let time = crate::rows::time_text(&Value::from(time.as_str()), zone)
+                        .unwrap_or_else(|| time.clone());
                     x += put(buf, rect, x, y, &format!("{time} "), row_w, muted);
                 }
                 let colour = match line.level {

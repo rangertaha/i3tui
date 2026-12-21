@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use i3tui_rows::num::Finite;
-use i3tui_rows::{Model, Tone, number_of, shown};
-use i3tui_theme::Role;
+use i3tui_rows::{Model, Tone, instant_of, number_of, shown};
+use i3tui_theme::{Role, Zone};
 use ratatui_core::style::Style;
 use serde_json::Value;
 
@@ -155,6 +155,66 @@ pub(crate) fn field_text(value: Option<&Value>, nothing: &str) -> String {
         Some(Value::Object(o)) => format!("{{{}}}", o.len()),
         Some(Value::Array(a)) => format!("[{}]", a.len()),
         other => shown(other),
+    }
+}
+
+/// A time cell's text as the clock reads it in `zone`: epoch
+/// milliseconds, or RFC 3339 with its offset (`…T14:03:00Z`), as
+/// `2026-12-20 09:03:00`, with milliseconds when it has some. None for
+/// a cell that's no such instant (a time with no offset, a date alone, a
+/// word), which is shown as it came.
+pub(crate) fn time_text(value: &Value, zone: Zone) -> Option<String> {
+    let millis = match value {
+        Value::Number(_) => instant_of(value)?,
+        // A date alone has no clock and no offset to read it from.
+        Value::String(text) if text.trim().contains(['T', 't', ' ']) => instant_of(value)?,
+        _ => return None,
+    };
+    let at = zone.wall(millis)?;
+    Some(if millis.rem_euclid(1000) == 0 {
+        at.format("%Y-%m-%d %H:%M:%S").to_string()
+    } else {
+        at.format("%Y-%m-%d %H:%M:%S%.3f").to_string()
+    })
+}
+
+/// A cell as shown: a time in `zone` when it's one of the time `keys`
+/// ([`time_text`]), else as [`field_text`] shows it.
+pub(crate) fn cell_text(key: &str, value: Option<&Value>, times: &Times, nothing: &str) -> String {
+    match value {
+        Some(value) if times.has(key) => {
+            time_text(value, times.zone).unwrap_or_else(|| field_text(Some(value), nothing))
+        }
+        other => field_text(other, nothing),
+    }
+}
+
+/// The fields shown as times, and the zone they're shown in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Times {
+    pub(crate) keys: Vec<String>,
+    pub(crate) zone: Zone,
+}
+
+impl Times {
+    /// A model's time fields: its `Time` columns, and those named
+    /// `time`, `timestamp` or `ts`, shown in `zone`.
+    pub(crate) fn of(model: &Model, zone: Zone) -> Self {
+        let keys = model
+            .columns()
+            .iter()
+            .filter(|c| {
+                c.kind == i3tui_rows::ColumnKind::Time
+                    || matches!(c.key.as_str(), "time" | "timestamp" | "ts")
+            })
+            .map(|c| c.key.clone())
+            .collect();
+        Self { keys, zone }
+    }
+
+    /// Whether field `key` is shown as a time.
+    pub(crate) fn has(&self, key: &str) -> bool {
+        self.keys.iter().any(|k| k == key)
     }
 }
 

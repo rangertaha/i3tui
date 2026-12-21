@@ -75,6 +75,7 @@ pages! {
     customize_config => "customize/config.md",
     customize_connector => "customize/connector.md",
     customize_keys => "customize/keys.md",
+    customize_look => "customize/look.md",
     customize_runtime => "customize/runtime.md",
     customize_theme => "customize/theme.md",
     examples_board => "examples/board.md",

@@ -148,21 +148,29 @@ pub(crate) fn number(cell: Option<&Value>) -> Option<i3tui_rows::num::Finite> {
     cell.and_then(i3tui_rows::number_of)
 }
 
-/// A cell as a time: `2026-12-19T14:30:05`, with a space in place of the
-/// `T` if you like, or seconds since 1970 in UTC.
-pub(crate) fn time(cell: Option<&Value>) -> Option<NaiveDateTime> {
+/// A cell as a time on the clock in `zone`: `2026-12-19T14:30:05`, with
+/// a space in place of the `T` if you like, taken as it is; one with its
+/// offset (`…Z`, `…+02:00`), or seconds since 1970, as the clock reads it
+/// in `zone`.
+pub(crate) fn time(cell: Option<&Value>, zone: i3tui_theme::Zone) -> Option<NaiveDateTime> {
     match cell? {
         Value::String(text) => {
             let text = text.trim();
             ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f"]
                 .iter()
                 .find_map(|format| NaiveDateTime::parse_from_str(text, format).ok())
+                .or_else(|| {
+                    let millis = text
+                        .contains(['T', 't', ' '])
+                        .then(|| i3tui_rows::calendar::parse_instant(text))??;
+                    zone.wall(millis)
+                })
         }
         Value::Number(n) => {
             let secs = n.as_f64()?;
             #[allow(clippy::cast_possible_truncation)]
             let whole = secs.floor() as i64;
-            chrono::DateTime::from_timestamp(whole, 0).map(|at| at.naive_utc())
+            zone.wall(whole.checked_mul(1000)?)
         }
         _ => None,
     }

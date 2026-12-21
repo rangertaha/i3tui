@@ -631,6 +631,8 @@ fn run_with(
         plain: false,
         still: true,
     };
+    // Times in UTC, so a picture is the same wherever it's drawn.
+    let root = Provider::new(i3tui_theme::Zone::Utc).child(root);
     let root = Provider::new(theme.clone()).child(Provider::new(look).child(root));
     let view = kernel.add_view(root.into(), Viewport { width, height });
     let area = Rect::new(0, 0, width, height);

@@ -558,14 +558,10 @@ mod imp {
     }
 
     /// When an entry changed, as the list says it.
-    fn when_text(item: &Item) -> String {
+    fn when_text(item: &Item, zone: i3tui_theme::Zone) -> String {
         item.modified
             .and_then(|s| chrono::DateTime::from_timestamp(s, 0))
-            .map(|t| {
-                t.with_timezone(&chrono::Local)
-                    .format("%Y-%m-%d %H:%M")
-                    .to_string()
-            })
+            .map(|t| zone.of(t).format("%Y-%m-%d %H:%M").to_string())
             .unwrap_or_default()
     }
 
@@ -1747,7 +1743,9 @@ mod imp {
                             x += 10;
                         }
                         if when_on {
-                            let w = item.map(when_text).unwrap_or_default();
+                            let w = item
+                                .map(|item| when_text(item, skin.zone))
+                                .unwrap_or_default();
                             put(buf, rect, x, y, &w, 19, muted);
                             x += 20;
                         }
@@ -2085,7 +2083,7 @@ mod imp {
                 );
                 if lg {
                     head.push(' ');
-                    head.push_str(&when_text(item));
+                    head.push_str(&when_text(item, skin.zone));
                 }
                 put(buf, area, x, y, &head, room, skin.muted());
                 y += 2;
