@@ -1,0 +1,11 @@
+// Gauges: a reading against its range, coloured by where it stands.
+// warn and danger set where it turns; falling makes low readings bad.
+pub fn render(w, h) {
+    ui::rows([
+        ui::gauge(42).label("cpu").unit("%").warn(70).danger(90),
+        ui::gauge(81).label("memory").unit("%").warn(70).danger(90),
+        ui::gauge(96).label("disk").unit("%").warn(80).danger(95),
+        ui::gauge(64).label("temp").unit(" °C").range(20, 100).warn(75).danger(90),
+        ui::gauge(12).label("battery").unit("%").warn(20).danger(10).falling(),
+    ])
+}

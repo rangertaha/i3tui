@@ -1,0 +1,21 @@
+// Sparklines: values as a line of bars, the newest on the right. A new
+// reading comes every half second, and the oldest goes.
+pub fn main() {
+    let state = #{ load: [3, 5, 4, 6, 8, 7, 9, 6, 5, 4, 6, 7], n: 0 };
+    #{
+        every: 500,
+        render: |w, h| {
+            state.n += 1;
+            let next = (state.n * 7) % 10 + 1;
+            state.load.push(next);
+            if state.load.len() > 40 {
+                state.load.remove(0);
+            }
+            ui::rows([
+                ui::sparkline(state.load).label("load"),
+                ui::sparkline([1, 2, 4, 8, 16, 32, 16, 8, 4, 2, 1]).label("a peak"),
+                ui::sparkline([0.5, 0.25, 0.75, 1.0]).label("floats"),
+            ])
+        },
+    }
+}

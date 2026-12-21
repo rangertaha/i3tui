@@ -1,0 +1,24 @@
+// Buttons: a click says which. One may be chosen (drawn as the main
+// one), and they may sit on the right.
+pub fn main() {
+    let state = #{ said: "nothing yet", size: 1 };
+    let sizes = ["Small", "Medium", "Large"];
+    #{
+        render: |w, h| ui::rows([
+            ui::text(`Clicked: ${state.said}`).tone("bold"),
+            ui::buttons(["Save", "Cancel"]).id("form"),
+            ui::buttons(sizes).selected(state.size).id("size"),
+            ui::buttons(["Help"]).right().id("help"),
+        ]),
+        click: |id, label| {
+            state.said = `${label} (${id})`;
+            if id == "size" {
+                for (i, size) in sizes.iter().enumerate() {
+                    if size == label {
+                        state.size = i;
+                    }
+                }
+            }
+        },
+    }
+}

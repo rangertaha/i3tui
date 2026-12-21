@@ -1,0 +1,15 @@
+// A list: lines to pick from. Enter or a click picks one, and the script
+// is told its number.
+pub fn main() {
+    let state = #{ picked: "none yet" };
+    let hosts = ["web-01", "web-02", "db-01", "cache-01", "queue-01"];
+    #{
+        render: |w, h| ui::rows([
+            ui::text(`Picked: ${state.picked}`).tone("bold"),
+            ui::card(ui::list(hosts).selected(0).id("hosts")).title("Hosts"),
+        ]),
+        click: |id, line| {
+            state.picked = hosts[line];
+        },
+    }
+}

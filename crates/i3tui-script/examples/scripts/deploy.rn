@@ -1,0 +1,26 @@
+// A deploy panel: what the disks hold, a log of what was done, and the
+// buttons that do it. Each deploy takes a little disk.
+pub fn main() {
+    let state = #{ runs: 0, disk: 61, log: [] };
+    #{
+        render: |w, h| ui::rows([
+            ui::text(`Deploys: ${state.runs}`).tone("bold"),
+            ui::gauge(state.disk).label("disk").unit("%").warn(80).danger(95),
+            ui::card(ui::list(state.log)).title("Log"),
+            ui::buttons(["Deploy", "Roll back", "Clear"]).selected(0).right().id("do"),
+        ]),
+        click: |id, label| {
+            if label == "Deploy" {
+                state.runs += 1;
+                state.disk = (state.disk + 4).min(100);
+                state.log.push(`deploy ${state.runs}: done`);
+            } else if label == "Roll back" && state.runs > 0 {
+                state.log.push(`deploy ${state.runs}: rolled back`);
+                state.runs -= 1;
+                state.disk -= 4;
+            } else if label == "Clear" {
+                state.log.clear();
+            }
+        },
+    }
+}

@@ -1,0 +1,11 @@
+// Cards: a part in a box, with a title or without; cards nest.
+pub fn render(w, h) {
+    ui::rows([
+        ui::card(ui::text("No title, just the box.")).size(3),
+        ui::card(ui::text("A card with a title.")).title("Titled").size(3),
+        ui::card(ui::cols([
+            ui::card(ui::text("left")).title("inner"),
+            ui::card(ui::text("right")).title("inner"),
+        ])).title("Cards in a card"),
+    ])
+}

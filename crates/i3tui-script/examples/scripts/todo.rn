@@ -1,0 +1,52 @@
+// A to-do list: `a` adds a task, Enter or a click marks the picked one
+// done, `d` drops the done ones. The counts and a bar show how far along.
+pub fn main() {
+    let state = #{ tasks: [
+        #{ text: "write the release notes", done: false },
+        #{ text: "tag the release", done: false },
+        #{ text: "tell the team", done: false },
+    ], added: 0 };
+    #{
+        render: |w, h| {
+            let lines = [];
+            let done = 0;
+            for task in state.tasks {
+                if task.done {
+                    done += 1;
+                    lines.push(`[x] ${task.text}`);
+                } else {
+                    lines.push(`[ ] ${task.text}`);
+                }
+            }
+            let total = state.tasks.len();
+            let share = if total == 0 { 0 } else { done * 100 / total };
+            ui::rows([
+                ui::text(`${done} of ${total} done`).tone("bold"),
+                ui::progress(share),
+                ui::card(ui::list(lines).id("tasks")).title("To do"),
+                ui::text("a adds, Enter marks done, d drops the done ones, q quits").tone("dim"),
+            ])
+        },
+        click: |id, line| {
+            let task = state.tasks[line];
+            task.done = !task.done;
+        },
+        key: |key| {
+            if key == "a" {
+                state.added += 1;
+                state.tasks.push(#{ text: `new task ${state.added}`, done: false });
+            } else if key == "d" {
+                let left = [];
+                for task in state.tasks {
+                    if !task.done {
+                        left.push(task);
+                    }
+                }
+                state.tasks = left;
+            } else {
+                return false;
+            }
+            true
+        },
+    }
+}

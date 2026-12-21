@@ -1,0 +1,17 @@
+// Progress: a bar done so much of 100; busy for when that isn't known.
+// Drawn again every half second, so the bars move.
+pub fn main() {
+    let state = #{ done: 0 };
+    #{
+        every: 500,
+        render: |w, h| {
+            state.done = (state.done + 3) % 101;
+            ui::rows([
+                ui::progress(state.done).label("download"),
+                ui::progress(100 - state.done).label("left"),
+                ui::progress(100).label("done"),
+                ui::busy().label("waiting on the server"),
+            ])
+        },
+    }
+}

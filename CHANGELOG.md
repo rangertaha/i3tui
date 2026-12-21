@@ -4,6 +4,8 @@
 
 ### Breaking changes
 
+- `i3tui-script`: Rune scripts drawing panes with a `ui` module (text, rows, cols, card, gauge, progress, busy, sparkline, list, table, buttons), clicks and keys back to the script, each call within an instruction budget. A script's `main` gives a pane whose closures share its state, as imux's scripts do; or it has top-level `render`, `click` and `key`. An example for each part and four whole scripts (counter, deploy, hosts, todo).
+- Rune with i3tui's patches is vendored as `i3tui-rune` (`vendor/`), moved from imux; `make test` runs its budget tests.
 - `branch_seen(dir)`: the git branch as last read on its own thread, safe while a frame is drawn; `branch_of` reads files there and then.
 - `Manager::is_open`, `Manager::close_chooser` and `Manager::view_stale`, for a host with several views of one session (imux): whether a pane or place is open, closing the chooser over a host's own list by its key, and whether a swapped-out view has something new to draw.
 - A button's first and last cells are `[` and `]` over its colour, `[Save]`, so it reads as a button on any ground.

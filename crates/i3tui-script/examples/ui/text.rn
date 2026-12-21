@@ -1,0 +1,13 @@
+// Text: lines as they are, and each tone the theme has.
+pub fn render(w, h) {
+    ui::rows([
+        ui::text("Plain text, as it is.\nA second line, after a newline."),
+        ui::text("dim: what matters less").tone("dim"),
+        ui::text("bold: what matters more").tone("bold"),
+        ui::text("ok: it worked").tone("ok"),
+        ui::text("warn: have a look").tone("warn"),
+        ui::text("danger: it failed").tone("danger"),
+        ui::text("info: for what it's worth").tone("info"),
+        ui::text(`This pane is ${w} by ${h}.`).tone("dim"),
+    ])
+}

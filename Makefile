@@ -15,9 +15,10 @@ build: ## Build every crate
 	$(CARGO) build --workspace --all-features
 
 # The kernel is tested again without instrumentation, where every call is empty.
-test: ## Run every test
+test: ## Run every test, and the patched Rune's own
 	$(CARGO) test --workspace --all-features
 	$(CARGO) test -p i3tui-kernel --no-default-features
+	$(CARGO) test --manifest-path vendor/rune/Cargo.toml --target-dir target/vendor --lib budget_limits
 
 changed: SHELL := /bin/bash
 changed: ## Lint and test only the crates changed since main, quietly (the whole run is make test)

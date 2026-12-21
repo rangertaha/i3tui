@@ -1,0 +1,33 @@
+// A counter: keys and buttons both change it. `+` and `-` count, `0`
+// starts again; any other key is left for the app, so `q` still quits.
+pub fn main() {
+    let state = #{ n: 0 };
+    #{
+        render: |w, h| ui::rows([
+            ui::text(`Count: ${state.n}`).tone("bold"),
+            ui::text("+ and - count, 0 starts again, q quits").tone("dim"),
+            ui::buttons(["-", "+", "Reset"]),
+        ]),
+        click: |id, label| {
+            if label == "+" {
+                state.n += 1;
+            } else if label == "-" {
+                state.n -= 1;
+            } else {
+                state.n = 0;
+            }
+        },
+        key: |key| {
+            if key == "+" {
+                state.n += 1;
+            } else if key == "-" {
+                state.n -= 1;
+            } else if key == "0" {
+                state.n = 0;
+            } else {
+                return false;
+            }
+            true
+        },
+    }
+}

@@ -1,0 +1,10 @@
+// A table: rows of cells under headings. Cells may be text, numbers or
+// booleans; `s` sorts by the column the cursor is on.
+pub fn render(w, h) {
+    ui::table([
+        ["web-01", "us-east", 42, true],
+        ["web-02", "us-west", 17, true],
+        ["db-01", "eu-west", 88, false],
+        ["cache-01", "ap-south", 5, true],
+    ]).headings(["Host", "Region", "Load", "Up"])
+}

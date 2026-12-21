@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# The patched Rune (vendor/README.md): not a member, published as
+# i3tui-rune.
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -21,6 +24,9 @@ i3tui-data = { path = "crates/i3tui-data", version = "0.1.0" }
 i3tui-app = { path = "crates/i3tui-app", version = "0.1.0" }
 i3tui-components = { path = "crates/i3tui-components", version = "0.1.0" }
 i3tui-text = { path = "crates/i3tui-text", version = "0.1.0" }
+i3tui-script = { path = "crates/i3tui-script", version = "0.1.0" }
+# Rune with i3tui's patches (vendor/README.md), its code still `rune`.
+rune = { package = "i3tui-rune", version = "0.14.2", path = "vendor/rune" }
 i3tui-config = { path = "crates/i3tui-config", version = "0.1.0" }
 i3tui-rows = { path = "crates/i3tui-rows", version = "0.1.0" }
 i3tui-num = { path = "crates/i3tui-num", version = "0.1.0" }

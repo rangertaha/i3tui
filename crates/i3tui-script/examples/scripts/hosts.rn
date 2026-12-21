@@ -1,0 +1,35 @@
+// A dashboard: a card for each host, side by side, with its load over
+// time and how full its disk is, and a table of them all below. New
+// readings come every second.
+pub fn main() {
+    let hosts = [
+        #{ name: "web-01", load: [2, 3, 2, 4], disk: 54 },
+        #{ name: "web-02", load: [5, 6, 5, 7], disk: 71 },
+        #{ name: "db-01", load: [7, 8, 9, 8], disk: 92 },
+    ];
+    let state = #{ tick: 0 };
+    #{
+        every: 1000,
+        render: |w, h| {
+            state.tick += 1;
+            let cards = [];
+            let rows = [];
+            for (i, host) in hosts.iter().enumerate() {
+                host.load.push((state.tick * (i + 3)) % 9 + 1);
+                if host.load.len() > 30 {
+                    host.load.remove(0);
+                }
+                let last = host.load[host.load.len() - 1];
+                cards.push(ui::card(ui::rows([
+                    ui::sparkline(host.load).label("load"),
+                    ui::gauge(host.disk).label("disk").unit("%").warn(80).danger(90),
+                ])).title(host.name));
+                rows.push([host.name, last, `${host.disk}%`]);
+            }
+            ui::rows([
+                ui::cols(cards).size(6),
+                ui::table(rows).headings(["Host", "Load", "Disk"]),
+            ])
+        },
+    }
+}

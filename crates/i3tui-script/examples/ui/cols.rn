@@ -1,0 +1,11 @@
+// Columns: parts side by side, sized as rows are, across.
+pub fn render(w, h) {
+    ui::cols([
+        ui::card(ui::text("20 columns")).title("menu").size(20),
+        ui::card(ui::text("what's left")).title("main"),
+        ui::card(ui::rows([
+            ui::text("a column of"),
+            ui::text("its own rows"),
+        ])).title("side").size(24),
+    ])
+}

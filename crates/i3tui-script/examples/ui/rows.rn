@@ -1,0 +1,11 @@
+// Rows: parts one under another. A part with a size takes that many
+// rows; text its own lines; a card, list or table shares what is left.
+pub fn render(w, h) {
+    ui::rows([
+        ui::text("A header, its own one line").tone("bold"),
+        ui::card(ui::text("three rows")).title("size 3").size(3),
+        ui::card(ui::text("half of what's left")).title("shares"),
+        ui::card(ui::text("the other half")).title("shares"),
+        ui::text("A footer, its own one line").tone("dim"),
+    ])
+}
