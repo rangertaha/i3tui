@@ -109,3 +109,28 @@ fn keys_are_listed_by_the_name_the_focused_path_has() {
     assert!(keys_of("ButtonGroup").contains(&KeyHelp::new("h, l", "the button before, after")));
     assert_eq!(keys_of("NoSuchComponent"), &[]);
 }
+
+/// A tap above the tree hears every component's events, those with no
+/// `on_event` of their own too, and each one's own still hears its own.
+#[test]
+fn a_tap_hears_every_component_below_it() {
+    let (tapped, tap) = heard();
+    let (own, log) = heard();
+    // One above the other, a line each.
+    let row: Element = i3tui_layout::Row::new()
+        .child(i3tui_layout::Col::new(12).child(Button::new("Send").id("send").on_event(log)))
+        .child(i3tui_layout::Col::new(12).child(Button::new("Cancel").id("cancel")))
+        .into();
+    let root: Element = i3tui_kernel::Provider::new(i3tui_components::EventTap::new(tap))
+        .child(row)
+        .into();
+    let mut t = app(root, 20, 2);
+    t.frame();
+    t.click(2, 0);
+    t.frame();
+    t.click(2, 1);
+    t.frame();
+    let ids: Vec<String> = tapped.borrow().iter().map(|e| e.id.clone()).collect();
+    assert_eq!(ids, ["send", "cancel"]);
+    assert_eq!(own.borrow().len(), 1, "its own heard its own only");
+}

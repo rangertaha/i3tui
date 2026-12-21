@@ -26,6 +26,7 @@
 
 mod app;
 mod hosted;
+mod linked;
 mod run;
 pub mod testing;
 mod turn;

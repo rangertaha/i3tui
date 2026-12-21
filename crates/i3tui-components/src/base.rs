@@ -365,6 +365,26 @@ pub struct ComponentEvent {
 
 type Sink = Rc<dyn Fn(&ComponentEvent)>;
 
+/// Every event of every component below it, as well as each one's own
+/// `on_event`: given with a [`Provider`](i3tui_kernel::Provider) at an
+/// app's root, it's how the app hears all its components at once, to send
+/// them to the host it's shown in, a log or a script.
+#[derive(Clone)]
+pub struct EventTap(Rc<dyn Fn(&ComponentEvent)>);
+
+impl PartialEq for EventTap {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl EventTap {
+    /// A tap calling `f` with each event.
+    pub fn new(f: impl Fn(&ComponentEvent) + 'static) -> Self {
+        Self(Rc::new(f))
+    }
+}
+
 /// Where a component's [`ComponentEvent`]s go: the `on_event` closures
 /// and `events_to` writers it was given.
 #[derive(Clone, Default)]
@@ -386,9 +406,17 @@ impl Events {
     /// A sender for this render, saying its events come from `id`, else
     /// from the component's path.
     pub(crate) fn sender(&self, cx: &Cx, id: Option<&str>) -> Sender {
+        let sinks = match cx.peek_context::<EventTap>() {
+            Some(tap) => {
+                let mut sinks: Vec<Sink> = self.0.iter().cloned().collect();
+                sinks.push(tap.0);
+                Rc::new(sinks)
+            }
+            None => Rc::clone(&self.0),
+        };
         Sender {
             id: Rc::from(id.unwrap_or_else(|| cx.path())),
-            sinks: Rc::clone(&self.0),
+            sinks,
         }
     }
 }

@@ -171,6 +171,39 @@ impl Theme {
         }
     }
 
+    /// Every role's colour as `#rrggbb`, or `transparent` for the
+    /// terminal's own, by the role's name: the theme as another program
+    /// takes it, whatever its palette.
+    #[must_use]
+    pub fn role_colours(&self) -> std::collections::BTreeMap<String, String> {
+        Role::all()
+            .map(|role| {
+                let colour = match self.colour(role) {
+                    Color::Rgb(r, g, b) => format!("#{r:02x}{g:02x}{b:02x}"),
+                    _ => "transparent".to_owned(),
+                };
+                (role.name().to_owned(), colour)
+            })
+            .collect()
+    }
+
+    /// This, with each role named in `colours` drawn as it says (a
+    /// swatch's name, `#rrggbb` or `transparent`), as
+    /// [`Self::role_colours`] gives them. A name that isn't a role, or a
+    /// colour that doesn't read, is left.
+    #[must_use]
+    pub fn with_role_colours<'a>(
+        self,
+        colours: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Self {
+        colours.into_iter().fold(self, |theme, (name, colour)| {
+            match (Role::named(name), Source::read(colour)) {
+                (Some(role), Some(source)) => theme.with_role(role, source),
+                _ => theme,
+            }
+        })
+    }
+
     /// The colour of the role named `name`, like `danger` or `series.2`.
     #[must_use]
     pub fn role(&self, name: &str) -> Option<Color> {
@@ -502,6 +535,26 @@ fn bootstrap_light() -> Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One theme's colours, taken by another, draw every role as the first
+    /// does, whatever either's palette.
+    #[test]
+    fn a_themes_role_colours_taken_by_another_draw_as_it_does() {
+        let (Some(amber), Some(base)) = (Theme::named("amber"), Theme::named("i3tui")) else {
+            panic!("built in")
+        };
+        let colours = amber.role_colours();
+        let taken = base
+            .clone()
+            .with_role_colours(colours.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        for role in Role::all() {
+            assert_eq!(taken.colour(role), amber.colour(role), "{}", role.name());
+        }
+        let same = base
+            .clone()
+            .with_role_colours([("nonsense", "#ffffff"), ("danger", "nope")]);
+        assert_eq!(same.colour(Role::Danger), base.colour(Role::Danger));
+    }
 
     #[test]
     fn a_theme_of_any_palette_draws_no_text_or_line_in_its_ground() {

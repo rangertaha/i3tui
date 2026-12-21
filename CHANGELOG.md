@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- An app shown by another joins it: `--link ADDRESS`, `I3TUI_LINK` or `App::builder().link(..)`. It takes the host's colours and look, sends every component's events up the link, pings while quiet, and joins again as the same run when the host comes back; events that come while it's down are dropped. New `EventTap` hears every component below it, `Theme::role_colours` and `with_role_colours` carry a theme across, and `Cx::peek_context` reads a provider without depending on it.
 - New crate `i3tui-link` (`i3tui::link`): the link between an app and a program it shows as its own, JSON lines over a unix socket or TCP. The messages as types (an unknown `type` is left), the protocol version check, `--link` and `I3TUI_LINK`, a listener that takes over a dead host's socket, and the waits to join again.
 - Programs as root: `bin PATH sudo` and `sudo NAME` mark programs to run through sudo, and so does a file only root may run. Terminal's new `.as_root(true)` runs one with `sudo -A`: when sudo wants the password a password field comes up, what's typed goes to sudo through a pipe and is kept nowhere, and nothing typed reaches the program while it's up. No field when sudo still remembers.
 - Programs: every program in the `bin/` beside the app, and in each folder a config `bin PATH` line names, is listed in the picker's new Programs tab; picking one, or `program NAME`, runs it in a new pane, in a terminal with a progress bar until it first writes. A saved session opens its program panes again.

@@ -101,7 +101,7 @@ An operator's child runs in the operator's terminal, so the host has no screen o
 ## Building it
 
 - `i3tui-link` (built): the messages as Rust types, their version, and the link over a unix socket or TCP, with the waits above.
-- An app built with i3tui joins from `I3TUI_LINK` as it starts, takes `config`, and sends its components' events, keys and values.
+- An app built with i3tui joins from `--link` or `I3TUI_LINK` as it starts (or `App::builder().link(..)`), takes `config`'s colours and look, sends its components' events, and joins again as the same run when the host comes back (built); its keys and values, and `set`, to come.
 - The `Process` component: a Terminal that starts its child through a keeper and turns its messages into the pane's events, help, title and badge.
 - The keeper.
 - Terminal answering colour questions with the theme's colours.

@@ -51,6 +51,8 @@ pub struct Builder {
     provides: Providers,
     config: Option<Lookup>,
     runtime: Runtime,
+    link: Option<i3tui_link::Address>,
+    name: Option<String>,
 }
 
 impl fmt::Debug for Builder {
@@ -64,11 +66,32 @@ impl fmt::Debug for Builder {
             .field("provides", &self.provides)
             .field("config", &self.config)
             .field("runtime", &self.runtime)
+            .field("link", &self.link)
+            .field("name", &self.name)
             .finish()
     }
 }
 
 impl Builder {
+    /// Shown by another app, the host at `at`, as one of its own
+    /// components: it joins the host, takes its colours and look, and
+    /// sends every event of its components to it. Without it, `--link
+    /// ADDRESS` on the command line or `I3TUI_LINK` does the same. See
+    /// docs/extend/link.md.
+    #[must_use]
+    pub fn link(mut self, at: i3tui_link::Address) -> Self {
+        self.link = Some(at);
+        self
+    }
+
+    /// Its name, as a host it's linked to knows it: the program's file
+    /// name by default.
+    #[must_use]
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
     /// What the app shows: one view, the whole terminal.
     #[must_use]
     pub fn root(mut self, root: impl Into<Element>) -> Self {
@@ -209,6 +232,18 @@ impl Builder {
         let quit = Rc::new(Cell::new(false));
         kernel.module(Quit::new(Rc::clone(&quit), self.runtime.clone()))?;
         let code_theme = self.theme.is_some();
+        // Shown by another app: given in code, or on the command line.
+        let at = match (self.link, size) {
+            (Some(at), _) => Some(at),
+            (None, None) => {
+                i3tui_link::address_from(std::env::args().skip(1)).map_err(Error::Link)?
+            }
+            (None, Some(_)) => None,
+        };
+        let root = match at {
+            Some(at) => crate::linked::linked(root, at, self.name.unwrap_or_else(app_name)),
+            None => root,
+        };
         let root = compose(
             root,
             Gives {
@@ -226,6 +261,14 @@ impl Builder {
         let view = kernel.add_view(root, viewport);
         Ok(Hosted::new(kernel, view, viewport, quit, self.runtime))
     }
+}
+
+/// The program's file name, for a host to know it by.
+fn app_name() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "app".to_owned())
 }
 
 /// What the app gives its root besides the theme.
@@ -277,6 +320,8 @@ pub enum Error {
     Module(ModuleError),
     /// Standard input or output isn't a terminal.
     NotATerminal,
+    /// `--link` or `I3TUI_LINK` isn't an address.
+    Link(String),
     /// The terminal couldn't be drawn on or read from.
     Terminal,
 }
@@ -293,6 +338,7 @@ impl fmt::Display for Error {
             Self::Theme(why) => write!(f, "the theme file didn't load: {why}"),
             Self::Module(why) => why.fmt(f),
             Self::NotATerminal => f.write_str("standard input or output isn't a terminal"),
+            Self::Link(why) => write!(f, "the link to its host: {why}"),
             Self::Terminal => f.write_str("the terminal failed"),
         }
     }

@@ -117,6 +117,17 @@ impl Cx {
         Some(value)
     }
 
+    /// The value of the nearest [`Provider`] of a `T` above this
+    /// container, as [`Self::use_context`] reads it, but read only: a
+    /// change to it doesn't render this container again. For a value that
+    /// doesn't change once given, a sink, read where `&mut` isn't to hand.
+    ///
+    /// [`Provider`]: crate::Provider
+    #[must_use]
+    pub fn peek_context<T: Clone + 'static>(&self) -> Option<T> {
+        context::find::<T>(&self.provided).map(|(_, value)| value)
+    }
+
     /// The value lent to this component with [`crate::Element::lend`],
     /// `None` when there's none. Only the first component below the lend
     /// gets it, never what that one renders. Once read, a change to it

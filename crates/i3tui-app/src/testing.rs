@@ -224,6 +224,12 @@ impl Terminal {
         text_of(self.screen.backend().buffer(), false)
     }
 
+    /// The cells last drawn, colours and all.
+    #[must_use]
+    pub fn buffer(&self) -> &ratatui::buffer::Buffer {
+        self.screen.backend().buffer()
+    }
+
     /// As [`Terminal::screen`], a reversed row ending in ` ▸`.
     #[must_use]
     pub fn screen_marked(&self) -> String {

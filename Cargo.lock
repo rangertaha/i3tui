@@ -1023,6 +1023,7 @@ dependencies = [
  "i3tui-fdc3",
  "i3tui-kernel",
  "i3tui-layout",
+ "i3tui-link",
  "i3tui-num",
  "i3tui-runtime",
  "i3tui-sims",

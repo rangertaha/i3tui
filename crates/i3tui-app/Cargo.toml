@@ -40,6 +40,10 @@ i3tui-layout.workspace = true
 i3tui-config.workspace = true
 # The app's services, scripts and plug-ins, stopped on every way out.
 i3tui-runtime.workspace = true
+# Shown by another app as one of its own: the link to that host.
+i3tui-link.workspace = true
+# Every component's events, heard at the root, for the host.
+i3tui-components.workspace = true
 
 [dev-dependencies]
 # The checks every layer's tests share, run together by the stack's
