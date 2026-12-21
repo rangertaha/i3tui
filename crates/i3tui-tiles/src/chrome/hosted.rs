@@ -5,27 +5,63 @@
 //!
 //! Like [`crate::ComponentPane`], it draws in the theme tiling draws in,
 //! and with tiling's `smooth` off, nothing in it moves.
+//!
+//! Tiling hands it the keys the chrome takes, and the tree
+//! answers through an [`Outbox`]: what the person chose, read back by the
+//! chrome after each, which then acts on tiling as it always did.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
 use i3tui_components::Look;
-use i3tui_kernel::{Cx, Element, Kernel, Provider, Sender, ViewId, Viewport, component};
+use i3tui_kernel::{Cx, Element, Event, Kernel, Provider, Sender, ViewId, Viewport, component};
 use i3tui_theme::ThemeProvider;
 use ratatui::buffer::{Buffer, Cell};
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 
-use crate::component_pane::kernel_theme;
+use crate::component_pane::{kernel_theme, key_event};
+use crate::keys::Chord;
 use crate::theme::Theme;
 
-/// A tree of components drawn over part of the screen, from a model `M`.
-pub(crate) struct Hosted<M: Clone + PartialEq + 'static> {
+/// Where a hosted tree's answers go: the chrome reads them back after
+/// each key it handed the tree. The same outbox is the same.
+pub(crate) struct Outbox<O>(Rc<RefCell<Vec<O>>>);
+
+impl<O> Outbox<O> {
+    /// Posts `answer` for the chrome to read.
+    pub(crate) fn send(&self, answer: O) {
+        self.0.borrow_mut().push(answer);
+    }
+}
+
+impl<O> Clone for Outbox<O> {
+    fn clone(&self) -> Self {
+        Self(Rc::clone(&self.0))
+    }
+}
+
+impl<O> PartialEq for Outbox<O> {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// How a hosted tree is built: from the model, posting answers to the
+/// outbox.
+pub(crate) type Build<M, O> = fn(&M, &Outbox<O>) -> Element;
+
+/// A tree of components drawn over part of the screen, from a model `M`,
+/// answering with `O`s.
+pub(crate) struct Hosted<M: Clone + PartialEq + 'static, O: 'static = ()> {
     kernel: Kernel,
     view: ViewId,
     viewport: Viewport,
     screen: Buffer,
     slot: Rc<Slot<M>>,
+    outbox: Outbox<O>,
+    /// Where it was last drawn on the screen, for its cursor.
+    origin: Position,
     started: Instant,
 }
 
@@ -49,53 +85,57 @@ impl<M> Slot<M> {
 /// Posted to the root when the model, the look or the theme changed.
 struct Changed;
 
-struct Root<M> {
+struct Root<M, O> {
     slot: Rc<Slot<M>>,
-    build: fn(&M) -> Element,
+    outbox: Outbox<O>,
+    build: Build<M, O>,
 }
 
-impl<M> Clone for Root<M> {
+impl<M, O> Clone for Root<M, O> {
     fn clone(&self) -> Self {
         Self {
             slot: Rc::clone(&self.slot),
+            outbox: self.outbox.clone(),
             build: self.build,
         }
     }
 }
 
-impl<M> PartialEq for Root<M> {
+impl<M, O> PartialEq for Root<M, O> {
     fn eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.slot, &other.slot)
     }
 }
 
-fn root<M: Clone + 'static>(cx: &mut Cx, props: &Root<M>) -> Element {
+fn root<M: Clone + 'static, O: 'static>(cx: &mut Cx, props: &Root<M, O>) -> Element {
     let _ = cx.use_posted::<Changed>();
     if props.slot.root.borrow().is_none() {
         *props.slot.root.borrow_mut() = Some(cx.sender());
     }
-    let tree = (props.build)(&props.slot.model.borrow());
+    let tree = (props.build)(&props.slot.model.borrow(), &props.outbox);
     let look = *props.slot.look.borrow();
     let theme = props.slot.theme.borrow().clone();
     Element::from(ThemeProvider::new(theme).child(Provider::new(look).child(tree))).transparent()
 }
 
-impl<M: Clone + PartialEq + 'static> Hosted<M> {
+impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
     /// The tree `build` makes of `model`, its clock started now.
-    pub(crate) fn new(build: fn(&M) -> Element, model: M) -> Self {
+    pub(crate) fn new(build: Build<M, O>, model: M) -> Self {
         let slot = Rc::new(Slot {
             model: RefCell::new(model),
             theme: RefCell::new(i3tui_theme::Theme::default()),
             look: RefCell::new(Look::default()),
             root: RefCell::new(None),
         });
+        let outbox = Outbox(Rc::new(RefCell::new(Vec::new())));
         let mut kernel = Kernel::new();
         let viewport = Viewport::new(1, 1);
         let view = kernel.add_view(
             component(
-                root::<M>,
+                root::<M, O>,
                 Root {
                     slot: Rc::clone(&slot),
+                    outbox: outbox.clone(),
                     build,
                 },
             ),
@@ -107,8 +147,32 @@ impl<M: Clone + PartialEq + 'static> Hosted<M> {
             viewport,
             screen: Buffer::empty(Rect::new(0, 0, 1, 1)),
             slot,
+            outbox,
+            origin: Position::new(0, 0),
             started: Instant::now(),
         }
+    }
+
+    /// Hands the tree `chord`, as the focused component there takes it,
+    /// and gives what it answered.
+    pub(crate) fn key(&mut self, chord: Chord) -> Vec<O> {
+        self.kernel.advance(self.started.elapsed());
+        self.kernel.event(self.view, Event::Key(key_event(chord)));
+        self.answers()
+    }
+
+    /// Where the tree's cursor is on the screen, when it shows one.
+    pub(crate) fn cursor(&self) -> Option<Position> {
+        let at = self.kernel.cursor(self.view)?;
+        Some(Position::new(self.origin.x + at.x, self.origin.y + at.y))
+    }
+
+    /// What the tree answered since last asked.
+    fn answers(&mut self) -> Vec<O> {
+        // The answers' effects (a focus moved, a state set) settle in a
+        // frame of their own before the chrome reads them.
+        self.kernel.frame(self.view, &mut self.screen);
+        std::mem::take(&mut *self.outbox.0.borrow_mut())
     }
 
     /// The model the tree is built from now.
@@ -126,6 +190,7 @@ impl<M: Clone + PartialEq + 'static> Hosted<M> {
         if area.is_empty() {
             return;
         }
+        self.origin = area.as_position();
         let look = Look {
             plain: theme.no_colour,
             still: !smooth,
@@ -148,6 +213,15 @@ impl<M: Clone + PartialEq + 'static> Hosted<M> {
         // Slider slides away, lets what's under it show.
         self.screen.reset();
         self.kernel.frame(self.view, &mut self.screen);
+        // What the first frame's effects asked for (the focus, a state
+        // set) shows in the frames after it.
+        for _ in 0..4 {
+            if !self.kernel.needs_frame() {
+                break;
+            }
+            self.screen.reset();
+            self.kernel.frame(self.view, &mut self.screen);
+        }
         for y in 0..area.height.min(self.screen.area.height) {
             for x in 0..area.width.min(self.screen.area.width) {
                 let cell = &self.screen[(x, y)];
@@ -174,7 +248,7 @@ mod tests {
     use super::Hosted;
     use crate::theme::Theme;
 
-    fn words(word: &&'static str) -> i3tui_kernel::Element {
+    fn words(word: &&'static str, _: &super::Outbox<()>) -> i3tui_kernel::Element {
         Text::new(*word).into()
     }
 

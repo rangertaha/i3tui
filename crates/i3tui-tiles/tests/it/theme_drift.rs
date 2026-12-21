@@ -96,6 +96,7 @@ const KEPT: &[(&str, &str)] = &[
     ("compact.rs", "colour: Color"),
     ("text.rs", "style: Style"),
     ("chrome/statusline.rs", "mode: Option<(String, Style)>"),
+    ("chrome/confirm.rs", "style: Style"),
     ("chrome/whichkey.rs", "key: ratatui::style::Style"),
     ("chrome/whichkey.rs", "label: ratatui::style::Style"),
     // The test kit's record of the themes a run put in force, to find

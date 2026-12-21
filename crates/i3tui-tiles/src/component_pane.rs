@@ -404,7 +404,7 @@ fn readable_ground(theme: &Theme) -> Color {
 /// The tiling manager's key as the kernel's. Letters come lower case with
 /// Shift held, and the kernel wants them upper case, as a terminal sends
 /// them.
-fn key_event(chord: Chord) -> KeyEvent {
+pub(crate) fn key_event(chord: Chord) -> KeyEvent {
     let code = match chord.key {
         Key::Char(c) if chord.shift && c.is_alphabetic() => {
             KeyCode::Char(c.to_uppercase().next().unwrap_or(c))

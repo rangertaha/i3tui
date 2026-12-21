@@ -136,7 +136,7 @@ impl WhichPanel {
         self
     }
 
-    fn tree(&self) -> i3tui_kernel::Element {
+    fn tree(&self, _: &super::hosted::Outbox<()>) -> i3tui_kernel::Element {
         i3tui_components::Slider::new(i3tui_kernel::component(key_grid, self.clone()))
             .title(self.title.clone())
             .edge(i3tui_components::Edge::Bottom)
