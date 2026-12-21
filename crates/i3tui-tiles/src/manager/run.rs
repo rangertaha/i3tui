@@ -1324,6 +1324,7 @@ impl<A: App> Manager<A> {
         let saved = serde_json::json!({
             "name": program.name,
             "path": program.path.to_string_lossy(),
+            "root": program.root,
         });
         self.open_variant(crate::programs::PROGRAM, &saved)
     }

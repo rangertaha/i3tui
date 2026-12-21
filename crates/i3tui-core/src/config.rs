@@ -350,6 +350,15 @@ pub fn layout_mode(layout: &str) -> String {
     format!("layout:{layout}")
 }
 
+/// A folder of programs (`bin PATH`, `bin PATH sudo`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bin {
+    /// The folder.
+    pub folder: std::path::PathBuf,
+    /// Its programs run as root, through sudo.
+    pub sudo: bool,
+}
+
 /// What a config says, and nothing else. Each change reads its texts
 /// again from the start, so a field set by hand is lost at the next one:
 /// say it as a line ([`Self::extend_lines`]), or keep it outside the
@@ -430,7 +439,10 @@ pub struct Config {
     /// More folders of programs to run in a pane (`bin PATH`, a line
     /// each), after the `bin/` beside the app: `~` is the home folder,
     /// and a relative path is the config file's folder's.
-    pub bin: Vec<std::path::PathBuf>,
+    pub bin: Vec<Bin>,
+    /// Programs run as root, through sudo, by name (`sudo NAME`, a line
+    /// each).
+    pub sudo: Vec<String>,
     /// Whose line editor an iterm's box is (`iterm_editor`): the host's own
     /// (none, `host`), or the shell's (`shell`), the keys going to it.
     pub iterm_editor: Option<String>,
@@ -1597,6 +1609,7 @@ impl Config {
             input_history: true,
             default_pane: None,
             bin: Vec::new(),
+            sudo: Vec::new(),
             iterm_editor: None,
             editor: None,
             host_words: Vec::new(),
@@ -1764,7 +1777,7 @@ impl Config {
         let _ = config.add(source);
         let folder = path.parent().unwrap_or_else(|| std::path::Path::new("."));
         for bin in &mut config.bin {
-            *bin = crate::include::resolved(&bin.to_string_lossy(), folder, home);
+            bin.folder = crate::include::resolved(&bin.folder.to_string_lossy(), folder, home);
         }
         Ok(config)
     }
@@ -2521,7 +2534,21 @@ impl Config {
             }
             // As written: `load_file` makes it the file's, `~` the home.
             (Block::Top, ["bin", folder]) => {
-                self.bin.push(crate::lex::text_of(src, &[folder]).into());
+                self.bin.push(Bin {
+                    folder: crate::lex::text_of(src, &[folder]).into(),
+                    sudo: false,
+                });
+                Ok(Block::Top)
+            }
+            (Block::Top, ["bin", folder, "sudo"]) => {
+                self.bin.push(Bin {
+                    folder: crate::lex::text_of(src, &[folder]).into(),
+                    sudo: true,
+                });
+                Ok(Block::Top)
+            }
+            (Block::Top, ["sudo", name]) => {
+                self.sudo.push(crate::lex::text_of(src, &[name]));
                 Ok(Block::Top)
             }
             // `imux` is the name imux's own configs give the host's editor.

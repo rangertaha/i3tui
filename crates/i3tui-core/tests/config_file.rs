@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use i3tui_core::config::Config;
+use i3tui_core::config::{Bin, Config};
 
 /// A folder of its own for a test, empty.
 fn folder(name: &str) -> PathBuf {
@@ -105,23 +105,29 @@ fn a_folder_or_a_missing_file_is_an_error_naming_it() {
 }
 
 /// `bin` lines: a relative folder is the config file's folder's, `~` the
-/// home folder, and an absolute one as written; in the order written.
+/// home folder, and an absolute one as written; in the order written, a
+/// folder marked `sudo` run as root. `sudo NAME` marks one program.
 #[test]
 fn bin_folders_are_the_files_own_and_the_homes() {
     let dir = folder("bin");
     let main = dir.join("config");
-    write(&main, b"bin tools\nbin ~/progs\nbin /opt/desk/bin\n");
+    write(
+        &main,
+        b"bin tools\nbin ~/progs\nbin /opt/desk/sbin sudo\nsudo orders-ui\n",
+    );
     let home = dir.join("home");
     let Ok(config) = Config::load_file(&main, Some(&home)) else {
         panic!("it reads")
     };
+    let bin = |folder: PathBuf, sudo: bool| Bin { folder, sudo };
     assert_eq!(
         config.bin,
         [
-            dir.join("tools"),
-            home.join("progs"),
-            PathBuf::from("/opt/desk/bin")
+            bin(dir.join("tools"), false),
+            bin(home.join("progs"), false),
+            bin(PathBuf::from("/opt/desk/sbin"), true),
         ]
     );
+    assert_eq!(config.sudo, ["orders-ui"]);
     assert!(config.issues().is_empty(), "{:?}", config.issues());
 }

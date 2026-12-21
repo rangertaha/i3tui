@@ -92,6 +92,8 @@ Each setting is a line of its own (`statusbars focused`), and `:set` changes it 
 | `client.title #rrggbb` | the headings' text, which follows `client.text` until you set it |
 | `workspace N NAME` | names workspace N |
 | `bin PATH` | a folder of programs, a line each: the picker's Programs tab lists every program in it, after those in the `bin/` beside the app, and `program NAME` runs one in a new pane. A relative path is the config file's folder's, `~` the home folder |
+| `bin PATH sudo` | the same, its programs run as root: the picker asks for sudo's password in a password field when sudo wants it |
+| `sudo NAME` | program `NAME` runs as root, through sudo, wherever it is. A program whose file is root's and that only root may run is run through sudo without one |
 | `bar { position top }` | where the bar is |
 | `timer { }` | the full-screen [Timer](../components/timer.md)'s defaults, a line each inside the braces: `duration`, `exec`, `unlock` |
 | `os NAME { }` | lines for one system, see [How it's read](#how-it-s-read) |

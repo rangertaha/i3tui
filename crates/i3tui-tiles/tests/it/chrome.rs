@@ -1531,3 +1531,30 @@ fn a_saved_session_opens_its_program_panes_again() {
     assert_eq!(panes.len(), 1, "{text}");
     assert_eq!(again.pane_name(panes[0]), "blotter 1");
 }
+
+/// A program in a folder marked `sudo`, or named by `sudo NAME`, is
+/// offered as root, and its pane is saved as one.
+#[cfg(unix)]
+#[test]
+fn a_program_marked_sudo_is_offered_and_saved_as_root() {
+    let bin = Bin::new("sudo", &["netcfg", "blotter"]);
+    let mut m = manager_with(&format!("bin {} \nsudo netcfg", bin.0.display()));
+    press(&mut m, "$mod+d");
+    type_in(&mut m, "netcfg");
+    let shown = screen(&mut m, 100, 24);
+    assert!(shown.contains("as root"), "{shown}");
+    press(&mut m, "Escape");
+    let _ = m.command("program netcfg");
+    let Some(text) = m.state().to_json() else {
+        panic!("the session saves")
+    };
+    let saved: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    let pane = saved["panes"]
+        .as_object()
+        .and_then(|panes| panes.values().find(|p| p["component"] == "program"));
+    assert_eq!(
+        pane.map(|p| p["state"]["root"].clone()),
+        Some(serde_json::Value::Bool(true)),
+        "{text}"
+    );
+}

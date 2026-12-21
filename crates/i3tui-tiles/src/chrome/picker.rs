@@ -137,7 +137,11 @@ fn programs<A: App>(manager: &Manager<A>) -> Vec<Item> {
                 .map_or_else(String::new, |f| f.display().to_string());
             Item {
                 tab: PickerTab::Programs,
-                note: format!("program · {folder}"),
+                note: if program.root {
+                    format!("program · as root · {folder}")
+                } else {
+                    format!("program · {folder}")
+                },
                 does: Does::Run(Command::Program(program.name.clone())),
                 label: program.name,
                 completes: None,

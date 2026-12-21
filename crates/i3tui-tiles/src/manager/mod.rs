@@ -2022,7 +2022,7 @@ impl<A: App> Manager<A> {
     #[must_use]
     pub fn programs(&self) -> Vec<crate::programs::Program> {
         let folders = crate::programs::folders(crate::programs::beside_app(), &self.config().bin);
-        crate::programs::find(&folders)
+        crate::programs::find(&folders, &self.config().sudo)
     }
 
     /// The config.
@@ -4942,13 +4942,15 @@ impl<A: App> Manager<A> {
     }
 }
 
-/// A pane running the program `saved` names, `{"name", "path"}`, in a
-/// terminal, a bar across it until the program first writes; none when
-/// it names none.
+/// A pane running the program `saved` names, `{"name", "path", "root"}`,
+/// in a terminal, a bar across it until the program first writes, as
+/// root through sudo when `root`; none when it names none.
 fn program_pane<A: App>(saved: &serde_json::Value) -> Option<Box<dyn Component<A>>> {
     let name = saved.get("name")?.as_str()?;
     let path = saved.get("path")?.as_str()?;
+    let root = saved.get("root").and_then(serde_json::Value::as_bool) == Some(true);
     let terminal = i3tui_components::Terminal::command(path, Vec::<String>::new())
+        .as_root(root)
         .loading(format!("starting {name}"));
     Some(Box::new(
         crate::ComponentPane::new(name, terminal).saved(saved.clone()),
