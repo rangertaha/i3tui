@@ -45,7 +45,7 @@ A TUI's standard output is its screen and its standard input its keys, so its me
 | the link | the messages below, a JSON object a line |
 | standard error | its log, shown in its unit's log as a source's is |
 
-A child the host starts gets its link as file descriptor 3, named `I3TUI_LINK=fd:3`. A child an operator starts connects to the host's socket. Either way the messages are the same.
+Either way the child joins the host on a socket. One the host starts finds the host's socket in `I3TUI_LINK`; one an operator starts is told it with `--link`. The messages are the same.
 
 An app built with i3tui needs nothing more: it reads `I3TUI_LINK` (or `--link`) as it starts and joins. A program in another language reads and writes JSON lines.
 
@@ -100,7 +100,7 @@ An operator's child runs in the operator's terminal, so the host has no screen o
 
 ## Building it
 
-- `i3tui-link`: the messages as Rust types, their version, and the link over a descriptor, a unix socket or TCP, with the waits above.
+- `i3tui-link` (built): the messages as Rust types, their version, and the link over a unix socket or TCP, with the waits above.
 - An app built with i3tui joins from `I3TUI_LINK` as it starts, takes `config`, and sends its components' events, keys and values.
 - The `Process` component: a Terminal that starts its child through a keeper and turns its messages into the pane's events, help, title and badge.
 - The keeper.

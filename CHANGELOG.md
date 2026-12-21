@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- New crate `i3tui-link` (`i3tui::link`): the link between an app and a program it shows as its own, JSON lines over a unix socket or TCP. The messages as types (an unknown `type` is left), the protocol version check, `--link` and `I3TUI_LINK`, a listener that takes over a dead host's socket, and the waits to join again.
 - Programs as root: `bin PATH sudo` and `sudo NAME` mark programs to run through sudo, and so does a file only root may run. Terminal's new `.as_root(true)` runs one with `sudo -A`: when sudo wants the password a password field comes up, what's typed goes to sudo through a pipe and is kept nowhere, and nothing typed reaches the program while it's up. No field when sudo still remembers.
 - Programs: every program in the `bin/` beside the app, and in each folder a config `bin PATH` line names, is listed in the picker's new Programs tab; picking one, or `program NAME`, runs it in a new pane, in a terminal with a progress bar until it first writes. A saved session opens its program panes again.
 - Terminal: `.loading(label)` shows a progress bar, its label in it, until the program first writes; it goes when the program ends or fails first.

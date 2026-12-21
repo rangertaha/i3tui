@@ -996,6 +996,7 @@ dependencies = [
  "i3tui-fdc3",
  "i3tui-kernel",
  "i3tui-layout",
+ "i3tui-link",
  "i3tui-num",
  "i3tui-rows",
  "i3tui-runtime",
@@ -1152,6 +1153,16 @@ version = "0.1.0"
 dependencies = [
  "i3tui-kernel",
  "ratatui-core",
+]
+
+[[package]]
+name = "i3tui-link"
+version = "0.1.0"
+dependencies = [
+ "i3tui-runtime",
+ "i3tui-text",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
