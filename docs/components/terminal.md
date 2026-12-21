@@ -204,6 +204,7 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `Terminal::output(bytes)` | `impl Into<Vec<u8>>` |  | what a program printed, shown with nothing running |
 | `.title(s)` | `impl Into<String>` | the program's | the name on its border |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `.loading(label)` | `impl Into<String>` | none | a progress bar saying `label` across its middle until the program first writes, for one slow to start |
 
 Plus the [common options](../kernel/composition.md#common-options). Built without the `terminal` feature, a Terminal runs nothing and only shows output it's given.
 

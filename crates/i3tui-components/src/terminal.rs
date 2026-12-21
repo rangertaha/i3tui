@@ -55,6 +55,7 @@ pub(crate) struct Props {
     pub(crate) scrollback: usize,
     pub(crate) title: Option<String>,
     pub(crate) border: Border,
+    pub(crate) loading: Option<String>,
 }
 
 impl Default for Terminal {
@@ -72,6 +73,7 @@ impl Terminal {
                 scrollback: 10_000,
                 title: None,
                 border: Border::Auto,
+                loading: None,
             },
             common: Common::default(),
         }
@@ -141,6 +143,14 @@ impl Terminal {
         self
     }
 
+    /// A progress bar saying `label` across its middle until the program
+    /// first writes, for one slow to start. None by default.
+    #[must_use]
+    pub fn loading(mut self, label: impl Into<String>) -> Self {
+        self.props.loading = Some(label.into());
+        self
+    }
+
     common_options!();
 }
 
@@ -176,8 +186,8 @@ mod imp {
     use std::rc::Rc;
 
     use i3tui_kernel::{
-        Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseEvent, MouseKind, Stream,
-        leaf,
+        Children, Component, Cx, Element, Handled, KeyCode, KeyEvent, Layout, Limits, Mods,
+        MouseEvent, MouseKind, Size, Stack, Stream, leaf,
     };
     use i3tui_layout::Breakpoint;
     use i3tui_theme::{Role, Theme};
@@ -505,12 +515,22 @@ mod imp {
                 move || drop(spawn_running.borrow_mut().take())
             });
             look.failed = failed.get();
+            let wrote = cx.use_ref(|| false);
             for h in heard {
-                if let Heard::Ended(code) = h {
-                    look.ended = Some(code);
-                    emit.emit(TerminalExited { code });
+                match h {
+                    Heard::Wrote => *wrote.borrow_mut() = true,
+                    Heard::Ended(code) => {
+                        look.ended = Some(code);
+                        emit.emit(TerminalExited { code });
+                    }
                 }
             }
+            // Until the program first writes, or ends or fails first.
+            let loading = p
+                .loading
+                .clone()
+                .filter(|_| p.program.is_some() && !*wrote.borrow())
+                .filter(|_| look.ended.is_none() && look.failed.is_none());
             {
                 let mut parser = lock(&screen);
                 let asked = parser.callbacks_mut();
@@ -931,11 +951,50 @@ mod imp {
                 looking.set(look);
                 Handled::Yes
             };
-            leaf(painted)
+            let screen = leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
                 .on_paste(on_paste)
-                .on_mouse(on_mouse)
+                .on_mouse(on_mouse);
+            match loading {
+                Some(label) => Element::from(
+                    Stack::new()
+                        .child(screen)
+                        .child(crate::Progress::indeterminate().label(label)),
+                )
+                .layout(Middle { edge }),
+                None => screen,
+            }
+        }
+    }
+
+    /// The screen in the whole area, and the loading bar, its label in
+    /// it, across its middle inside the border, two cells in from each
+    /// side.
+    struct Middle {
+        edge: u16,
+    }
+
+    impl Layout for Middle {
+        fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+            let mut size = Size::default();
+            if !children.is_empty() {
+                size = children.measure(0, limits);
+            }
+            limits.clamp(size)
+        }
+
+        fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+            let inset = self.edge + 2;
+            // One line: the label is inside the bar.
+            let high = 1.min(area.height);
+            let bar = Rect::new(
+                area.x + inset.min(area.width),
+                area.y + (area.height - high) / 2,
+                area.width.saturating_sub(inset * 2),
+                high,
+            );
+            out.extend([area, bar]);
         }
     }
 

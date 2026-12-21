@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Terminal: `.loading(label)` shows a progress bar, its label in it, until the program first writes; it goes when the program ends or fails first.
 - `make screenshots` in an example folder saves its PNGs in `target/screenshots/` and no longer writes them into the docs; the docs pages list each example and how to run it, without pictures.
 - List: `ListItem::marked(places)` draws the characters at those places bold in the accent, the letters a search matched, as the finders mark them.
 - The question before closing a pane (`confirm_kill on`) is drawn and answered by components hosted on the command line: chrome components now take keys and answer tiling through an outbox.
