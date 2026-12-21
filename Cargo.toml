@@ -112,3 +112,9 @@ debug = "line-tables-only"
 opt-level = 2
 debug = false
 
+# The kernel optimised a little in debug builds too: its tests run about
+# five times faster (the compose test 251 s to 46 s) for a slightly longer
+# build.
+[profile.dev.package.i3tui-kernel]
+opt-level = 1
+
