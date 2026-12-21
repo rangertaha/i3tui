@@ -400,7 +400,7 @@ impl<A: App> Manager<A> {
 
     /// Exploded (`explode`), each container's outline, the outer first:
     /// its name on its top line, the selected one (the focused
-    /// container) in the mode's colour and bold, the one the focus is in
+    /// container) in the mode's colour and bold, its name on that colour, the one the focus is in
     /// in the accent, the rest faint. A click on its outline or the gap
     /// inside selects it; the panes, put after, keep their own clicks.
     fn draw_groups(
@@ -431,11 +431,21 @@ impl<A: App> Manager<A> {
                 Theme::coloured(theme.unfocused)
             };
             let name = format!(" {} ", self.container_name(*node));
+            // The selected one's name as the bar's mode is: the mode's
+            // colour its ground, its text readable on it. Lines may take a
+            // ground's colour; words can't, on every theme.
+            let label = match self.mode_colour_for_lines(theme) {
+                Some(_) if selected == Some(*node) => {
+                    crate::chrome::bar::mode_style(self, &self.chip(), theme)
+                        .add_modifier(Modifier::BOLD)
+                }
+                _ => style,
+            };
             let block = Block::new()
                 .borders(Borders::ALL)
                 .border_set(theme.lines())
                 .border_style(style.bg(ratatui::style::Color::Reset))
-                .title(Span::styled(name, style));
+                .title(Span::styled(name, label));
             ratatui::widgets::Widget::render(block, area, buf);
             if hits {
                 // Its outline alone: what is inside (its panes, their tabs,

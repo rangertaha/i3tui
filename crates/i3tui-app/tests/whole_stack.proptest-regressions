@@ -16,3 +16,4 @@ cc cc64202bba31b748797abddba5593a620bd58106676a69a4fdef31e4faaf4462 # shrinks to
 cc c3808fbdf8c7086bf8134a715f41207e53267c11565bbe3ca62284ace7beaccb # shrinks to size = (0, 0), steps = [Typed("split h"), Key("$mod+Return"), Save, Restore, Tick, Save]
 cc 0804a166cf1e23c2265d57c02325e5b77c199fafd35678dd7b6a937d86796b29 # shrinks to size = (0, 0), steps = [Resize(1, 5), Theme(6)]
 cc 170f2cbcbe9ed1b3b589d8cec205c7f1a7491beab3ab981d6babaf25326c7c7d # shrinks to size = (0, 0), steps = [Key("colon")]
+cc fd2674bed2e60a7a7d3d9f34c060a37d73b0894b26f3a778fcaf4464ad85ae82 # shrinks to size = (0, 0), steps = [Resize(7, 11), Typed("layout tabbed"), Key("$mod+r"), Reload(["theme amber"]), Typed("focus parent"), Pane("explode")]
