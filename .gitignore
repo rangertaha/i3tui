@@ -3,3 +3,8 @@
 *.pending-snap
 *.snap.new
 __pycache__/
+
+# Working notes, never committed.
+plans/
+PLAN.md
+*.plan.md
