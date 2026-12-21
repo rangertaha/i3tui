@@ -1,8 +1,8 @@
 //! Graph: nodes and edges drawn with box lines, laid out in layers, each
 //! node's state a word. See docs/components/graph.md.
 //!
-//! Nodes and edges are rows in Table's change format, fed the way a
-//! Table is: a node is a row keyed by its id, an edge a row of its own
+//! Nodes and edges are rows in `StreamTable`'s change format, fed the way a
+//! `StreamTable` is: a node is a row keyed by its id, an edge a row of its own
 //! with a `from` and a `to`. The graph's own JSON lines, `{"node": ..}`
 //! and `{"edge": [..]}`, are turned into those changes as they're read,
 //! so code, a stream and a process all take the one path. The layout is
@@ -203,7 +203,7 @@ impl Graph {
         self
     }
 
-    /// Nodes and edges from a feed in Table's change format, or the
+    /// Nodes and edges from a feed in `StreamTable`'s change format, or the
     /// graph's own lines.
     #[must_use]
     pub fn feed(mut self, feed: Feed) -> Self {
@@ -296,7 +296,7 @@ fn edge_row(from: &str, to: &str) -> Value {
     json!({"key": edge_key(from, to), "from": from, "to": to})
 }
 
-/// A graph line as a Table change. A Table change goes through as it is.
+/// A graph line as a `StreamTable` change. A `StreamTable` change goes through as it is.
 fn table_change(line: Value) -> Value {
     let Value::Object(object) = line else {
         return line;

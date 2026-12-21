@@ -11,7 +11,7 @@ use i3tui_components::kanban::{Card, Column as Lane};
 use i3tui_components::{
     Border, Chart, Check, Column, DatePicker, Form, Gauge, Input, InputKind, Inspector, Kanban,
     List, ListItem, LogView, Markdown, Progress, Radio, Select, Series, Span, Sparks, Spinner,
-    Switch, Table, Textarea, Timeline, Tree, UseForm,
+    StreamTable, Switch, Textarea, Timeline, Tree, UseForm,
 };
 use i3tui_kernel::{Cx, Element, component};
 use i3tui_layout::{Col, Row};
@@ -71,7 +71,7 @@ fn list() -> List {
     .border(Border::None)
 }
 
-fn table() -> Table {
+fn table() -> StreamTable {
     let people = [
         ("ada", "Ada Okafor", "Nigeria", 1952, "Minister of Energy"),
         ("bo", "Bo Lindqvist", "Sweden", 1968, "Port director"),
@@ -79,7 +79,7 @@ fn table() -> Table {
         ("dara", "Dara Mendes", "Brazil", 1981, "Union leader"),
         ("eli", "Eli Navarro", "Spain", 1990, "Trader"),
     ];
-    Table::new([
+    StreamTable::new([
         Column::new("Name"),
         Column::new("Country"),
         Column::number("Born"),

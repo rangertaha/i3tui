@@ -1,7 +1,7 @@
 //! Ticker tape: one line that scrolls, prices with their change or
 //! headlines. See docs/components/ticker-tape.md.
 //!
-//! Items are rows in Table's change format, fed the same way. A frame
+//! Items are rows in `StreamTable`'s change format, fed the same way. A frame
 //! costs the cells on screen: where the line starts is found by a search
 //! over the items' widths, which are made again only when items change.
 

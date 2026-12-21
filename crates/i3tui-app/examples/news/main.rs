@@ -25,7 +25,7 @@ use std::cell::RefCell;
 use std::time::Duration;
 
 use chrono::DateTime;
-use i3tui_components::{Border, Column, Inspector, List, ListItem, Span, Table, Timeline};
+use i3tui_components::{Border, Column, Inspector, List, ListItem, Span, StreamTable, Timeline};
 use i3tui_kernel::{Cx, Element, component};
 use serde_json::json;
 use support::{Demo, Registry, pane};
@@ -180,7 +180,7 @@ fn articles_pane(cx: &mut Cx, _: &()) -> Element {
             })
             .collect::<Vec<_>>()
     });
-    Table::new([Column::new("Title").fill(), Column::new("Published")])
+    StreamTable::new([Column::new("Title").fill(), Column::new("Published")])
         .rows(rows)
         .on_select(|key| {
             if let Ok(at) = key.parse() {

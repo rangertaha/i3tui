@@ -144,7 +144,7 @@ fn processes(cx: &mut Cx, procs: &Procs) -> Element {
     Card::new()
         .title(format!("Processes {}", rows.len()))
         .child(
-            Table::new(rows)
+            StreamTable::new(rows)
                 .column("PID", |p| p.pid.to_string()).min_width(Sm)
                 .column("CPU%", |p| format!("{:.1}", p.cpu))
                 .column("MEM%", |p| format!("{:.1}", p.mem)).hidden_below(Xs)

@@ -1,7 +1,7 @@
 //! Treemap: tiles sized by a weight and coloured by a signed change,
 //! grouped, with drilling into a group. See docs/components/treemap.md.
 //!
-//! Tiles are rows in Table's change format, fed the same way, so a live
+//! Tiles are rows in `StreamTable`'s change format, fed the same way, so a live
 //! source upserts them by key. The layout is made again only when a
 //! weight, a key or the size changes. A change that only moves a tile's
 //! colour repaints it where it is.
@@ -125,7 +125,7 @@ struct Props {
 }
 
 impl Treemap<Value> {
-    /// Tiles from a feed, in Table's change format: rows with a `key`, a
+    /// Tiles from a feed, in `StreamTable`'s change format: rows with a `key`, a
     /// `label`, a `name`, a `group`, a `weight` and a `change`.
     #[must_use]
     pub fn feed(feed: Feed) -> Self {

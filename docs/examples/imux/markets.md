@@ -13,7 +13,7 @@ A trading desk: quotes, an order book, positions, a candlestick chart, a depth l
 
 ### What it shows off
 
-- Three `Table`s stacked in one column, each with a `heading` band and bold column names.
+- Three `StreamTable`s stacked in one column, each with a `heading` band and bold column names.
 - Price cells with `▲` in `ok` or `▼` in `danger`, and cells that just changed flashing: filled with that colour, text in `text`, bold.
 - The order book's selected row as a `column` band across the width, `Level` `1` in `info`.
 - The positions table's hint line: `Positions · -/5 · live` at the left and `hjkl move · s sort · m menu` at the right, both `muted`.
@@ -70,8 +70,8 @@ pub fn desk() -> Element {
         .into()
 }
 
-fn quotes_table(rows: &[Quote]) -> Table<Quote> {
-    Table::new(rows)
+fn quotes_table(rows: &[Quote]) -> StreamTable<Quote> {
+    StreamTable::new(rows)
         .column("Symbol", |q| q.symbol.as_str())
         .column("Name", |q| q.name.as_str())
         .column_num("Bid", |q| q.bid).change(|q| q.bid_change)

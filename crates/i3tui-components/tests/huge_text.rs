@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::too_many_lines, reason = "tests")]
 use i3tui_components::{
     Accordion, Alert, Answer, Badge, Breadcrumb, Button, Card, Column, Diff, Editor, Feed, Input,
-    Inspector, Kbd, List, LogView, Modal, Navbar, Progress, Select, Span, Table, Tabs, TagInput,
-    Textarea, TickerTape, Timeline, Toasts,
+    Inspector, Kbd, List, LogView, Modal, Navbar, Progress, Select, Span, StreamTable, Tabs,
+    TagInput, Textarea, TickerTape, Timeline, Toasts,
 };
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Element, KeyCode};
@@ -32,7 +32,7 @@ fn every_component_draws_text_wider_than_a_u16_adds_up_to() {
         ),
         (
             "table",
-            Table::new([Column::new(&huge)])
+            StreamTable::new([Column::new(&huge)])
                 .rows([json!({"key": "a", &huge: huge.clone()})])
                 .into(),
         ),

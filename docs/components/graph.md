@@ -163,7 +163,7 @@ A graph follows its source. Nodes and edges come in, change and go while it runs
 # use i3tui::components::Feed;
 # use i3tui::components::graph::Graph;
 # fn sources(feed: Feed, stdout: std::process::ChildStdout) {
-Graph::new().feed(feed);              // rows in a Table's change format
+Graph::new().feed(feed);              // rows in a StreamTable's change format
 Graph::new().json_lines(stdout);      // a process, a socket, stdin
 // .stream(rx) takes any Stream of the lines below
 # }

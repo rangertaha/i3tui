@@ -13,8 +13,8 @@ use i3tui_components::{
     FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind, Inspector, Kanban,
     Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Modal, ModalSize, Nav, Navbar,
     Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Select,
-    Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, Switch, TabStyle, Table, Tabs,
-    TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Toast, Toasts, Tooltip, Tree,
+    Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, StreamTable, Switch, TabStyle,
+    Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Toast, Toasts, Tooltip, Tree,
     Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
@@ -1210,7 +1210,7 @@ fn table() -> Buffer {
         quote("NFLX", "Netflix", 599.81, 1.67, 21288),
     ]})]);
     let (go, wait) = mpsc::channel();
-    let table = Table::new([
+    let table = StreamTable::new([
         Column::new("Symbol").width(6),
         Column::new("Name").fill().priority(2),
         Column::number("Bid").trend(true).tone(Tone::Buy),

@@ -162,7 +162,7 @@ impl LogView {
         )))))
     }
 
-    /// Rows from a feed in Table's change format, each with a `level`, a
+    /// Rows from a feed in `StreamTable`'s change format, each with a `level`, a
     /// `text` and perhaps a `time`. Keeping it under `max_lines` is the
     /// feed's.
     #[must_use]

@@ -13,7 +13,7 @@
 #[path = "support/mod.rs"]
 mod support;
 
-use i3tui_components::{Border, Column, Table};
+use i3tui_components::{Border, Column, StreamTable};
 use serde_json::{Value, json};
 use support::{Demo, Registry, pane};
 
@@ -46,7 +46,7 @@ fn places() -> Vec<Value> {
 fn main() {
     let registry = Registry::new(vec![
         ("people", "People", |_| {
-            let table = Table::new([
+            let table = StreamTable::new([
                 Column::new("Name"),
                 Column::new("Nationality"),
                 Column::number("Born"),
@@ -58,7 +58,7 @@ fn main() {
             Box::new(pane("People", table))
         }),
         ("places", "Places", |_| {
-            let table = Table::new([
+            let table = StreamTable::new([
                 Column::new("Name"),
                 Column::new("Kind"),
                 Column::new("Country"),

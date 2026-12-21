@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use std::time::Instant;
 
 use i3tui_app::{Application, Flow};
-use i3tui_components::{Border, Column, Table};
+use i3tui_components::{Border, Column, StreamTable};
 use i3tui_tiles::{
     Act, Bind, Component, ComponentPane, Components, Config, Effect, Keymaps, Manager, ModeMap,
     Outcome, PaneCtx, PaneView,
@@ -104,9 +104,9 @@ impl Component for Counter {
 // [/tutorial:counter]
 
 // [tutorial:table]
-/// A table of people: a kernel `Table`, its rows by key.
+/// A table of people: a kernel `StreamTable`, its rows by key.
 fn people() -> ComponentPane {
-    let table = Table::new([Column::new("Name"), Column::number("Born")])
+    let table = StreamTable::new([Column::new("Name"), Column::number("Born")])
         .rows([
             json!({"key": "ada", "name": "Ada Lovelace", "born": 1815}),
             json!({"key": "alan", "name": "Alan Turing", "born": 1912}),

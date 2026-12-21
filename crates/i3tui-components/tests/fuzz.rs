@@ -12,8 +12,8 @@ use chrono::TimeDelta;
 use fuzzing::{config, date, number, run, script, text, time};
 use i3tui_components::{
     Calendar, Candles, Chart, Column, Feed, Graph, Heatmap, Inspector, Kanban, Kbd, Ladder,
-    Markdown, Ohlc, OrderTicket, Qr, Series, Span, Sparks, Table, TickerTape, Timeline, Timer,
-    Tree, Treemap,
+    Markdown, Ohlc, OrderTicket, Qr, Series, Span, Sparks, StreamTable, TickerTape, Timeline,
+    Timer, Tree, Treemap,
 };
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ proptest! {
 
     #[test]
     fn table(rows in prop::collection::vec(row(), 0..30), s in script()) {
-        let table = Table::new([
+        let table = StreamTable::new([
             Column::new("name"),
             Column::number("last"),
             Column::number("change").sign(true).trend(true),

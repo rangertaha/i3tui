@@ -1,6 +1,6 @@
-# Table
+# StreamTable
 
-Rows and columns of live data you can sort, search, act on and move through, at any size. Every table speaks the same colour code, taken from trading screens, so a price that rose, a bid or an alert looks the same in every table of every app. A Table runs on the same row engine as a [List](list.md), its one-column sibling, and takes the same JSON lines.
+Rows and columns of live data, streamed in from a script, a service or a plug-in, stdin or a channel, that you can sort, search, act on and move through, at any size. It was called `Table` before 0.2, and `Table` still names it, deprecated. Every table speaks the same colour code, taken from trading screens, so a price that rose, a bid or an alert looks the same in every table of every app. A StreamTable runs on the same row engine as a [List](list.md), its one-column sibling, and takes the same JSON lines.
 
 ## Example
 
@@ -21,13 +21,13 @@ Rows and columns of live data you can sort, search, act on and move through, at 
 ```
 
 ```rust
-# use i3tui::components::{Action, Column, Table};
+# use i3tui::components::{Action, Column, StreamTable};
 # use i3tui::kernel::Element;
 # use i3tui::theme::Tone;
 # use serde_json::json;
 # fn quotes(feed: std::process::ChildStdout) -> Element {
 # let buy_form = || json!([{"name": "qty", "type": "number", "required": true}]);
-Table::new(vec![
+StreamTable::new(vec![
         Column::new("Symbol").width(6),
         Column::new("Name").fill().priority(2),
         Column::number("Bid").trend(true).tone(Tone::Buy),
@@ -137,8 +137,8 @@ An action with an intent raises it with the row's context, through the [FDC3](..
 An action can be on or off for each row, like watching a symbol, pinning a row to the top, or muting its alerts. Its line in the panel shows its state: on is a dark green line with green text, off a dark red line with muted text, with the word `on` or `off` at the right so it reads with no colour. Running it flips it. The panel is the same as the app's menus: dark, with a thin glowing edge, and the line you're on glows. The state is the row's, kept in one of its fields, so it comes from your data and goes back to it:
 
 ```rust
-# use i3tui::components::{Action, Table};
-# fn watch(table: Table) -> Table {
+# use i3tui::components::{Action, StreamTable};
+# fn watch(table: StreamTable) -> StreamTable {
 table
     .action('w', Action::toggle("Watch").field("watched"))       // the row's `watched` field
     .action('l', Action::cycle("Alert", ["off", "price", "volume"]))
@@ -268,29 +268,29 @@ Until a live feed's first line comes, a short run of heavy line goes along the t
 A table reads lines of JSON from a reader, changes from an async stream, or rows from code.
 
 ```rust
-# use i3tui::components::{Column, Table};
+# use i3tui::components::{Column, StreamTable};
 # use serde_json::json;
-# fn feeds(columns: Vec<Column>, child: &mut std::process::Child, quotes: &Table) {
-let from_a_process = Table::new(columns.clone())
+# fn feeds(columns: Vec<Column>, child: &mut std::process::Child, quotes: &StreamTable) {
+let from_a_process = StreamTable::new(columns.clone())
     .json_lines(child.stdout.take().unwrap());                  // a process, a socket, stdin
-let from_a_stream = Table::new(columns.clone())
+let from_a_stream = StreamTable::new(columns.clone())
     .stream(quotes.changes());                                  // any Stream<Item = Value>
-let from_code = Table::new(columns)
+let from_code = StreamTable::new(columns)
     .rows([json!({"key": "AAPL", "last": 188.77})]);            // rows that don't change
 # let _ = (from_a_process, from_a_stream, from_code);
 # }
 ```
 
-`Table::feed(feed)` takes a [List](list.md)'s `Feed` as it is, its columns from the feed's schema.
+`StreamTable::feed(feed)` takes a [List](list.md)'s `Feed` as it is, its columns from the feed's schema.
 
 `.source(name)` reads a [source](../customize/connector.md) of the app's runtime by name, a program, a socket or a plug-in set up under `[sources]` in the app config, and sends every event back down it. `.id(id)` reads `source = "…"` from the table's own config section instead.
 
 ```rust
-# use i3tui::components::{Column, Table};
-# fn sourced(columns: Vec<Column>) -> [Table; 2] {
+# use i3tui::components::{Column, StreamTable};
+# fn sourced(columns: Vec<Column>) -> [StreamTable; 2] {
 [
-    Table::new(columns.clone()).source("market/quotes"),  // by name
-    Table::new(columns).id("quotes"),                     // [components.quotes] source = "…"
+    StreamTable::new(columns.clone()).source("market/quotes"),  // by name
+    StreamTable::new(columns).id("quotes"),                     // [components.quotes] source = "…"
 ]
 # }
 ```
@@ -333,21 +333,21 @@ Three things stream out, each only while something listens ([Events](../kernel/e
 - **Contexts**: a row picked with a `context` goes out on the table's FDC3 channel, and a context coming in on it moves the cursor to the row about the same thing, so tables in different apps follow each other ([FDC3](../fdc3/components.md)). A move that came in isn't sent back, so two tables on one channel never loop.
 
 ```rust
-# use i3tui::components::{Column, Table};
+# use i3tui::components::{Column, StreamTable};
 # fn desk(columns: Vec<Column>, feed: std::process::ChildStdout, orders: std::process::ChildStdin) {
-let quotes = Table::new(columns.clone())
+let quotes = StreamTable::new(columns.clone())
     .json_lines(feed)
     .events_to(orders);                                 // what you do, to another program
-let book = Table::new(columns).stream(quotes.changes()); // one table feeding another
+let book = StreamTable::new(columns).stream(quotes.changes()); // one table feeding another
 # let _ = (quotes, book);
 # }
 ```
 
 ```rust
-# use i3tui::components::{Column, Feed, Table};
+# use i3tui::components::{Column, Feed, StreamTable};
 # use i3tui::fdc3::Channel;
-# fn linked(columns: Vec<Column>, feed: Feed) -> Table {
-Table::new(columns).with_feed(feed).channel(Channel::Red)
+# fn linked(columns: Vec<Column>, feed: Feed) -> StreamTable {
+StreamTable::new(columns).with_feed(feed).channel(Channel::Red)
 # }
 ```
 
@@ -371,7 +371,7 @@ Tables are meant to be filled and driven by scripts, in Rune inside the app or i
 In [Rune](../rune/index.md), a table is built and fed like in Rust, and a script can change rows directly:
 
 ```rune
-let quotes = Table::new([
+let quotes = StreamTable::new([
         Column::new("Symbol"),
         Column::number("Last").trend(true),
         Column::number("Chg %").sign(true),
@@ -387,7 +387,7 @@ quotes.on("ActionRun", |e| orders.send(e.values));
 A program outside the app, in any language, talks to a table the app has exposed by name. It writes JSON lines to the table's `feed` and reads JSON lines from its `events`:
 
 ```rust,compile_fail
-Table::new(columns).expose("prices")       // in the app
+StreamTable::new(columns).expose("prices")       // in the app
 App::builder().control_socket(true)        // off by default
 ```
 
@@ -451,8 +451,8 @@ In a live table sorted by `Chg %`, rows would move every tick, and you can't rea
 
 ```rust
 # use std::time::Duration;
-# use i3tui::components::{Dir, Resort, Table};
-# fn held(table: Table) -> Table {
+# use i3tui::components::{Dir, Resort, StreamTable};
+# fn held(table: StreamTable) -> StreamTable {
 table
     .sorted_by("chg", Dir::Desc)
     .resort(Resort::Every(Duration::from_secs(3)))      // or Resort::OnKey, or Resort::Live
@@ -496,8 +496,8 @@ The bar of a live table: the feed's delay, the sort held for 3 s.
 Rows group by any column, like account, desk or sector. Each group has a line of its own with its name and how many rows it has, and opens or closes with `Space`, `Enter` or a click. The groups go by name, and each keeps the sort inside it. When the columns don't fit, the first ones stay pinned while `h` and `l` scroll the rest sideways.
 
 ```rust
-# use i3tui::components::Table;
-# fn grouped(table: Table) -> Table {
+# use i3tui::components::StreamTable;
+# fn grouped(table: StreamTable) -> StreamTable {
 table.group_by("account").pin_columns(1)
 # }
 ```
@@ -632,8 +632,8 @@ Typing a symbol anywhere in the table to jump to its row isn't built yet.
 The colour code has a blue and orange scheme for up and down, in place of green and red. It's a theme choice: the `i3tui-cb` theme draws up and down that way, so every table and chart changes together. `.colours(Colours::BlueOrange)` gives one table the same colours in any theme.
 
 ```rust
-# use i3tui::components::{Colours, Table};
-# fn colour_blind(table: Table) -> Table {
+# use i3tui::components::{Colours, StreamTable};
+# fn colour_blind(table: StreamTable) -> StreamTable {
 table.colours(Colours::BlueOrange)
 # }
 ```
@@ -663,8 +663,8 @@ It takes no variant. Its colours are the colour code above, from the theme.
 
 | builder method | type | default | does |
 |---|---|---|---|
-| `Table::new(columns)` | `impl IntoIterator<Item = Column>` |  | the columns |
-| `Table::feed(f)` / `.with_feed(f)` | `Feed` |  | rows from a [List](list.md)'s feed; with `Table::feed`, the columns from its schema |
+| `StreamTable::new(columns)` | `impl IntoIterator<Item = Column>` |  | the columns |
+| `StreamTable::feed(f)` / `.with_feed(f)` | `Feed` |  | rows from a [List](list.md)'s feed; with `StreamTable::feed`, the columns from its schema |
 | `.rows(r)` | `impl IntoIterator<Item = Value>` |  | rows from code |
 | `.json_lines(r)` / `.stream(s)` | `impl Read` / `impl Stream<Item = Value>` |  | changes as JSON lines from a reader, or from a stream |
 | `.schema(s)` | `Value` | the columns' | the schema, in place of the columns' own |

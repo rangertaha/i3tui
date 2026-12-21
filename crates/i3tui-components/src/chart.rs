@@ -158,7 +158,7 @@ impl Chart {
         }
     }
 
-    /// Series from a feed, a row each in Table's change format: a `time`
+    /// Series from a feed, a row each in `StreamTable`'s change format: a `time`
     /// (`2026-12-19T14:30:05`, or seconds since 1970) and a number for
     /// each series, named by its field. They come after any series given
     /// in code.

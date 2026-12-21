@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `Table` is now `StreamTable`: rows streamed in from scripts, services, plug-ins, stdin or channels. `Table` still names it, deprecated, until the next release.
 - The `i3tui-widgets` crate is gone. Use the components in `i3tui-components` instead. To show them in a tiling pane, put them in a `ComponentPane`.
 - The facade's `widgets` module is gone, and so are its `widgets`, `markdown` and `passphrase` features. `highlight` and `images` now turn on the components' own.
 - `Ladder::source(feed)` is now `Ladder::feed(feed)`. `Ladder::source` takes a source's name.

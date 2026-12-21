@@ -1,4 +1,4 @@
-//! Table: live rows in columns, on the same row engine as List. See
+//! `StreamTable`: live rows in columns, on the same row engine as List. See
 //! docs/components/table.md.
 
 use std::io::{Read, Write};
@@ -21,7 +21,7 @@ use crate::list::{Dir, HEADER, ROW};
 use crate::rows::{Changes, Feed, ListEvent, Taps, Writer, on_channel};
 use i3tui_text::cells::width;
 
-/// One column of a [`Table`]: its heading, what it holds, its width and
+/// One column of a [`StreamTable`]: its heading, what it holds, its width and
 /// its colours.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
@@ -147,7 +147,7 @@ enum Does {
     Cycle(String, Vec<String>),
 }
 
-/// An action on a row of a [`Table`], run from its actions panel.
+/// An action on a row of a [`StreamTable`], run from its actions panel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
     name: String,
@@ -305,17 +305,20 @@ pub enum Case {
     AsGiven,
 }
 
-/// Rows and columns of live data you sort, search, act on and move
-/// through. Only the rows in view are drawn.
+/// Rows and columns of live data streamed in from a script, a service
+/// or a plug-in (`.source(name)`), stdin or a channel, that you sort,
+/// search, act on and move through. Only the rows in view are drawn. For
+/// rows that live in a service you query a page at a time, see
+/// `DataTable`.
 #[derive(Clone)]
-pub struct Table {
+pub struct StreamTable {
     props: Props,
     actions: Vec<(char, Action)>,
     channel: Option<Channel>,
     common: Common,
 }
 
-/// The parts a Table can leave out.
+/// The parts a `StreamTable` can leave out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Parts {
     bar: bool,
@@ -353,7 +356,7 @@ struct Props {
     on_choose: Option<Callback<Vec<String>>>,
 }
 
-impl Table {
+impl StreamTable {
     /// A table of `columns`, its rows to come from `.rows`, `.feed`,
     /// `.json_lines` or `.stream`.
     #[must_use]
@@ -585,7 +588,7 @@ impl Table {
         self
     }
 
-    /// Called with every event, the same ones [`Table::events_to`] writes.
+    /// Called with every event, the same ones [`StreamTable::events_to`] writes.
     #[must_use]
     pub fn on_event(mut self, f: impl Fn(&ListEvent) + 'static) -> Self {
         self.props.on_event = Some(Callback::new(move |e: ListEvent| f(&e)));
@@ -631,9 +634,9 @@ impl Table {
     common_options!();
 }
 
-impl From<Table> for Element {
-    fn from(table: Table) -> Self {
-        let Table {
+impl From<StreamTable> for Element {
+    fn from(table: StreamTable) -> Self {
+        let StreamTable {
             mut props,
             actions,
             channel,
@@ -644,7 +647,7 @@ impl From<Table> for Element {
             let actions: Vec<Value> = actions.iter().map(|(k, a)| a.schema(*k)).collect();
             props.schema = Some(json!({ "columns": columns, "actions": actions }));
         }
-        common.apply(on_channel(element(imp::Table, props), channel))
+        common.apply(on_channel(element(imp::StreamTable, props), channel))
     }
 }
 
@@ -780,7 +783,7 @@ impl LoadMark {
     }
 }
 
-/// Everything a Table draws, laid out in one leaf.
+/// Everything a `StreamTable` draws, laid out in one leaf.
 #[derive(Clone, Debug, PartialEq)]
 struct Body {
     frame: Option<Outline>,
@@ -1251,7 +1254,7 @@ mod imp {
         }
     }
 
-    /// What only a Table keeps between frames.
+    /// What only a `StreamTable` keeps between frames.
     #[derive(Default)]
     struct Own {
         /// The column the cursor's in, by key.
@@ -1462,7 +1465,7 @@ mod imp {
     }
 
     impl Ctl<Own> {
-        /// The keys only a Table has, before the engine's.
+        /// The keys only a `StreamTable` has, before the engine's.
         fn table_key(&self, key: &KeyEvent) -> Option<Handled> {
             let none = key.mods.is_empty();
             let plain = none || key.mods == Mods::SHIFT;
@@ -1479,7 +1482,7 @@ mod imp {
                     own.parts.actions,
                 )
             };
-            // Changes what only the Table keeps, and draws again.
+            // Changes what only the StreamTable keeps, and draws again.
             let own = |f: &dyn Fn(&mut Own)| {
                 f(&mut self.kept.borrow_mut().own);
                 self.redraw();
@@ -1739,9 +1742,9 @@ mod imp {
         Some((format!("{letter}:{n}"), tone))
     }
 
-    pub(super) struct Table;
+    pub(super) struct StreamTable;
 
-    impl Component for Table {
+    impl Component for StreamTable {
         type Props = Props;
 
         #[allow(clippy::too_many_lines)]

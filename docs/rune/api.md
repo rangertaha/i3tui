@@ -2,7 +2,7 @@
 
 Everything in the Rust API that a component author uses is in Rune, under the same names:
 
-- every builder: `Container`, `Row`, `Col`, `Card`, `Button`, `Table`, the forms, the extras, `Tiling`, `Split`, `Tabbed`, `Stacked`, `Floating`
+- every builder: `Container`, `Row`, `Col`, `Card`, `Button`, `StreamTable`, the forms, the extras, `Tiling`, `Split`, `Tabbed`, `Stacked`, `Floating`
 - `Variant`, `Breakpoint`, `Scroll`, `Edge`, `Level`, `Channel`
 - the hooks on `cx`
 - `component(f, props)`, `registered(name, props)`, `Mount::of(id)`

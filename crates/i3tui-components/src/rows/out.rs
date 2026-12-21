@@ -1,4 +1,4 @@
-//! What a List or a Table sends out: events as they happen, its changes
+//! What a List or a `StreamTable` sends out: events as they happen, its changes
 //! once applied, and exports of the rows as they are.
 
 use std::cell::RefCell;
@@ -16,7 +16,7 @@ use i3tui_text::bounded::Queue;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-/// Something a person did in a List or a Table, as it's written out.
+/// Something a person did in a List or a `StreamTable`, as it's written out.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ListEvent {
     /// What happened: `pick`, `action`, `field_action`, `toggled`,
@@ -45,7 +45,7 @@ pub struct ListEvent {
     pub state: Option<String>,
 }
 
-/// A Table's events, the same as a List's.
+/// A `StreamTable`'s events, the same as a List's.
 pub type TableEvent = ListEvent;
 
 /// A writer taken once. Clones share it and are equal only to each
@@ -286,8 +286,8 @@ fn lock(pipe: &Mutex<Pipe>) -> MutexGuard<'_, Pipe> {
     pipe.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A Table's rows as they change, the same changes it was fed, after a
-/// snapshot of its rows. It ends when the Table goes.
+/// A `StreamTable`'s rows as they change, the same changes it was fed, after a
+/// snapshot of its rows. It ends when the `StreamTable` goes.
 pub struct Changes(Arc<Mutex<Pipe>>);
 
 impl Stream for Changes {

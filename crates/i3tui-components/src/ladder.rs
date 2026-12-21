@@ -4,7 +4,7 @@
 //! a key on a price asks for an order there, as an event. It never sends
 //! anything itself. See docs/components/ladder.md.
 //!
-//! The book is rows in Table's change format, fed the way a Table is, and
+//! The book is rows in `StreamTable`'s change format, fed the way a `StreamTable` is, and
 //! read into `i3tui_rows::book`, the one the ladder widget uses.
 
 use std::collections::{HashMap, HashSet};
@@ -137,7 +137,7 @@ impl Ladder {
         }
     }
 
-    /// The book as rows in Table's change format: each row a level
+    /// The book as rows in `StreamTable`'s change format: each row a level
     /// (`side` `bid` or `ask`, `price`, `size`), the last trade (`side`
     /// `trade`), one of your orders (`side` `buy` or `sell`, `price`,
     /// `qty`, `id`) or the tick (`side` `tick`, `price`). A row with a
@@ -186,7 +186,7 @@ impl Ladder {
     /// The book as JSON lines: `{"book": {"bids": [[189.22, 3400]],
     /// "asks": [..]}}`, `{"level": {"side": "bid", "price", "size"}}`,
     /// `{"trade": {"price", "size"}}`, `{"orders": [..]}`, `{"tick": ..}`
-    /// and `{"status": ..}`, each with a `symbol` if you like. Table
+    /// and `{"status": ..}`, each with a `symbol` if you like. `StreamTable`
     /// changes go through as they are.
     #[must_use]
     pub fn json_lines(self, reader: impl Read + Send + 'static) -> Self {
@@ -265,7 +265,7 @@ impl From<Ladder> for Element {
     }
 }
 
-/// The ladder's own changes turned into Table changes, keyed so a level,
+/// The ladder's own changes turned into `StreamTable` changes, keyed so a level,
 /// the last trade and an order each keep one row. It remembers the keys
 /// it made, so a whole book or a list of orders takes the place of the
 /// ones before. The keys are kept by symbol, so one symbol's book or

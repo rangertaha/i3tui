@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use crate::base::{Column, Common, Grow, Skin, Strip, bold, clicked, common_options, focus_style};
 use crate::layer::Edge;
 use crate::{
-    Action, Button, Column as TableColumn, LogView, Offcanvas, Progress, Sparks, Table, Toast,
-    use_toasts,
+    Action, Button, Column as TableColumn, LogView, Offcanvas, Progress, Sparks, StreamTable,
+    Toast, use_toasts,
 };
 
 /// How long a unit's been up, the way the panel writes it: `12s`,
@@ -69,7 +69,7 @@ fn row(info: &UnitInfo) -> Value {
     row
 }
 
-/// Every unit of the runtime in a Table: its kind, state, up time,
+/// Every unit of the runtime in a `StreamTable`: its kind, state, up time,
 /// restarts and the components that use it, grouped by kind. Its actions
 /// start, stop, restart and reload a unit, and `l` or Enter opens its
 /// [`UnitDetail`] in a panel at the right.
@@ -134,7 +134,7 @@ fn units_panel(cx: &mut Cx, props: &PanelProps) -> Element {
     let open = cx.use_state(move || start);
     let rows: Vec<Value> = rt.units().iter().map(row).collect();
     let on_rt = rt.clone();
-    let table = Table::new([
+    let table = StreamTable::new([
         TableColumn::new("Unit").fill(),
         TableColumn::new("Kind").width(8).priority(3),
         TableColumn::new("State").width(10),

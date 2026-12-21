@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use i3tui_app::{Application, Flow};
-use i3tui_components::{Border, Column, Table};
+use i3tui_components::{Border, Column, StreamTable};
 use i3tui_data::waker::Waker;
 use i3tui_tiles::{
     Act, Bind, Component, ComponentPane, Components, Config, Effect, Keymaps, Manager, ModeMap,
@@ -109,7 +109,7 @@ impl Component for Counter {
 // [tutorial:table]
 /// A table of people: a kernel `Table`, its rows by key.
 fn people() -> ComponentPane {
-    let table = Table::new([Column::new("Name"), Column::number("Born")])
+    let table = StreamTable::new([Column::new("Name"), Column::number("Born")])
         .rows([
             json!({"key": "ada", "name": "Ada Lovelace", "born": 1815}),
             json!({"key": "alan", "name": "Alan Turing", "born": 1912}),

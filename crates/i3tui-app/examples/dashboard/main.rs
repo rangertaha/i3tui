@@ -27,7 +27,7 @@ use std::io::{PipeWriter, Write as _};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use i3tui_components::{Border, Chart, Column, Feed, Gauge, Progress, Table};
+use i3tui_components::{Border, Chart, Column, Feed, Gauge, Progress, StreamTable};
 use i3tui_kernel::{Cx, Element, Text, component};
 use serde_json::{Value, json};
 use support::{Demo, Registry, pane, rows};
@@ -364,8 +364,8 @@ fn usage(cx: &mut Cx, _: &()) -> Element {
     rows(shown)
 }
 
-fn processes() -> Table {
-    Table::new([
+fn processes() -> StreamTable {
+    StreamTable::new([
         Column::number("PID").width(8),
         Column::new("Name").fill(),
         Column::number("CPU %").key("cpu"),

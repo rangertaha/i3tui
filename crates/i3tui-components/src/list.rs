@@ -1,4 +1,4 @@
-//! List: live rows in Table's format, one field shown. See
+//! List: live rows in `StreamTable`'s format, one field shown. See
 //! docs/components/list.md.
 
 use std::io::Write;
@@ -61,7 +61,7 @@ impl ListItem {
         self
     }
 
-    /// The row in Table's format: its key, `text`, `badge` and `variant`.
+    /// The row in `StreamTable`'s format: its key, `text`, `badge` and `variant`.
     fn row(&self, i: usize) -> Value {
         let key = match &self.key {
             Some(Key::Str(key)) => json!(key),
@@ -151,7 +151,7 @@ impl List {
         list
     }
 
-    /// Rows from a feed, in Table's change format.
+    /// Rows from a feed, in `StreamTable`'s change format.
     #[must_use]
     pub fn feed(feed: Feed) -> Self {
         Self {
@@ -197,7 +197,7 @@ impl List {
         self
     }
 
-    /// The schema, in Table's format, applied before the feed's rows.
+    /// The schema, in `StreamTable`'s format, applied before the feed's rows.
     /// Rows from code without one take their fields as its columns.
     #[must_use]
     pub fn schema(mut self, schema: Value) -> Self {
@@ -286,7 +286,7 @@ impl List {
         self
     }
 
-    /// Writes each event as a JSON line, the same as a Table's.
+    /// Writes each event as a JSON line, the same as a `StreamTable`'s.
     #[must_use]
     pub fn events_to(mut self, w: impl Write + Send + 'static) -> Self {
         self.props.events_to = Some(Writer::new(w));
@@ -481,12 +481,12 @@ impl Body {
     }
 }
 
-/// A row of a List or a Table, by its place in what's listed.
+/// A row of a List or a `StreamTable`, by its place in what's listed.
 pub(crate) const ROW: &str = "row";
-/// The heading band over a List's or a Table's first line.
+/// The heading band over a List's or a `StreamTable`'s first line.
 pub(crate) const HEADER: PartId = PartId::named("header");
 
-/// What a click on a List or a Table landed on.
+/// What a click on a List or a `StreamTable` landed on.
 pub(crate) enum RowHit {
     /// The heading band.
     Header,
@@ -494,7 +494,7 @@ pub(crate) enum RowHit {
     Row(usize),
 }
 
-/// The row or the heading a click on a List or a Table landed on.
+/// The row or the heading a click on a List or a `StreamTable` landed on.
 pub(crate) fn row_hit(mouse: &MouseEvent) -> Option<RowHit> {
     let part = mouse.hit?.part;
     if part == HEADER {

@@ -1,4 +1,4 @@
-//! The rows a List or a Table shows for its height, and its cursor, both held by
+//! The rows a List or a `StreamTable` shows for its height, and its cursor, both held by
 //! key so rows coming, going and moving don't shift what you look at.
 
 /// Rows in the order shown, read by place and by key.

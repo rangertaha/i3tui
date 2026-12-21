@@ -1,4 +1,4 @@
-//! What a List and a Table share past the feed: a search's matches, the
+//! What a List and a `StreamTable` share past the feed: a search's matches, the
 //! widest text of each field, the cursor and the keys that move it, the
 //! actions panel, the menu, and the work every frame does before either
 //! draws. Each brings a [`Host`] for what's its own.
@@ -237,7 +237,7 @@ pub(crate) struct Placed {
     pub(crate) inside: Rect,
 }
 
-/// What a List or a Table keeps between frames, shared with its
+/// What a List or a `StreamTable` keeps between frames, shared with its
 /// handlers. `own` is what only the one has.
 pub(crate) struct Kept<H> {
     pub(crate) win: Window,
@@ -365,7 +365,7 @@ impl<H> Kept<H> {
     }
 }
 
-/// What's a List's or a Table's own in the engine.
+/// What's a List's or a `StreamTable`'s own in the engine.
 pub(crate) trait Host: Sized + 'static {
     /// The menu's tabs.
     const TABS: &'static [Tab];
@@ -1160,7 +1160,7 @@ pub(crate) fn settle<H: Host>(
     (view, order.len(), moved)
 }
 
-/// Where a List's or a Table's rows come from and where its events go.
+/// Where a List's or a `StreamTable`'s rows come from and where its events go.
 pub(crate) struct Wiring<'a> {
     pub(crate) feed: &'a Feed,
     /// Its id, for `source = "…"` in its config section.
@@ -1176,7 +1176,7 @@ pub(crate) struct Wiring<'a> {
     pub(crate) on_pick: Option<&'a Callback<String>>,
 }
 
-/// What every frame of a List or a Table starts from.
+/// What every frame of a List or a `StreamTable` starts from.
 pub(crate) struct Frame<H> {
     /// The feed it reads: the code's, or the source its config names.
     pub(crate) feed: Feed,

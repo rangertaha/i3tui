@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use i3tui_components::{
-    Candles, Chart, Column, Ladder, List, OrderTicket, Sparks, Table, TickerTape,
+    Candles, Chart, Column, Ladder, List, OrderTicket, Sparks, StreamTable, TickerTape,
 };
 use i3tui_config::{Config, ConfigProvider};
 use i3tui_kernel::testing::TestApp;
@@ -95,7 +95,7 @@ fn columns() -> Vec<Column> {
 #[test]
 fn a_table_fed_by_a_source_shows_its_rows_badge_and_user() {
     let (rt, _) = market(quotes());
-    let table = Table::new(columns()).source("market").id("quotes");
+    let table = StreamTable::new(columns()).source("market").id("quotes");
     let mut t = app(&rt, table, 50, 8);
     assert!(wait_for(&mut t, "NVDA"), "{}", t.screen());
     assert!(t.screen().contains("live"), "{}", t.screen());
@@ -112,7 +112,7 @@ fn a_table_fed_by_a_source_shows_its_rows_badge_and_user() {
 #[test]
 fn a_tables_events_go_down_its_source() {
     let (rt, heard) = market(quotes());
-    let mut t = app(&rt, Table::new(columns()).source("market"), 50, 8);
+    let mut t = app(&rt, StreamTable::new(columns()).source("market"), 50, 8);
     assert!(wait_for(&mut t, "NVDA"));
     t.press(KeyCode::Tab);
     t.press(KeyCode::Enter);
@@ -130,12 +130,12 @@ fn a_tables_events_go_down_its_source() {
 fn the_config_names_a_source_and_code_data_still_wins() {
     let (rt, _) = market(quotes());
     let config = Config::from_toml("[components.quotes]\nsource = \"market\"\n");
-    let fed = ConfigProvider::new(config.clone()).child(Table::new(columns()).id("quotes"));
+    let fed = ConfigProvider::new(config.clone()).child(StreamTable::new(columns()).id("quotes"));
     let mut t = app(&rt, fed, 50, 8);
     assert!(wait_for(&mut t, "MSFT"), "{}", t.screen());
     assert!(t.screen().contains("live"));
 
-    let own = Table::new(columns())
+    let own = StreamTable::new(columns())
         .rows([json!({"key": "IBM", "symbol": "IBM", "last": 186.6})])
         .id("quotes");
     let mut t = app(&rt, ConfigProvider::new(config).child(own), 50, 8);
@@ -166,7 +166,7 @@ fn a_missing_source_says_disconnected_and_the_app_carries_on() {
 #[test]
 fn a_source_that_goes_keeps_its_rows_and_says_so() {
     let (rt, _) = market(quotes());
-    let mut t = app(&rt, Table::new(columns()).source("market"), 50, 8);
+    let mut t = app(&rt, StreamTable::new(columns()).source("market"), 50, 8);
     assert!(wait_for(&mut t, "NVDA"));
     rt.unit("market").stop();
     assert!(wait_for(&mut t, "disconnected"), "{}", t.screen());
@@ -178,7 +178,7 @@ fn a_source_that_goes_keeps_its_rows_and_says_so() {
 #[test]
 fn the_badge_opens_the_unit_detail() {
     let (rt, _) = market(quotes());
-    let mut t = app(&rt, Table::new(columns()).source("market"), 80, 20);
+    let mut t = app(&rt, StreamTable::new(columns()).source("market"), 80, 20);
     assert!(wait_for(&mut t, "NVDA"));
     // The table, then its badge.
     t.press(KeyCode::Tab);
@@ -316,7 +316,7 @@ fn inside_a_card_the_badge_leaves_the_tables_keys_whole() {
     let card = i3tui_components::Card::new()
         .padding(0, 0)
         .title("Quotes")
-        .child(Table::new(columns()).source("market").title("Quotes"));
+        .child(StreamTable::new(columns()).source("market").title("Quotes"));
     let mut t = app(&rt, card, 160, 12);
     assert!(wait_for(&mut t, "NVDA"));
     t.press(KeyCode::Tab);
@@ -340,7 +340,7 @@ fn a_card_keeps_the_badge_while_any_fed_component_inside_hands_it_one() {
     #[allow(clippy::trivially_copy_pass_by_ref, reason = "a component's props")]
     fn two(cx: &mut Cx, (): &()) -> Element {
         let both = cx.use_state(|| true);
-        let mut stack = Stack::new().child(Table::new(columns()).source("market"));
+        let mut stack = Stack::new().child(StreamTable::new(columns()).source("market"));
         if both.get() {
             stack = stack.child(List::feed(i3tui_components::Feed::source("market")));
         }

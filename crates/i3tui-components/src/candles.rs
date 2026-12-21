@@ -108,7 +108,7 @@ impl Candles {
         }
     }
 
-    /// Candles from a feed, a row each in Table's change format: a
+    /// Candles from a feed, a row each in `StreamTable`'s change format: a
     /// `time` (`2026-12-19T14:30:05`, or seconds since 1970), `open`,
     /// `high`, `low` and `close`, a `volume` if you like, and a `symbol`
     /// to keep it to one symbol's chart. Each row is keyed, so the newest

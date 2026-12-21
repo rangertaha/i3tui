@@ -12,7 +12,7 @@ use chrono::{NaiveDate, NaiveDateTime, TimeDelta};
 use fuzzing::{bad_number, run};
 use i3tui_components::{
     Candles, Chart, ChartKind, Column, Feed, Gauge, Heatmap, Ladder, Look, Ohlc, OrderTicket,
-    Progress, Range, Series, Sparks, Table, TickerTape, Treemap,
+    Progress, Range, Series, Sparks, StreamTable, TickerTape, Treemap,
 };
 use i3tui_kernel::testing::{Step, TestApp};
 use i3tui_kernel::{Element, KeyCode, Mods, Provider};
@@ -202,7 +202,7 @@ fn fed_by_rows() {
             ])
         };
         check(&format!("table {v}"), || {
-            Table::new([Column::new("key"), Column::number("last")])
+            StreamTable::new([Column::new("key"), Column::number("last")])
                 .rows([
                     json!({"key": "a", "last": v}),
                     json!({"key": "b", "last": MARKED}),
@@ -242,7 +242,7 @@ fn fed_by_rows() {
 #[test]
 fn a_whole_number_past_2_53_shows_every_digit() {
     let t = TestApp::new(
-        Table::new([Column::number("id")])
+        StreamTable::new([Column::number("id")])
             .rows([json!({"key": "a", "id": PAST_EXACT})])
             .into(),
     )

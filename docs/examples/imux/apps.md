@@ -27,7 +27,7 @@ A `Picker` over notes by title (`ideas for the bar` picked), the note shown in t
 
 ![imux: a Rune script's pane, drawn from widgets](../../img/look/tasks.svg)
 
-A pane drawn from widgets by a script: `Tasks: 0 running, 2 run`, a `List` of tasks (`build`, `test`, `disk`), a `Table` of runs (`TASK  RESULT  EXIT  SAID`, `test  failed  1  1 faile...`, `build  ok  0  built`), and a `Progress` bar. The bar shows `⚑2`: two notices. In i3tui this is the Rune example: the pane is a [Rune component](../../rune/apps.md), so the same file draws it in both.
+A pane drawn from widgets by a script: `Tasks: 0 running, 2 run`, a `List` of tasks (`build`, `test`, `disk`), a `StreamTable` of runs (`TASK  RESULT  EXIT  SAID`, `test  failed  1  1 faile...`, `build  ok  0  built`), and a `Progress` bar. The bar shows `⚑2`: two notices. In i3tui this is the Rune example: the pane is a [Rune component](../../rune/apps.md), so the same file draws it in both.
 
 ```rune
 // examples/imux/tasks.rn
@@ -38,7 +38,7 @@ fn tasks(cx, _) {
         .child(Row::new()
             .child(Col::new(3).child(Card::new().title("Tasks").child(List::new(["build", "test", "disk"]))))
             .child(Col::new(9).child(Card::new().title("Runs").child(
-                Table::new(runs.rows()).columns(["TASK", "RESULT", "EXIT", "SAID"])))))
+                StreamTable::new(runs.rows()).columns(["TASK", "RESULT", "EXIT", "SAID"])))))
 }
 ```
 

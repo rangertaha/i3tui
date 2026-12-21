@@ -367,7 +367,7 @@ Step 4: components in a pane
 ----------------------------
 
 .. image:: ../img/tutorial-4.svg
-   :alt: Step 4: a ComponentPane holding i3tui-components' Table sits
+   :alt: Step 4: a ComponentPane holding i3tui-components' StreamTable sits
          under the counter; the keys j k h l s go to the table, and it
          sorts its rows.
 
@@ -382,9 +382,9 @@ and keeps tiling's ``$mod`` keys for tiling.
 
 .. code-block:: rust
 
-   /// A table of people: a kernel `Table`, its rows by key.
+   /// A table of people: a kernel `StreamTable`, its rows by key.
    fn people() -> ComponentPane {
-       let table = Table::new([Column::new("Name"), Column::number("Born")])
+       let table = StreamTable::new([Column::new("Name"), Column::number("Born")])
            .rows([
                json!({"key": "ada", "name": "Ada Lovelace", "born": 1815}),
                json!({"key": "alan", "name": "Alan Turing", "born": 1912}),

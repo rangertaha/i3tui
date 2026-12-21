@@ -12,9 +12,9 @@ source = "market/quotes"
 ```
 
 ```rust
-# use i3tui::components::{Column, Table};
-# fn quotes() -> Table {
-Table::new([Column::new("Symbol"), Column::number("Last")]).source("market")
+# use i3tui::components::{Column, StreamTable};
+# fn quotes() -> StreamTable {
+StreamTable::new([Column::new("Symbol"), Column::number("Last")]).source("market")
 # }
 ```
 

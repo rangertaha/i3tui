@@ -15,7 +15,7 @@ mod support;
 use i3tui_app::App;
 use i3tui_app::testing::Terminal;
 use i3tui_components::{
-    Border, Button, Card, Column, List, ListItem, Offcanvas, Overlays, RuntimeUi, Table,
+    Border, Button, Card, Column, List, ListItem, Offcanvas, Overlays, RuntimeUi, StreamTable,
 };
 use i3tui_kernel::{Cx, Element, Stack, Text, component};
 use i3tui_layout::{Col, Row};
@@ -33,8 +33,8 @@ fn fruit() -> List {
     .border(Border::None)
 }
 
-fn people() -> Table {
-    Table::new([Column::new("Name"), Column::new("Town").fill()])
+fn people() -> StreamTable {
+    StreamTable::new([Column::new("Name"), Column::new("Town").fill()])
         .rows([
             json!({"key": "ada", "name": "Ada", "town": "Lagos"}),
             json!({"key": "bo", "name": "Bo", "town": "Malmo"}),

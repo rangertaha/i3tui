@@ -2,8 +2,8 @@
 //! says what was filled in, as an event; it never sends an order
 //! anywhere. See docs/components/order-ticket.md.
 //!
-//! The quote is rows in Table's change format, keyed by symbol, fed the
-//! way a Table is. The text fields are the shared editor's.
+//! The quote is rows in `StreamTable`'s change format, keyed by symbol, fed the
+//! way a `StreamTable` is. The text fields are the shared editor's.
 
 use std::io::Read;
 
@@ -195,7 +195,7 @@ impl OrderTicket {
         }
     }
 
-    /// The live bid, ask and last: rows in Table's change format keyed by
+    /// The live bid, ask and last: rows in `StreamTable`'s change format keyed by
     /// symbol, with a `bid`, an `ask` and a `last`.
     #[must_use]
     pub fn quote(mut self, feed: Feed) -> Self {
@@ -301,7 +301,7 @@ impl From<OrderTicket> for Element {
     }
 }
 
-/// A `{"quote": ..}` line as a Table change: an upsert of the row keyed
+/// A `{"quote": ..}` line as a `StreamTable` change: an upsert of the row keyed
 /// by its symbol. Any other line goes through as it is.
 fn quote_change(line: Value) -> Value {
     match line.get("quote") {

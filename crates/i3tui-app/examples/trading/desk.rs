@@ -17,8 +17,8 @@ use std::time::Duration;
 use i3tui_components::ladder::{OrderCancelRequested, OrderRequested};
 use i3tui_components::order_ticket::{OrderDenied, OrderSubmitted};
 use i3tui_components::{
-    Badge, Border, Candles, Card, Column, Feed, Ladder, List, Nav, Navbar, OrderTicket, Table,
-    TickerTape, Toast, ToastQueue, use_toasts,
+    Badge, Border, Candles, Card, Column, Feed, Ladder, List, Nav, Navbar, OrderTicket,
+    StreamTable, TickerTape, Toast, ToastQueue, use_toasts,
 };
 use i3tui_fdc3::{Context, UseFdc3};
 use i3tui_kernel::{
@@ -183,7 +183,7 @@ fn desk_view(cx: &mut Cx, s: &Sources) -> Element {
         .id("news")
         .show("headline")
         .title("News");
-    let quotes = Table::new(quote_columns())
+    let quotes = StreamTable::new(quote_columns())
         .with_feed(s.quotes.clone())
         .id("quotes")
         .title("Quotes");

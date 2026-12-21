@@ -61,7 +61,7 @@ impl<T> fmt::Debug for FeedSource<T> {
     }
 }
 
-/// Where a List's rows come from, in Table's change format.
+/// Where a List's rows come from, in `StreamTable`'s change format.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Feed {
     /// Rows from code, as a `{"rows": [...]}` snapshot. Shared, so a
@@ -136,7 +136,7 @@ impl Feed {
     }
 
     /// One line a change from `reader`, each handed through `map` first,
-    /// so a component's own line format reaches the model as Table
+    /// so a component's own line format reaches the model as `StreamTable`
     /// changes. A line that isn't JSON goes through as it is, for the
     /// model to skip and count.
     pub(crate) fn json_lines_with(
@@ -340,7 +340,7 @@ impl Fed {
     }
 }
 
-/// Feeds a List or a Table from `feed`, buffered as `buffer` says, and
+/// Feeds a List or a `StreamTable` from `feed`, buffered as `buffer` says, and
 /// gives its rows. Live changes are read on a task thread and applied
 /// once a frame. `schema` is applied first whenever it changes, for rows
 /// from code that come without one. Subscribers waiting in `taps` get a

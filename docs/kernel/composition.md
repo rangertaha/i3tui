@@ -7,7 +7,7 @@ You build big components out of small ones. Every built-in component is made thi
 Anything that takes a child takes any element, so components nest freely:
 
 ```rust
-Card::new().child(Row::new().child(Col::new(6).child(Table::from_source(orders))))
+Card::new().child(Row::new().child(Col::new(6).child(StreamTable::from_source(orders))))
 ```
 
 ## Slots
@@ -17,7 +17,7 @@ A component with more than one place for children names them:
 ```rust
 Card::new()
     .header(Text::new("Orders").bold())
-    .body(Table::from_source(orders))
+    .body(StreamTable::from_source(orders))
     .footer(Pagination::new(page, pages))
 ```
 

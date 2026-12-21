@@ -17,7 +17,7 @@ Drawn by the code, five minutes into a session on Nvidia. The prices that just t
 | pane | what it is |
 |---|---|
 | Watchlist | a `List` showing one field, the symbol, green or red by the day's change. A row flashes as its last price ticks |
-| Quotes | a `Table` of bid, ask, last, change and volume. Bid, ask and last flash and get an arrow when they tick |
+| Quotes | a `StreamTable` of bid, ask, last, change and volume. Bid, ask and last flash and get an arrow when they tick |
 | Chart | `Candles` for the symbol on the channel, five seconds a candle, with the volume under them |
 | Ladder | a depth `Ladder`, ten levels a side, the last trade marked |
 | Ticket | an `Order ticket` with the live bid, ask and last |

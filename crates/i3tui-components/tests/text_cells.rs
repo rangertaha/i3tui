@@ -12,7 +12,7 @@
 
 use i3tui_components::{
     Alert, Badge, Breadcrumb, Button, Card, Column, Feed, Input, Kbd, List, LogView, Navbar,
-    Progress, Select, Table, Tabs, TagInput, Textarea,
+    Progress, Select, StreamTable, Tabs, TagInput, Textarea,
 };
 use i3tui_content::doc::Document;
 use i3tui_kernel::testing::TestApp;
@@ -118,7 +118,7 @@ fn components(text: &str) -> Vec<(&'static str, Element)> {
         ("tabs", Tabs::new().tab(text, Text::new("x")).into()),
         (
             "table",
-            Table::new([Column::new("name")])
+            StreamTable::new([Column::new("name")])
                 .rows([json!({"key": "a", "name": owned})])
                 .into(),
         ),

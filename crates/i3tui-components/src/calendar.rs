@@ -1,8 +1,8 @@
 //! Calendar: a month, a week or an agenda with events in it. See
 //! docs/components/calendar.md.
 //!
-//! Events are rows in Table's change format, keyed by their id and fed
-//! the way a Table is, so events from code and a live source take the
+//! Events are rows in `StreamTable`'s change format, keyed by their id and fed
+//! the way a `StreamTable` is, so events from code and a live source take the
 //! same path. Each day keeps the ids that fall on it, kept up as rows
 //! change, so a frame only reads the days it draws.
 
@@ -277,7 +277,7 @@ impl Calendar {
         self
     }
 
-    /// Events that arrive live, in Table's change format, keyed by id:
+    /// Events that arrive live, in `StreamTable`'s change format, keyed by id:
     /// rows with a `title`, a `kind`, a `start` and an `end`, or a
     /// `date` for a whole day.
     #[must_use]

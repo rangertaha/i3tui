@@ -1,4 +1,4 @@
-//! The menu of a List or a Table: its columns, its sort, how it looks,
+//! The menu of a List or a `StreamTable`: its columns, its sort, how it looks,
 //! and what feeds it and where it exports to. Each takes the tabs it
 //! wants. See the Menu part of docs/components/table.md.
 
@@ -390,7 +390,7 @@ impl Menu {
     }
 }
 
-/// What the menu shows, from the List or the Table.
+/// What the menu shows, from the List or the `StreamTable`.
 pub(crate) struct Facts<'a> {
     pub(crate) model: &'a Model,
     pub(crate) sort: Option<&'a (Vec<String>, Dir)>,

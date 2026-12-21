@@ -27,14 +27,14 @@ Show it while the data loads, and the real thing in its place once it's there:
 
 :::{admonition} Not built yet
 :class: planned
-`use_feed` and `Table` aren't built yet, so this example is planned.
+`use_feed` and `StreamTable` aren't built yet, so this example is planned.
 :::
 
 ```rust,compile_fail
 let procs = use_feed(cx, processes());
 
 match procs.get() {
-    Some(rows) => Table::new(columns(), rows).into(),
+    Some(rows) => StreamTable::new(columns(), rows).into(),
     None => Placeholder::lines(3).widths(&[12, 6, 4, 7]).into(),
 }
 ```

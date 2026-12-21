@@ -62,7 +62,7 @@ impl Sparks {
         }
     }
 
-    /// Values from a feed, a row each in Table's change format with a
+    /// Values from a feed, a row each in `StreamTable`'s change format with a
     /// `value`, in the order the rows came. Only the newest 1,024 show.
     #[must_use]
     pub fn feed(feed: Feed) -> Self {

@@ -5,7 +5,7 @@
 mod support;
 use support::{app, frames_until};
 
-use i3tui_components::{Feed, Table};
+use i3tui_components::{Feed, StreamTable};
 use serde_json::json;
 
 /// A feed of a schema, then `n` rows one line each, `row-000` first.
@@ -24,7 +24,7 @@ fn lines(n: usize) -> Feed {
 /// more than five and the one row over it before a batch goes.
 #[test]
 fn a_table_keeping_its_newest_shows_only_them() {
-    let mut t = app(Table::feed(lines(50)).keep_last(5), 60, 24);
+    let mut t = app(StreamTable::feed(lines(50)).keep_last(5), 60, 24);
     assert!(frames_until(&mut t, "row-049"), "{}", t.screen());
     let screen = t.screen();
     let shown = (0..50)
@@ -65,7 +65,7 @@ fn a_table_loading_shows_it_on_its_top_line_then_how_long_it_took() {
     use std::time::Duration;
     let (send, gate) = std::sync::mpsc::channel();
     let feed = Feed::json_lines(Gate(gate, Vec::new()));
-    let mut t = app(Table::feed(feed), 60, 10);
+    let mut t = app(StreamTable::feed(feed), 60, 10);
     t.frame();
     assert!(top(&t).contains("━━━"), "{}", t.screen());
     t.advance(Duration::from_millis(250));
@@ -87,7 +87,7 @@ fn a_table_loading_shows_it_on_its_top_line_then_how_long_it_took() {
 #[test]
 fn a_table_of_rows_from_code_shows_no_load() {
     let rows = [json!({"key": "a", "name": "row-000"})];
-    let mut t = app(Table::feed(Feed::rows(rows)), 60, 10);
+    let mut t = app(StreamTable::feed(Feed::rows(rows)), 60, 10);
     t.frame();
     assert!(!top(&t).contains('━'), "{}", t.screen());
     assert!(!top(&t).contains("loaded"), "{}", t.screen());
@@ -107,7 +107,7 @@ fn a_table_loading_moves_its_run_along() {
         still: false,
     };
     let root: Element = Provider::new(i3tui_theme::Theme::default())
-        .child(Provider::new(look).child(Table::feed(feed)))
+        .child(Provider::new(look).child(StreamTable::feed(feed)))
         .into();
     let mut t = TestApp::new(root).size(60, 10);
     t.frame();
@@ -148,7 +148,7 @@ fn names_in_order(t: &i3tui_kernel::testing::TestApp, names: &[&str]) -> Vec<Str
 fn a_table_with_a_time_is_newest_first_and_a_new_row_goes_on_top() {
     let (send, gate) = std::sync::mpsc::channel();
     let feed = Feed::json_lines(Gate(gate, Vec::new()));
-    let mut t = app(Table::feed(feed), 70, 12);
+    let mut t = app(StreamTable::feed(feed), 70, 12);
     let schema = json!({"schema": {"columns": ["name", {"key": "time", "type": "time"}]}});
     let first = [
         schema.to_string(),
@@ -184,7 +184,7 @@ fn zoned(zone: &str, rows: &[serde_json::Value]) -> i3tui_kernel::testing::TestA
     let feed = Feed::json_lines(std::io::Cursor::new(text.into_bytes()));
     let zone = i3tui_theme::Zone::parse(zone).unwrap_or_else(|e| panic!("{e}"));
     app(
-        i3tui_kernel::Provider::new(zone).child(Table::feed(feed)),
+        i3tui_kernel::Provider::new(zone).child(StreamTable::feed(feed)),
         80,
         10,
     )

@@ -1,4 +1,4 @@
-//! What a List's rows, its levels and a Table's cells draw alike: how
+//! What a List's rows, its levels and a `StreamTable`'s cells draw alike: how
 //! long a flash and a slide take, a slide's cells, which cells flash, a
 //! flash's colours, the tones an alert and a sign give, and a value's
 //! text.

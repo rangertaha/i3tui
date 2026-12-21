@@ -22,7 +22,7 @@ mod support;
 use std::cell::RefCell;
 use std::time::Duration;
 
-use i3tui_components::{Border, Column, Inspector, Table};
+use i3tui_components::{Border, Column, Inspector, StreamTable};
 use i3tui_kernel::{Cx, Element, component};
 use serde_json::{Map, Value};
 use support::{Demo, Registry, pane};
@@ -185,7 +185,7 @@ fn field(column: &str) -> String {
 }
 
 /// The records in a table, its cursor's record the one inspected.
-fn rows() -> Table {
+fn rows() -> StreamTable {
     RECORDS.with(|records| {
         let records = &records.borrow().0;
         let columns = records
@@ -200,7 +200,7 @@ fn rows() -> Table {
             row.insert("key".to_owned(), Value::String(at.to_string()));
             Value::Object(row)
         });
-        Table::new(columns)
+        StreamTable::new(columns)
             .rows(rows.collect::<Vec<_>>())
             .title(records.name.clone())
             .on_select(|key| {

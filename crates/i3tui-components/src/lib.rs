@@ -145,7 +145,10 @@ pub use select::{Matcher, Select, SelectValue};
 pub use sparks::Sparks;
 pub use spinner::{Spinner, SpinnerStyle};
 pub use stepper::{Step, StepBlocked, StepChanged, Stepper, StepperCancelled, StepperDone};
-pub use table::{Action, Case, Colours, Column, Headings, Resort, Table};
+pub use table::{Action, Case, Colours, Column, Headings, Resort, StreamTable};
+/// The stream table's old name.
+#[deprecated(since = "0.2.0", note = "renamed StreamTable")]
+pub type Table = StreamTable;
 pub use tabs::{Nav, TabStyle, Tabs};
 pub use tag_input::{
     Rejection, Suggestion, TagAdded, TagInput, TagRejected, TagRemoved, TagsChanged,

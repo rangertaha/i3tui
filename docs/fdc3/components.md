@@ -4,7 +4,7 @@ These join in with no code once they're on a channel. Each page has the details.
 
 | component | broadcasts | follows a context | raises |
 |---|---|---|---|
-| `Table` | Enter on a row with a `context` | moves its cursor to the row with the same context (same type, a shared id such as `ticker` or `ISIN`) | a row action with an `intent` |
+| `StreamTable` | Enter on a row with a `context` | moves its cursor to the row with the same context (same type, a shared id such as `ticker` or `ISIN`) | a row action with an `intent` |
 | `List` | Enter on a row with a `context` | moves to the matching row | a row action with an `intent` |
 | `Heatmap` | picking a day, as `fdc3.timeRange` | moves to the day a `fdc3.timeRange` starts on | no |
 | `Treemap` | picking a tile with a context | selects the tile with the same key | no |
@@ -21,11 +21,11 @@ These join in with no code once they're on a channel. Each page has the details.
 A row's or a tile's context is the `context` its source sends with it, and an action's intent is the schema's `intent`, or `Action::intent(name)` in code. `.channel(c)` puts a component on a channel. Without one it's on whatever channel the tree around it is on.
 
 ```rust
-# use i3tui::components::{Action, Column, Table};
+# use i3tui::components::{Action, Column, StreamTable};
 # use i3tui::fdc3::Channel;
 # use i3tui::kernel::Element;
 # fn quotes(columns: Vec<Column>, feed: std::process::ChildStdout) -> Element {
-Table::new(columns)
+StreamTable::new(columns)
     .json_lines(feed)      // rows with {"context": {"type": "fdc3.instrument", ...}}
     .action('c', Action::new("Chart").intent("ViewChart"))
     .channel(Channel::Red)
@@ -50,7 +50,7 @@ The intents these raise aren't built yet either: the Tree's node actions with an
 Rows typed in code with `.context(f)`, in place of a source's `context`, aren't built yet either.
 
 ```rust,compile_fail
-Table::new(columns)
+StreamTable::new(columns)
     .source(quotes)
     .context(|q: &Quote| Context::instrument().ticker(&q.ticker))
     .action('c', Action::new("Chart").intent("ViewChart"))

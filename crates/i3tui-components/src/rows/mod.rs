@@ -1,4 +1,4 @@
-//! The one row engine under a List and a Table: the changes they're fed,
+//! The one row engine under a List and a `StreamTable`: the changes they're fed,
 //! applied once a frame, the cursor, search, actions and menu they share,
 //! and the events, changes and exports they send. See the "Streaming in
 //! and out" part of docs/components/table.md.

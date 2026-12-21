@@ -287,7 +287,7 @@ fn a_reader_scrolls_back_after_a_resize() {
 /// still on its headings.
 #[test]
 fn a_table_stays_on_its_headings_through_a_resize() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::KeyCode;
     use i3tui_kernel::testing::Step;
     use serde_json::json;
@@ -295,7 +295,7 @@ fn a_table_stays_on_its_headings_through_a_resize() {
         json!({"key": "a", "name": "a"}),
         json!({"key": "b", "name": "b"}),
     ];
-    let mut t = app(Table::new([Column::new("name")]).rows(rows), 30, 8);
+    let mut t = app(StreamTable::new([Column::new("name")]).rows(rows), 30, 8);
     t.press(KeyCode::Tab);
     t.press(KeyCode::Up);
     let before = t.screen();
@@ -308,13 +308,13 @@ fn a_table_stays_on_its_headings_through_a_resize() {
 /// cut into another, `-0.42` into `-0…`.
 #[test]
 fn a_table_never_cuts_a_number_into_another() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use serde_json::json;
     let rows = [
         json!({"key": "a", "name": "", "change": -0.422_087_788_551_975}),
         json!({"key": "b", "name": "漢字かな交じり文", "change": null}),
     ];
-    let table = Table::new([
+    let table = StreamTable::new([
         Column::new("name"),
         Column::number("change").sign(true).trend(true),
     ]);
@@ -344,11 +344,11 @@ fn a_heatmap_scrolls_from_what_it_shows() {
 /// nothing else takes.
 #[test]
 fn a_table_leaving_its_headings_draws_at_once() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::{KeyCode, Mods};
     use serde_json::json;
     let rows = [json!({"key": "a", "name": "a"})];
-    let mut t = app(Table::new([Column::new("name")]).rows(rows), 20, 6);
+    let mut t = app(StreamTable::new([Column::new("name")]).rows(rows), 20, 6);
     t.press(KeyCode::Tab);
     let on_row = t.screen();
     t.press(KeyCode::Up);
@@ -536,11 +536,11 @@ fn a_timeline_shows_its_spans_again_after_a_resize() {
 /// alone then, not from what it showed at some other width.
 #[test]
 fn a_menu_with_no_room_is_the_same_size_after_a_resize() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::KeyCode;
     use i3tui_kernel::testing::Step;
     let rows = [serde_json::json!({"key": "a", "name": "a"})];
-    let table = Table::new([Column::new("name")]).rows(rows);
+    let table = StreamTable::new([Column::new("name")]).rows(rows);
     let mut t = app(table, 1, 1);
     t.press(KeyCode::Tab);
     t.type_text("m3");
@@ -556,12 +556,12 @@ fn a_menu_with_no_room_is_the_same_size_after_a_resize() {
 /// moves the table.
 #[test]
 fn a_menu_moves_with_its_table() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::KeyCode;
     use i3tui_kernel::testing::Step;
     use i3tui_layout::Container;
     let rows = (0..5).map(|i| serde_json::json!({"key": format!("r{i}"), "name": "x"}));
-    let table = Table::new([Column::new("name")]).rows(rows);
+    let table = StreamTable::new([Column::new("name")]).rows(rows);
     let mut t = app(Container::fixed().child(table), 100, 20);
     t.press(KeyCode::Tab);
     t.press(KeyCode::Char('m'));
@@ -618,10 +618,10 @@ fn a_search_emptied_shows_it_at_once() {
 /// to the rows, and on another tab it leaves what's shown alone.
 #[test]
 fn tab_reaches_the_menus_export_path() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::KeyCode;
     let rows = [serde_json::json!({"key": "a", "name": "a"})];
-    let table = Table::new([Column::new("name")]).rows(rows);
+    let table = StreamTable::new([Column::new("name")]).rows(rows);
     let mut t = app(table, 80, 20);
     t.press(KeyCode::Tab);
     t.type_text("m");
@@ -635,7 +635,7 @@ fn tab_reaches_the_menus_export_path() {
     assert!(focus.contains("Path/Stack/Input/Stack"), "{focus}");
     t.press(KeyCode::Tab);
     let focus = t.focused().unwrap_or_default();
-    assert!(focus.ends_with("Table/Stack/Body"), "{focus}");
+    assert!(focus.ends_with("StreamTable/Stack/Body"), "{focus}");
     assert!(t.screen().contains("Save to"), "{}", t.screen());
 }
 
@@ -643,14 +643,14 @@ fn tab_reaches_the_menus_export_path() {
 /// width it was after a wider one, it shows the columns it showed.
 #[test]
 fn a_table_shows_its_columns_again_after_a_resize() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::KeyCode;
     use i3tui_kernel::testing::Step;
     let rows = (0..3).map(|i| {
         serde_json::json!({"key": format!("r{i}"), "aaaa": "one", "bbbb": "two", "cccc": "three", "dddd": "four", "eeee": "five"})
     });
     let columns = ["aaaa", "bbbb", "cccc", "dddd", "eeee"].map(|c| Column::new(c).width(10));
-    let mut t = app(Table::new(columns).rows(rows), 30, 8);
+    let mut t = app(StreamTable::new(columns).rows(rows), 30, 8);
     t.press(KeyCode::Tab);
     for key in [KeyCode::Right; 4].into_iter().chain([KeyCode::Left; 2]) {
         t.press(key);
@@ -665,7 +665,7 @@ fn a_table_shows_its_columns_again_after_a_resize() {
 /// column is kept while it's left out, so it's there again after.
 #[test]
 fn a_table_keeps_its_cursor_column_while_a_narrow_pane_hides_it() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::KeyCode;
     use i3tui_kernel::testing::Step;
     let rows =
@@ -674,7 +674,7 @@ fn a_table_keeps_its_cursor_column_while_a_narrow_pane_hides_it() {
         Column::new("name").width(10),
         Column::new("note").width(10).priority(3),
     ];
-    let mut t = app(Table::new(columns).rows(rows), 60, 8);
+    let mut t = app(StreamTable::new(columns).rows(rows), 60, 8);
     t.press(KeyCode::Tab);
     t.press(KeyCode::Up);
     t.press(KeyCode::Right);
@@ -1365,14 +1365,14 @@ fn tab_leaves_an_order_ticket() {
 }
 
 /// A table of 8 rows in 3 groups, each row its account and a number.
-fn grouped_table() -> i3tui_components::Table {
-    use i3tui_components::{Column, Table};
+fn grouped_table() -> i3tui_components::StreamTable {
+    use i3tui_components::{Column, StreamTable};
     use serde_json::json;
     let rows = (0..8usize).map(|i| {
         let acct = ["a", "b", "c"][i % 3];
         json!({"key": format!("r{i}"), "sym": format!("S{i}"), "acct": acct})
     });
-    Table::new([
+    StreamTable::new([
         Column::new("Sym").key("sym"),
         Column::new("Acct").key("acct"),
     ])
@@ -1652,13 +1652,13 @@ fn a_select_open_above_follows_the_arrows() {
 /// before it, leaving no empty room at the right.
 #[test]
 fn a_pinned_table_at_its_last_column_leaves_no_room() {
-    use i3tui_components::{Column, Table};
+    use i3tui_components::{Column, StreamTable};
     use i3tui_kernel::KeyCode;
     let rows = (0..3).map(|i| {
         serde_json::json!({"key": format!("r{i}"), "pin": "pp", "aaaa": "aaaa", "bbbb": "bbbb", "cccc": "cccc", "dddd": "dddd", "eeee": "eeee"})
     });
     let columns = ["pin", "aaaa", "bbbb", "cccc", "dddd", "eeee"].map(|c| Column::new(c).width(8));
-    let mut t = app(Table::new(columns).rows(rows).pin_columns(1), 38, 8);
+    let mut t = app(StreamTable::new(columns).rows(rows).pin_columns(1), 38, 8);
     t.press(KeyCode::Tab);
     t.press(KeyCode::Down);
     for _ in 0..6 {
@@ -1726,11 +1726,11 @@ fn a_timeline_over_years_labels_its_axis_with_the_year() {
 #[test]
 fn a_table_beside_another_part_of_a_card_keeps_its_lines() {
     // A card's only child drew no lines of its own, and the word went to
-    // everything under it: a Table in a column with a heading lost its.
-    use i3tui_components::{Card, Column, Table};
+    // everything under it: a StreamTable in a column with a heading lost its.
+    use i3tui_components::{Card, Column, StreamTable};
     use serde_json::json;
     let table = || {
-        Table::new([Column::new("name")])
+        StreamTable::new([Column::new("name")])
             .rows([json!({"name": "alpha"})])
             .title("Rows")
     };

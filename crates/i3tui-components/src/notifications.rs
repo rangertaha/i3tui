@@ -2,8 +2,8 @@
 //! that went by is kept, grouped by where it came from. See
 //! docs/components/notifications.md.
 //!
-//! Notifications are rows in Table's change format, kept in the rows'
-//! model the way a Table's rows are. A toast, an alert, a [`Notified`]
+//! Notifications are rows in `StreamTable`'s change format, kept in the rows'
+//! model the way a `StreamTable`'s rows are. A toast, an alert, a [`Notified`]
 //! event and a stream's `{"notify": ..}` lines all become rows there, so
 //! they take the one path, and the centre's list is worked out again
 //! only when the rows or the view change.
@@ -437,7 +437,7 @@ struct CentreProps {
     child: Slot,
 }
 
-/// A `{"notify": ..}` line as a Table change, stamped with when it was
+/// A `{"notify": ..}` line as a `StreamTable` change, stamped with when it was
 /// read. Other lines go through as they are.
 fn notify_change(line: Value) -> Value {
     match &line {

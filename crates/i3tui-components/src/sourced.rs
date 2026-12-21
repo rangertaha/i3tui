@@ -260,7 +260,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::{
-        Border, Candles, Card, Chart, Column, Feed, Ladder, List, OrderTicket, Sparks, Table,
+        Border, Candles, Card, Chart, Column, Feed, Ladder, List, OrderTicket, Sparks, StreamTable,
     };
 
     thread_local! {
@@ -322,7 +322,7 @@ mod tests {
         vec![
             (
                 "table",
-                Table::new(columns())
+                StreamTable::new(columns())
                     .source(source)
                     .title("Quotes")
                     .border(border)

@@ -1,8 +1,8 @@
 //! Kanban: a board of columns with cards in them that move from column
 //! to column. See docs/components/kanban.md.
 //!
-//! Cards are rows in Table's change format, keyed by the card's key and
-//! fed the way a Table is, and the board's columns are the schema's
+//! Cards are rows in `StreamTable`'s change format, keyed by the card's key and
+//! fed the way a `StreamTable` is, and the board's columns are the schema's
 //! columns. A card moved on the board is written to the rows as a change,
 //! the way a source would write it, so a move and a source take the one
 //! path, and a source that sends the card back where it was moves it
@@ -374,7 +374,7 @@ impl Kanban {
         self
     }
 
-    /// Cards from a feed in Table's change format: rows with a `column`,
+    /// Cards from a feed in `StreamTable`'s change format: rows with a `column`,
     /// a `title`, `labels`, `who`, `done` and `total`. A schema it sends
     /// names the columns.
     #[must_use]

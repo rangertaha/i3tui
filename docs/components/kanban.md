@@ -54,7 +54,7 @@ Card::new("T-14", "Fix login loop")
 # }
 ```
 
-The board's `Card` and `Column` live in `i3tui::components::kanban`, beside the Card container and a Table's Column. Drawn by the code, focused, `DOING` at its limit:
+The board's `Card` and `Column` live in `i3tui::components::kanban`, beside the Card container and a StreamTable's Column. Drawn by the code, focused, `DOING` at its limit:
 
 ![Drawn by the code](../img/shots/component-kanban.svg)
 

@@ -334,7 +334,7 @@ mod imp {
     use crate::reading::{
         Pending, Search, Typed, cut_middle, hit_style, motion, put_marked, scrollbar, wheel,
     };
-    use crate::{Column, Inspector, LogView, Markdown, Table};
+    use crate::{Column, Inspector, LogView, Markdown, StreamTable};
     use i3tui_text::cells::{CellStr, width};
 
     pub(super) struct FileViewer;
@@ -782,7 +782,7 @@ mod imp {
                             })
                             .collect();
                         child = Some(
-                            Table::new(columns)
+                            StreamTable::new(columns)
                                 .rows(values)
                                 .border(Border::None)
                                 .headings(crate::Headings::Always)
