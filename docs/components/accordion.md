@@ -304,7 +304,7 @@ A click on a title opens or closes it.
 
 | callback | gets | when |
 |---|---|---|
-| `on_toggle` | `(usize, bool)` | a section opened or closed |
+| `on_toggle` | `(usize, bool)` | a section opened or closed; opening one first says the one it closes closed |
 
 ## Accessibility
 

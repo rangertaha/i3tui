@@ -165,12 +165,22 @@ mod imp {
                 let mut now = opened.get();
                 now.resize(n, false);
                 let open = !now[i];
+                // The sections opening this one closes, each said closed
+                // first, so the events tell which are open.
+                let closed: Vec<usize> = if always || !open {
+                    Vec::new()
+                } else {
+                    (0..n).filter(|j| *j != i && now[*j]).collect()
+                };
                 if !always {
                     now.fill(false);
                 }
                 now[i] = open;
                 opened.set(now);
                 cursor.set(i);
+                for j in closed {
+                    fire(change.as_ref(), (j, false));
+                }
                 fire(change.as_ref(), (i, open));
             };
             let shade = if skin.look.plain {
