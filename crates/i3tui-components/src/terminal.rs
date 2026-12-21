@@ -56,6 +56,7 @@ pub(crate) struct Props {
     pub(crate) title: Option<String>,
     pub(crate) border: Border,
     pub(crate) loading: Option<String>,
+    pub(crate) root: bool,
 }
 
 impl Default for Terminal {
@@ -74,6 +75,7 @@ impl Terminal {
                 title: None,
                 border: Border::Auto,
                 loading: None,
+                root: false,
             },
             common: Common::default(),
         }
@@ -140,6 +142,17 @@ impl Terminal {
     #[must_use]
     pub fn border(mut self, border: Border) -> Self {
         self.props.border = border;
+        self
+    }
+
+    /// Runs the program as root, through `sudo`. When sudo wants your
+    /// password, a password field comes up over the terminal and what you
+    /// type in it goes to sudo, kept nowhere; Esc there gives sudo none,
+    /// and it gives up. When sudo still remembers your password, no field
+    /// comes up. Off by default.
+    #[must_use]
+    pub fn as_root(mut self, root: bool) -> Self {
+        self.props.root = root;
         self
     }
 
@@ -504,32 +517,68 @@ mod imp {
             }
             let failed = cx.use_state(|| None::<String>);
             let (spawn_screen, spawn_running) = (screen.clone(), running.clone());
-            cx.use_effect(p.program.clone(), move |program| {
+            let askpass = cx.use_ref(|| None::<crate::askpass::Askpass>);
+            let spawn_askpass = askpass.clone();
+            cx.use_effect((p.program.clone(), p.root), move |(program, root)| {
                 if let Some(program) = program {
-                    match term::spawn(program, &spawn_screen, sender) {
-                        Ok(run) => *spawn_running.borrow_mut() = Some(run),
-                        Err(why) => failed.set(Some(why)),
+                    let program = if *root {
+                        let ask = sender.clone();
+                        let told = move || {
+                            let _ = ask.send(Heard::Asked);
+                        };
+                        match crate::askpass::Askpass::new(told) {
+                            Ok(made) => {
+                                let run_as = program.as_root(made.script());
+                                *spawn_askpass.borrow_mut() = Some(made);
+                                Some(run_as)
+                            }
+                            Err(why) => {
+                                failed.set(Some(format!("sudo: {why}")));
+                                None
+                            }
+                        }
+                    } else {
+                        Some(program.clone())
+                    };
+                    if let Some(program) = program {
+                        match term::spawn(&program, &spawn_screen, sender) {
+                            Ok(run) => *spawn_running.borrow_mut() = Some(run),
+                            Err(why) => failed.set(Some(why)),
+                        }
                     }
                 }
-                // Dropped, it ends the program's process group.
-                move || drop(spawn_running.borrow_mut().take())
+                // Dropped, it ends the program's process group, and the
+                // password's pipe goes.
+                move || {
+                    drop(spawn_running.borrow_mut().take());
+                    drop(spawn_askpass.borrow_mut().take());
+                }
             });
+            // Sudo asking for the password, as its thread says.
+            let asking = cx.use_state(|| false);
+            // Each ask's field is new, so nothing typed at the last is kept.
+            let asks = cx.use_state(|| 0u32);
             look.failed = failed.get();
             let wrote = cx.use_ref(|| false);
             for h in heard {
                 match h {
                     Heard::Wrote => *wrote.borrow_mut() = true,
+                    Heard::Asked => {
+                        asking.set(true);
+                        asks.set(asks.get().wrapping_add(1));
+                    }
                     Heard::Ended(code) => {
                         look.ended = Some(code);
                         emit.emit(TerminalExited { code });
                     }
                 }
             }
-            // Until the program first writes, or ends or fails first.
+            // Until the program first writes, or ends or fails first; not
+            // over the password field.
             let loading = p
                 .loading
                 .clone()
-                .filter(|_| p.program.is_some() && !*wrote.borrow())
+                .filter(|_| p.program.is_some() && !*wrote.borrow() && !asking.get())
                 .filter(|_| look.ended.is_none() && look.failed.is_none());
             {
                 let mut parser = lock(&screen);
@@ -737,6 +786,11 @@ mod imp {
             let (screen_k, running_k) = (screen.clone(), running.clone());
             let rows_n = usize::from(rows);
             let on_key = move |key: &KeyEvent| {
+                // While sudo asks, nothing typed reaches the program: a key
+                // before the field has the focus may be the password's.
+                if asking.get() {
+                    return Handled::Yes;
+                }
                 let mut look = looking.get();
                 let mut parser = lock(&screen_k);
                 let back = parser.screen().scrollback_len();
@@ -919,6 +973,9 @@ mod imp {
             let running_p = Rc::new(running);
             let screen_p = screen.clone();
             let on_paste = move |text: &str| {
+                if asking.get() {
+                    return Handled::Yes;
+                }
                 if looking.get().mode != Mode::Terminal {
                     return Handled::No;
                 }
@@ -956,21 +1013,54 @@ mod imp {
                 .on_key(on_key)
                 .on_paste(on_paste)
                 .on_mouse(on_mouse);
-            match loading {
-                Some(label) => Element::from(
-                    Stack::new()
-                        .child(screen)
-                        .child(crate::Progress::indeterminate().label(label)),
-                )
-                .layout(Middle { edge }),
+            let over: Option<Element> = if asking.get() {
+                let name = p.program.as_ref().map_or("it", term::Program::name);
+                Some(password_field(name, &askpass, asking).key(format!("ask-{}", asks.get())))
+            } else {
+                loading.map(|label| crate::Progress::indeterminate().label(label).into())
+            };
+            match over {
+                Some(over) => {
+                    Element::from(Stack::new().child(screen).child(over)).layout(Middle { edge })
+                }
                 None => screen,
             }
         }
     }
 
-    /// The screen in the whole area, and the loading bar, its label in
-    /// it, across its middle inside the border, two cells in from each
-    /// side.
+    /// The field sudo's password is typed into: Enter hands it to sudo,
+    /// Esc hands it none.
+    fn password_field(
+        name: &str,
+        askpass: &i3tui_kernel::Ref<Option<crate::askpass::Askpass>>,
+        asking: i3tui_kernel::State<bool>,
+    ) -> Element {
+        let (to_answer, to_refuse) = (askpass.clone(), askpass.clone());
+        let field = crate::Input::new("")
+            .kind(crate::InputKind::Password)
+            .label(format!("sudo password to run {name}"))
+            .autofocus(true)
+            .on_submit(move |mut typed| {
+                if let Some(askpass) = to_answer.borrow().as_ref() {
+                    askpass.answer(&mut typed);
+                }
+                asking.set(false);
+            });
+        Element::from(field).on_key(move |key: &KeyEvent| {
+            if key.code != KeyCode::Esc {
+                return Handled::No;
+            }
+            if let Some(askpass) = to_refuse.borrow().as_ref() {
+                askpass.refuse();
+            }
+            asking.set(false);
+            Handled::Yes
+        })
+    }
+
+    /// The screen in the whole area, and over its middle, inside the
+    /// border and two cells in from each side, the loading bar or the
+    /// password field, as high as it measures.
     struct Middle {
         edge: u16,
     }
@@ -984,14 +1074,27 @@ mod imp {
             limits.clamp(size)
         }
 
-        fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+        fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
             let inset = self.edge + 2;
-            // One line: the label is inside the bar.
-            let high = 1.min(area.height);
+            let wide = area.width.saturating_sub(inset * 2);
+            let high = children
+                .measure(
+                    1,
+                    Limits {
+                        min: Size::default(),
+                        max: Size {
+                            width: wide,
+                            height: area.height,
+                        },
+                    },
+                )
+                .height
+                .clamp(1, area.height.max(1))
+                .min(area.height);
             let bar = Rect::new(
                 area.x + inset.min(area.width),
                 area.y + (area.height - high) / 2,
-                area.width.saturating_sub(inset * 2),
+                wide,
                 high,
             );
             out.extend([area, bar]);

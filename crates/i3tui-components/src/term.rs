@@ -77,6 +77,24 @@ impl Program {
     pub(crate) fn name(&self) -> &str {
         self.command.rsplit('/').next().unwrap_or(&self.command)
     }
+
+    /// It run as root through `sudo -A`, the password, when sudo wants
+    /// one, from the program at `askpass`.
+    pub(crate) fn as_root(&self, askpass: &std::path::Path) -> Self {
+        let mut args = vec!["-A".to_owned(), "--".to_owned(), self.command.clone()];
+        args.extend(self.args.iter().cloned());
+        let mut env = self.env.clone();
+        env.push((
+            "SUDO_ASKPASS".to_owned(),
+            askpass.to_string_lossy().into_owned(),
+        ));
+        Self {
+            command: "sudo".to_owned(),
+            args,
+            cwd: self.cwd.clone(),
+            env,
+        }
+    }
 }
 
 /// What the reading thread says.
@@ -86,6 +104,8 @@ pub(crate) enum Heard {
     Wrote,
     /// The program ended, with its exit code.
     Ended(u32),
+    /// Sudo, running it as root, asks for the password.
+    Asked,
 }
 
 /// A program running in a pseudo-terminal: what resizes it, types into

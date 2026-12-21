@@ -24,6 +24,11 @@
 
 mod accordion;
 mod alert;
+#[cfg(all(unix, feature = "terminal"))]
+mod askpass;
+#[cfg(not(all(unix, feature = "terminal")))]
+#[path = "askpass_none.rs"]
+mod askpass;
 mod badge;
 mod base;
 mod breadcrumb;

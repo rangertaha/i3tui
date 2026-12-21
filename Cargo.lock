@@ -1059,6 +1059,7 @@ dependencies = [
  "portable-pty",
  "proptest",
  "ratatui-core",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

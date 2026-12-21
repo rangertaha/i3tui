@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Programs as root: `bin PATH sudo` and `sudo NAME` mark programs to run through sudo, and so does a file only root may run. Terminal's new `.as_root(true)` runs one with `sudo -A`: when sudo wants the password a password field comes up, what's typed goes to sudo through a pipe and is kept nowhere, and nothing typed reaches the program while it's up. No field when sudo still remembers.
 - Programs: every program in the `bin/` beside the app, and in each folder a config `bin PATH` line names, is listed in the picker's new Programs tab; picking one, or `program NAME`, runs it in a new pane, in a terminal with a progress bar until it first writes. A saved session opens its program panes again.
 - Terminal: `.loading(label)` shows a progress bar, its label in it, until the program first writes; it goes when the program ends or fails first.
 - `make screenshots` in an example folder saves its PNGs in `target/screenshots/` and no longer writes them into the docs; the docs pages list each example and how to run it, without pictures.
