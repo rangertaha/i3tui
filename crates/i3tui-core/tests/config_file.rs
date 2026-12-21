@@ -103,3 +103,25 @@ fn a_folder_or_a_missing_file_is_an_error_naming_it() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `bin` lines: a relative folder is the config file's folder's, `~` the
+/// home folder, and an absolute one as written; in the order written.
+#[test]
+fn bin_folders_are_the_files_own_and_the_homes() {
+    let dir = folder("bin");
+    let main = dir.join("config");
+    write(&main, b"bin tools\nbin ~/progs\nbin /opt/desk/bin\n");
+    let home = dir.join("home");
+    let Ok(config) = Config::load_file(&main, Some(&home)) else {
+        panic!("it reads")
+    };
+    assert_eq!(
+        config.bin,
+        [
+            dir.join("tools"),
+            home.join("progs"),
+            PathBuf::from("/opt/desk/bin")
+        ]
+    );
+    assert!(config.issues().is_empty(), "{:?}", config.issues());
+}

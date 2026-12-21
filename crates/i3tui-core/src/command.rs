@@ -107,11 +107,13 @@ pub enum PickerTab {
     Group(String),
     /// The commands, to run.
     Commands,
+    /// The programs in the program folders, to run in a new pane.
+    Programs,
 }
 
 impl PickerTab {
     /// Its name in a command: `start`, `open`, `launch`, a group's word,
-    /// `commands`.
+    /// `commands`, `programs`.
     #[must_use]
     pub fn word(&self) -> &str {
         match self {
@@ -120,6 +122,7 @@ impl PickerTab {
             Self::Launch => "launch",
             Self::Group(word) => word,
             Self::Commands => "commands",
+            Self::Programs => "programs",
         }
     }
 }
@@ -313,6 +316,9 @@ pub enum Command {
     /// `open [COMPONENT]` (`term`, `terminal`): a new pane, of the default
     /// component when none is named; `term` and `terminal` open a terminal.
     Open(Option<String>),
+    /// `program NAME`: a new pane running program `NAME` from the program
+    /// folders (a `bin/` beside the app, and each config `bin` line).
+    Program(String),
     /// `collapse`: folds the focused pane's split into tabs.
     Collapse,
     /// `expand`: unfolds it.
@@ -685,6 +691,7 @@ pub const WORDS: &[&str] = &[
     "pane-cmdline",
     "pass",
     "picker",
+    "program",
     "put",
     "q",
     "qa",
@@ -938,6 +945,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
         // A component's name may have spaces in it (a relation's, say):
         // the rest of the line is the name.
         ["open", ..] => Command::Open(rest(1)),
+        ["program", _, ..] => Command::Program(rest(1).unwrap_or_default()),
         ["collapse"] => Command::Collapse,
         ["expand"] => Command::Expand,
         ["fold", "toggle"] => Command::FoldToggle,
@@ -967,6 +975,7 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
             "open" => PickerTab::Open,
             "launch" => PickerTab::Launch,
             "commands" => PickerTab::Commands,
+            "programs" => PickerTab::Programs,
             word => PickerTab::Group(word.to_owned()),
         }),
         ["map"] => Command::Map,
@@ -1141,6 +1150,7 @@ impl fmt::Display for Command {
             Self::Pass => f.write_str("pass"),
             Self::Open(None) => f.write_str("open"),
             Self::Open(Some(component)) => write!(f, "open {}", arg(component)),
+            Self::Program(name) => write!(f, "program {}", arg(name)),
             Self::Collapse => f.write_str("collapse"),
             Self::Expand => f.write_str("expand"),
             Self::FoldToggle => f.write_str("fold toggle"),
@@ -1321,7 +1331,7 @@ impl Command {
             Self::FullscreenToggle => "fullscreen",
             Self::Mode(_) | Self::ModeOnce(_) => "mode",
             Self::Pass => "pass",
-            Self::Open(_) => "new",
+            Self::Open(_) | Self::Program(_) => "new",
             Self::Collapse | Self::Expand | Self::FoldToggle | Self::FoldAll(_) => "fold",
             Self::Undo => "undo",
             Self::Yank | Self::Delete | Self::Put(_) => "register",

@@ -1,7 +1,8 @@
 //! The picker: everything there is to go to, open or run, in tabs.
 //!
-//! Start (restoring the last session), Open (the panes), one tab per
-//! group of the host's components (one, Launch, unless the host groups
+//! Start (restoring the last session), Open (the panes), Programs (the
+//! program folders', when there are any), one tab per group of the
+//! host's components (one, Launch, unless the host groups
 //! them) and Commands. Typing finds in every tab, by name; the tab
 //! showing changes to the first that has a match.
 
@@ -112,6 +113,9 @@ pub(crate) fn tabs<A: App>(manager: &Manager<A>) -> Vec<(PickerTab, String)> {
         out.push((PickerTab::Start, "Start".to_owned()));
     }
     out.push((PickerTab::Open, "Open".to_owned()));
+    if !manager.programs().is_empty() {
+        out.push((PickerTab::Programs, "Programs".to_owned()));
+    }
     for group in manager.component_groups() {
         out.push(match group {
             ComponentGroup::Components { word, title, .. } => (PickerTab::Group(word), title),
@@ -119,6 +123,27 @@ pub(crate) fn tabs<A: App>(manager: &Manager<A>) -> Vec<(PickerTab, String)> {
         });
     }
     out
+}
+
+/// The programs in the program folders, each run in a new pane.
+fn programs<A: App>(manager: &Manager<A>) -> Vec<Item> {
+    manager
+        .programs()
+        .into_iter()
+        .map(|program| {
+            let folder = program
+                .path
+                .parent()
+                .map_or_else(String::new, |f| f.display().to_string());
+            Item {
+                tab: PickerTab::Programs,
+                note: format!("program · {folder}"),
+                does: Does::Run(Command::Program(program.name.clone())),
+                label: program.name,
+                completes: None,
+            }
+        })
+        .collect()
 }
 
 /// Every entry, tab by tab.
@@ -151,6 +176,7 @@ pub(crate) fn items<A: App>(manager: &Manager<A>) -> Vec<Item> {
             completes: None,
         });
     }
+    out.extend(programs(manager));
     for group in manager.component_groups() {
         let ComponentGroup::Components { word, members, .. } = group else {
             continue;

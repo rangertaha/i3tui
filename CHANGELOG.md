@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Programs: every program in the `bin/` beside the app, and in each folder a config `bin PATH` line names, is listed in the picker's new Programs tab; picking one, or `program NAME`, runs it in a new pane, in a terminal with a progress bar until it first writes. A saved session opens its program panes again.
 - Terminal: `.loading(label)` shows a progress bar, its label in it, until the program first writes; it goes when the program ends or fails first.
 - `make screenshots` in an example folder saves its PNGs in `target/screenshots/` and no longer writes them into the docs; the docs pages list each example and how to run it, without pictures.
 - List: `ListItem::marked(places)` draws the characters at those places bold in the accent, the letters a search matched, as the finders mark them.

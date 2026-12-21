@@ -427,6 +427,10 @@ pub struct Config {
     /// component's name, or a way of opening one (`iterm`); none, the
     /// application's own default.
     pub default_pane: Option<String>,
+    /// More folders of programs to run in a pane (`bin PATH`, a line
+    /// each), after the `bin/` beside the app: `~` is the home folder,
+    /// and a relative path is the config file's folder's.
+    pub bin: Vec<std::path::PathBuf>,
     /// Whose line editor an iterm's box is (`iterm_editor`): the host's own
     /// (none, `host`), or the shell's (`shell`), the keys going to it.
     pub iterm_editor: Option<String>,
@@ -1592,6 +1596,7 @@ impl Config {
             desktop_notices: true,
             input_history: true,
             default_pane: None,
+            bin: Vec::new(),
             iterm_editor: None,
             editor: None,
             host_words: Vec::new(),
@@ -1757,6 +1762,10 @@ impl Config {
         };
         // Never refused: a line that does not read is listed.
         let _ = config.add(source);
+        let folder = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        for bin in &mut config.bin {
+            *bin = crate::include::resolved(&bin.to_string_lossy(), folder, home);
+        }
         Ok(config)
     }
 
@@ -2508,6 +2517,11 @@ impl Config {
             }
             (Block::Top, ["default_pane", kind]) => {
                 self.default_pane = Some(crate::lex::text_of(src, &[kind]));
+                Ok(Block::Top)
+            }
+            // As written: `load_file` makes it the file's, `~` the home.
+            (Block::Top, ["bin", folder]) => {
+                self.bin.push(crate::lex::text_of(src, &[folder]).into());
                 Ok(Block::Top)
             }
             // `imux` is the name imux's own configs give the host's editor.

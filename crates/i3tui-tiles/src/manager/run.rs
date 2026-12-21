@@ -317,6 +317,9 @@ impl<A: App> Manager<A> {
             Command::Open(component) => {
                 self.open(component.as_deref());
             }
+            Command::Program(name) => {
+                self.open_program(name);
+            }
             Command::Undo => self.undo(),
             Command::StatusBar
             | Command::Numbers(_)
@@ -1309,6 +1312,20 @@ impl<A: App> Manager<A> {
             let _ = self.type_into(id);
         }
         Some(id)
+    }
+
+    /// `program NAME`: a new pane running program `name` from the
+    /// program folders, in a terminal.
+    pub fn open_program(&mut self, name: &str) -> Option<PaneId> {
+        let Some(program) = self.programs().into_iter().find(|p| p.name == name) else {
+            self.fail(format!("No program {name} in the program folders"));
+            return None;
+        };
+        let saved = serde_json::json!({
+            "name": program.name,
+            "path": program.path.to_string_lossy(),
+        });
+        self.open_variant(crate::programs::PROGRAM, &saved)
     }
 
     /// Makes a pane of component `name`, not yet in the tree.

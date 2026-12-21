@@ -2017,6 +2017,14 @@ impl<A: App> Manager<A> {
         &self.model
     }
 
+    /// The programs in the program folders ([`crate::programs`]): the
+    /// `bin/` beside the app, then each config `bin` line's.
+    #[must_use]
+    pub fn programs(&self) -> Vec<crate::programs::Program> {
+        let folders = crate::programs::folders(crate::programs::beside_app(), &self.config().bin);
+        crate::programs::find(&folders)
+    }
+
     /// The config.
     #[must_use]
     pub const fn config(&self) -> &Config {
@@ -4915,6 +4923,9 @@ impl<A: App> Manager<A> {
         if name == STATS {
             return Some(Box::new(Stats::new(saved, *self.theme())));
         }
+        if name == crate::programs::PROGRAM {
+            return program_pane(saved?);
+        }
         if name == crate::METRICS {
             self.metrics.set_on(true);
             return Some(Box::new(crate::components::metrics::Metrics::new(
@@ -4929,6 +4940,19 @@ impl<A: App> Manager<A> {
         }
         Some(made)
     }
+}
+
+/// A pane running the program `saved` names, `{"name", "path"}`, in a
+/// terminal, a bar across it until the program first writes; none when
+/// it names none.
+fn program_pane<A: App>(saved: &serde_json::Value) -> Option<Box<dyn Component<A>>> {
+    let name = saved.get("name")?.as_str()?;
+    let path = saved.get("path")?.as_str()?;
+    let terminal = i3tui_components::Terminal::command(path, Vec::<String>::new())
+        .loading(format!("starting {name}"));
+    Some(Box::new(
+        crate::ComponentPane::new(name, terminal).saved(saved.clone()),
+    ))
 }
 
 /// A stored session's panes made, and what is said of those that could

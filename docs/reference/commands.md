@@ -28,6 +28,7 @@ their own, listed by `:` and Tab. How the command line works is in
 | `mode --once NAME` | Enters a binding mode for one key, then goes back to the mode it was entered from (INPUT, say): a key of its runs, any other key or Escape only goes back. |
 | `pass` | The next key goes to the focused terminal's program as it was typed, a `$mod` key too (as vim's Ctrl+v takes the next key verbatim). |
 | `open [COMPONENT]` (`term`, `terminal`) | A new pane, of the default component when none is named; `term` and `terminal` open a terminal. |
+| `program NAME` | A new pane running program `NAME` from the program folders (a `bin/` beside the app, and each config `bin` line). |
 | `collapse` | Folds the focused pane's split into tabs. |
 | `expand` | Unfolds it. |
 | `fold toggle` | Folds the focused pane's split, or unfolds the folded container above it (vim's `za`). |

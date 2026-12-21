@@ -48,6 +48,7 @@ pub mod memo;
 pub mod metrics;
 pub use i3tui_content::paths;
 pub mod persist;
+pub mod programs;
 mod render;
 pub use crate::git::{branch_of, branch_seen};
 pub use crate::render::EDGE_FLASH;

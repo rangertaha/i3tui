@@ -69,6 +69,8 @@ pub struct ComponentPane {
     handed: Option<Theme>,
     /// Keys sent once the first frame is drawn.
     first: Vec<KeyEvent>,
+    /// What a session saves of it, to make it again.
+    saved: serde_json::Value,
 }
 
 impl ComponentPane {
@@ -100,6 +102,7 @@ impl ComponentPane {
             theme,
             handed: None,
             first: Vec::new(),
+            saved: serde_json::Value::Null,
         }
     }
 
@@ -128,6 +131,14 @@ impl ComponentPane {
     #[must_use]
     pub fn then(mut self, key: KeyEvent) -> Self {
         self.first.push(key);
+        self
+    }
+
+    /// With `saved` as what a session keeps of it, handed back to make it
+    /// again when the session is restored. Nothing by default.
+    #[must_use]
+    pub fn saved(mut self, saved: serde_json::Value) -> Self {
+        self.saved = saved;
         self
     }
 
@@ -260,6 +271,10 @@ impl<A: App> Component<A> for ComponentPane {
 
     fn takes_paste(&self) -> bool {
         true
+    }
+
+    fn save(&self) -> serde_json::Value {
+        self.saved.clone()
     }
 
     fn key(&mut self, chord: Chord, _pane: &mut PaneCtx<'_>) -> Outcome<A> {

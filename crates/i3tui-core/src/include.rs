@@ -245,7 +245,7 @@ fn read_bounded(path: &Path, room: u64) -> Result<Vec<u8>, String> {
 }
 
 /// `pattern` as a path: `~` the home folder, a relative one in `folder`.
-fn resolved(pattern: &str, folder: &Path, home: Option<&Path>) -> PathBuf {
+pub(crate) fn resolved(pattern: &str, folder: &Path, home: Option<&Path>) -> PathBuf {
     if let Some(rest) = pattern.strip_prefix("~/")
         && let Some(home) = home
     {

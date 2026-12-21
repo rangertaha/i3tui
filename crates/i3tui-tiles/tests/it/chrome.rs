@@ -1435,3 +1435,99 @@ fn the_colours_tab_shows_what_keeping_it_gives_for_every_role() {
         }
     }
 }
+
+/// A folder of programs for a test, named for it, with `programs` in it,
+/// each a script that says its name: removed when dropped.
+struct Bin(std::path::PathBuf);
+
+impl Bin {
+    fn new(test: &str, programs: &[&str]) -> Self {
+        let folder = std::env::temp_dir().join(format!("i3tui-bin-{test}-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&folder);
+        for name in programs {
+            let path = folder.join(name);
+            let _ = std::fs::write(
+                &path,
+                format!("#!/bin/sh\necho hello from {name}\nsleep 5\n"),
+            );
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+        Self(folder)
+    }
+
+    fn config(&self) -> String {
+        format!("bin {}", self.0.display())
+    }
+}
+
+impl Drop for Bin {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_in_a_bin_folder_is_found_in_the_picker_and_runs_in_a_new_pane() {
+    let bin = Bin::new("picker", &["orders-ui", "blotter"]);
+    let mut m = manager_with(&bin.config());
+    press(&mut m, "$mod+d");
+    type_in(&mut m, "orders");
+    let shown = screen(&mut m, 80, 24);
+    assert!(shown.contains("Programs 1"), "{shown}");
+    press(&mut m, "Return");
+    let Some(pane) = m.tree().focused() else {
+        panic!("no pane opened: {}", screen(&mut m, 80, 24))
+    };
+    assert_eq!(
+        m.pane_name(pane),
+        "orders-ui 1",
+        "named and numbered as any pane"
+    );
+    // Its terminal runs it: what it says comes on the screen.
+    let mut said = String::new();
+    for _ in 0..100 {
+        said = screen(&mut m, 80, 24);
+        if said.contains("hello from orders-ui") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    assert!(said.contains("hello from orders-ui"), "{said}");
+}
+
+#[test]
+fn program_names_one_not_in_the_folders_and_opens_nothing() {
+    let bin = Bin::new("missing", &["blotter"]);
+    let mut m = manager_with(&bin.config());
+    let _ = m.command("program nope");
+    assert_eq!(m.tree().panes().len(), 0, "nothing opened");
+    assert!(
+        screen(&mut m, 80, 24).contains("No program nope"),
+        "{}",
+        screen(&mut m, 80, 24)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_saved_session_opens_its_program_panes_again() {
+    let bin = Bin::new("session", &["blotter"]);
+    let mut m = manager_with(&bin.config());
+    let _ = m.command("program blotter");
+    let Some(text) = m.state().to_json() else {
+        panic!("the session saves")
+    };
+    let Ok(read) = i3tui_tiles::State::from_json(&text) else {
+        panic!("the session reads: {text}")
+    };
+    let mut again = manager_with(&bin.config());
+    assert!(again.restore(read).is_ok());
+    let panes = again.tree().panes();
+    assert_eq!(panes.len(), 1, "{text}");
+    assert_eq!(again.pane_name(panes[0]), "blotter 1");
+}
