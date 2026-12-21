@@ -334,3 +334,148 @@ fn clicks_find_their_part_through_the_kernel() {
         &found("Spot", &[], |code| !spot(code)),
     );
 }
+
+/// The events of docs/extend/contract.md: an `on_` method is one of these.
+const EVENTS: &[&str] = &[
+    "on_press",
+    "on_change",
+    "on_select",
+    "on_submit",
+    "on_choose",
+    "on_open",
+    "on_close",
+    "on_cancel",
+    "on_error",
+    "on_copy",
+    "on_key",
+    "on_event",
+];
+
+/// `on_` methods from before the contract, each with what it becomes.
+/// The list only shrinks: one brought to the contract comes off it, and
+/// the test fails while it's still listed.
+const EVENTS_NOT_YET: &[(&str, &str, &str)] = &[
+    ("accordion.rs", "on_toggle", "on_change"),
+    ("alert.rs", "on_dismiss", "on_close"),
+    ("candles.rs", "on_cursor", "on_select"),
+    ("chart.rs", "on_cursor", "on_select"),
+    ("date_picker.rs", "on_time", "on_change"),
+    ("file_browser.rs", "on_open", "on_submit"),
+    ("form.rs", "on_invalid", "on_error"),
+    ("list.rs", "on_pick", "on_submit"),
+    ("modal.rs", "on_answer", "on_submit"),
+    ("select.rs", "on_search", "on_event"),
+    ("stepper.rs", "on_done", "on_submit"),
+    ("table.rs", "on_overflow", "overflow"),
+    ("table.rs", "on_pick", "on_submit"),
+    ("toast.rs", "on_dismiss", "on_close"),
+    ("tooltip.rs", "on_focus", "open_on_focus"),
+    ("tree.rs", "on_activate", "on_submit"),
+];
+
+/// Each `pub fn on_…(` as (file, name).
+fn event_methods() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (file, text) in code() {
+        for line in text.lines() {
+            let Some(rest) = line.trim_start().strip_prefix("pub fn on_") else {
+                continue;
+            };
+            let name: String = rest
+                .chars()
+                .take_while(|c| *c == '_' || c.is_ascii_alphanumeric())
+                .collect();
+            out.push((file.clone(), format!("on_{name}")));
+        }
+    }
+    out
+}
+
+#[test]
+fn events_are_named_as_the_contract_says() {
+    let mut wrong = Vec::new();
+    for (file, name) in event_methods() {
+        let old = EVENTS_NOT_YET
+            .iter()
+            .any(|(f, n, _)| *f == file && *n == name);
+        if !EVENTS.contains(&name.as_str()) && !old {
+            wrong.push(format!("{file}: {name}"));
+        }
+    }
+    none(
+        "events not in docs/extend/contract.md (on_press, on_change, on_select, on_submit, …)",
+        &wrong,
+    );
+}
+
+#[test]
+fn events_brought_to_the_contract_come_off_the_old_list() {
+    let methods = event_methods();
+    let gone: Vec<String> = EVENTS_NOT_YET
+        .iter()
+        .filter(|(file, name, _)| !methods.iter().any(|(f, n)| f == file && n == name))
+        .map(|(file, name, now)| format!("{file}: {name} (now {now}?): take it off EVENTS_NOT_YET"))
+        .collect();
+    none("old event names no longer there", &gone);
+}
+
+/// The options of docs/extend/contract.md: each, wherever it's offered,
+/// takes the same.
+#[test]
+fn shared_options_take_the_same_everywhere() {
+    let shapes = [
+        (
+            "variant",
+            "pub fn variant(mut self, variant: Variant) -> Self {",
+        ),
+        (
+            "border",
+            "pub fn border(mut self, border: Border) -> Self {",
+        ),
+        (
+            "title",
+            "pub fn title(mut self, title: impl Into<String>) -> Self {",
+        ),
+        ("id", "pub fn id(mut self, id: impl Into<String>) -> Self {"),
+        (
+            "disabled",
+            "pub fn disabled(mut self, disabled: bool) -> Self {",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (file, text) in code() {
+        for (n, line) in text.lines().enumerate() {
+            let line = line.trim();
+            for (name, shape) in shapes {
+                if line.starts_with(&format!("pub fn {name}(")) && line != shape {
+                    wrong.push(format!("{file}:{}: {line} (the contract: {shape})", n + 1));
+                }
+            }
+        }
+    }
+    none("shared options taking something else", &wrong);
+}
+
+/// Every public component has `key` and `hidden`, from `common_options!`.
+#[test]
+fn public_components_have_the_common_options() {
+    // Containers that place other components rather than being one.
+    let not_components = ["Layers", "Toasts"];
+    let mut wrong = Vec::new();
+    for (file, text) in code() {
+        for line in text.lines() {
+            let Some(rest) = line.strip_prefix("impl From<") else {
+                continue;
+            };
+            let Some(name) = rest.strip_suffix("> for Element {") else {
+                continue;
+            };
+            let public = text.contains(&format!("pub struct {name} {{"))
+                || text.contains(&format!("pub struct {name};"));
+            if public && !not_components.contains(&name) && !text.contains("common_options!()") {
+                wrong.push(format!("{file}: {name}"));
+            }
+        }
+    }
+    none("public components without common_options!()", &wrong);
+}

@@ -56,6 +56,7 @@ When nothing existing draws what you need, write a leaf with `Draw`. See [Contai
 
 ## Checklist
 
+- Follow [the component contract](contract.md): the same builder, option names and event names as every other component.
 - Props are `Clone + PartialEq`, so equal props skip a render.
 - Take a `Variant` where colour means something, and show it without colour too.
 - Say what keys it takes in a keymap, so `?` can list them.

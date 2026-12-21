@@ -6,6 +6,7 @@ Write your own components, layouts and modules. The built-in ones are written th
 :maxdepth: 1
 
 component
+contract
 layout
 module
 live-data

@@ -93,6 +93,7 @@ pages! {
     examples_setup => "examples/setup.md",
     examples_sysmon => "examples/sysmon.md",
     extend_component => "extend/component.md",
+    extend_contract => "extend/contract.md",
     extend_layout => "extend/layout.md",
     extend_live_data => "extend/live-data.md",
     extend_module => "extend/module.md",
