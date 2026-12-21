@@ -205,3 +205,58 @@ fn rows_on_their_way_show_as_placeholders() {
     assert!(frames_until(&mut t, "row 1 of 30"), "{}", t.screen());
     assert!(!t.screen().contains('…'), "{}", t.screen());
 }
+
+/// `s` asks the source for the cursor's column in order, then the other
+/// way; the heading says which.
+#[test]
+fn s_sorts_the_cursors_column_in_the_source() {
+    let mut t = app(DataTable::new(columns(), numbers(500)), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of 500"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Char('s'));
+    t.press(KeyCode::Char('s'));
+    assert!(frames_until(&mut t, "row 499"), "{}", t.screen());
+    assert!(t.screen().contains("N ▼"), "{}", t.screen());
+}
+
+/// A search and a filter are asked of the source on Enter, and narrow
+/// the rows; `F` brings them all back.
+#[test]
+fn search_and_filter_narrow_the_rows_in_the_source() {
+    let mut t = app(DataTable::new(columns(), numbers(500)), 60, 8);
+    assert!(frames_until(&mut t, "row 1 of 500"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for c in "/row 42".chars() {
+        t.press(KeyCode::Char(c));
+    }
+    assert!(t.screen().contains("/row 42▏"), "{}", t.screen());
+    t.press(KeyCode::Enter);
+    // row 42 and row 420 to 429.
+    assert!(frames_until(&mut t, "row 1 of 11"), "{}", t.screen());
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Char('f'));
+    for c in "425".chars() {
+        t.press(KeyCode::Char(c));
+    }
+    t.press(KeyCode::Enter);
+    assert!(frames_until(&mut t, "row 1 of 1 "), "{}", t.screen());
+    assert!(
+        t.screen().contains("N≈") && t.screen().contains("row 425"),
+        "{}",
+        t.screen()
+    );
+    t.press(KeyCode::Char('F'));
+    assert!(frames_until(&mut t, "row 1 of 500"), "{}", t.screen());
+}
+
+/// A click on a heading sorts by it.
+#[test]
+fn a_click_on_a_heading_sorts_by_it() {
+    let mut t = app(DataTable::new(columns(), numbers(300)), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of 300"), "{}", t.screen());
+    // The N column is the last 10 of the 50 cells.
+    t.apply(i3tui_kernel::testing::Step::Click(45, 0));
+    t.apply(i3tui_kernel::testing::Step::Click(45, 0));
+    assert!(frames_until(&mut t, "row 299"), "{}", t.screen());
+}

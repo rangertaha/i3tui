@@ -100,6 +100,9 @@ pub struct MemorySource {
     key: String,
     rows: Mutex<Vec<Value>>,
     next: Mutex<u64>,
+    /// The rows the last query found, in its order, so the pages after
+    /// its first are a slice of it. Dropped when the rows change.
+    found: Mutex<Option<(Query, Vec<usize>)>>,
 }
 
 impl MemorySource {
@@ -119,7 +122,13 @@ impl MemorySource {
             key: key.into(),
             rows: Mutex::new(rows),
             next: Mutex::new(next),
+            found: Mutex::new(None),
         }
+    }
+
+    /// Forgets the last query's rows, after a change.
+    fn changed(&self) {
+        *self.found.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     fn key_of(&self, row: &Value) -> Option<String> {
@@ -139,24 +148,38 @@ fn text(value: &Value) -> String {
     }
 }
 
-/// How two values order: numbers as numbers, the rest as text; a missing
-/// value last.
-fn order(a: Option<&Value>, b: Option<&Value>) -> Ordering {
-    match (a, b) {
-        (None | Some(Value::Null), None | Some(Value::Null)) => Ordering::Equal,
-        (None | Some(Value::Null), _) => Ordering::Greater,
-        (_, None | Some(Value::Null)) => Ordering::Less,
-        (Some(Value::Number(a)), Some(Value::Number(b))) => a
-            .as_f64()
-            .unwrap_or_default()
-            .total_cmp(&b.as_f64().unwrap_or_default()),
-        (Some(a), Some(b)) => text(a).to_lowercase().cmp(&text(b).to_lowercase()),
-    }
+/// A value as it sorts: numbers as numbers, the rest as text in lower
+/// case, worked out once a row rather than once a comparison.
+#[derive(Clone, Debug, PartialEq)]
+enum SortKey {
+    Number(f64),
+    Text(String),
+    Missing,
 }
 
-/// Whether a row has no value there.
-fn missing(value: Option<&Value>) -> bool {
-    matches!(value, None | Some(Value::Null))
+impl SortKey {
+    fn of(value: Option<&Value>) -> Self {
+        match value {
+            None | Some(Value::Null) => Self::Missing,
+            Some(Value::Number(n)) => Self::Number(n.as_f64().unwrap_or_default()),
+            Some(other) => Self::Text(text(other).to_lowercase()),
+        }
+    }
+
+    /// How two keys order `dir` way: a missing value last whichever way,
+    /// numbers before text.
+    fn order(&self, other: &Self, dir: Dir) -> Ordering {
+        let way = |o: Ordering| if dir == Dir::Desc { o.reverse() } else { o };
+        match (self, other) {
+            (Self::Missing, Self::Missing) => Ordering::Equal,
+            (Self::Missing, _) => Ordering::Greater,
+            (_, Self::Missing) => Ordering::Less,
+            (Self::Number(a), Self::Number(b)) => way(a.total_cmp(b)),
+            (Self::Text(a), Self::Text(b)) => way(a.cmp(b)),
+            (Self::Number(_), Self::Text(_)) => way(Ordering::Less),
+            (Self::Text(_), Self::Number(_)) => way(Ordering::Greater),
+        }
+    }
 }
 
 /// Whether `row` passes `query`'s filters and search.
@@ -178,28 +201,41 @@ pub(crate) fn matches(row: &Value, query: &Query) -> bool {
 impl DataSource for MemorySource {
     fn query(&self, query: &Query) -> Result<Page, String> {
         let rows = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut found: Vec<&Value> = rows.iter().filter(|row| matches(row, query)).collect();
-        if let Some((key, dir)) = &query.sort {
-            // Stable, so equal rows keep the source's order.
-            found.sort_by(|a, b| {
-                let (a, b) = (a.get(key), b.get(key));
-                // A row with no value goes last whichever way.
-                match (missing(a), missing(b)) {
-                    (true, false) => Ordering::Greater,
-                    (false, true) => Ordering::Less,
-                    _ if *dir == Dir::Desc => order(a, b).reverse(),
-                    _ => order(a, b),
-                }
-            });
+        let mut kept = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+        let same = kept.as_ref().is_some_and(|(q, _)| q.same_rows(query));
+        if !same {
+            let mut found: Vec<(SortKey, usize)> = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| matches(row, query))
+                .map(|(i, row)| {
+                    let key = query
+                        .sort
+                        .as_ref()
+                        .map_or(SortKey::Missing, |(k, _)| SortKey::of(row.get(k)));
+                    (key, i)
+                })
+                .collect();
+            if let Some((_, dir)) = &query.sort {
+                // Stable, so equal rows keep the source's order.
+                found.sort_by(|(a, _), (b, _)| a.order(b, *dir));
+            }
+            *kept = Some((
+                query.window(0, 0),
+                found.into_iter().map(|(_, i)| i).collect(),
+            ));
         }
-        let total = found.len();
-        let rows = found
-            .into_iter()
+        let order = kept.as_ref().map_or(&[][..], |(_, order)| order.as_slice());
+        let page = order
+            .iter()
             .skip(query.offset)
             .take(query.limit)
-            .cloned()
+            .filter_map(|i| rows.get(*i).cloned())
             .collect();
-        Ok(Page { rows, total })
+        Ok(Page {
+            rows: page,
+            total: order.len(),
+        })
     }
 
     fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
@@ -215,7 +251,10 @@ impl DataSource for MemorySource {
             }
             fields.insert(field.clone(), value.clone());
         }
-        Ok(row.clone())
+        let row = row.clone();
+        drop(rows);
+        self.changed();
+        Ok(row)
     }
 
     fn insert(&self, row: &Value) -> Result<Value, String> {
@@ -236,6 +275,8 @@ impl DataSource for MemorySource {
             return Err(format!("there's already a row {key}"));
         }
         rows.push(row.clone());
+        drop(rows);
+        self.changed();
         Ok(row)
     }
 
@@ -243,10 +284,13 @@ impl DataSource for MemorySource {
         let mut rows = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
         let before = rows.len();
         rows.retain(|row| self.key_of(row).as_deref() != Some(key));
-        if rows.len() == before {
-            Err(format!("no row {key}"))
-        } else {
+        let gone = rows.len() < before;
+        drop(rows);
+        self.changed();
+        if gone {
             Ok(())
+        } else {
+            Err(format!("no row {key}"))
         }
     }
 }
@@ -328,5 +372,21 @@ mod tests {
         assert_eq!(source.delete("2"), Ok(()));
         assert!(source.delete("2").is_err());
         assert_eq!(source.query(&Query::default()).map(|p| p.total), Ok(4));
+    }
+
+    #[test]
+    fn a_change_is_in_the_next_query_whatever_was_kept() {
+        let source = people();
+        let by_born = Query {
+            sort: Some(("born".into(), Dir::Asc)),
+            limit: 10,
+            ..Query::default()
+        };
+        assert_eq!(names(&source, &by_born)[0], "Ada");
+        let changes = json!({"born": 2000});
+        let _ = source.update("1", changes.as_object().unwrap_or(&serde_json::Map::new()));
+        assert_eq!(names(&source, &by_born), ["Grace", "alan", "Ada", "Edsger"]);
+        let _ = source.delete("3");
+        assert_eq!(names(&source, &by_born), ["alan", "Ada", "Edsger"]);
     }
 }

@@ -93,12 +93,28 @@ Columns are a StreamTable's: text, `Column::number` (right-aligned, 10 wide) and
 
 ## Keys
 
+The sort, the filters and the search are the source's to do: the table asks for them in its query, and the source answers with the rows in that order. A search or a filter is asked for when you press Enter, not as you type, so a slow service isn't asked once a letter.
+
 | key | does |
 |---|---|
 | `j`, `Down` / `k`, `Up` | the next row, the one before |
+| `h`, `Left` / `l`, `Right` | the column before, the next |
 | `PgDn`, `PgUp` | a screenful down, up |
 | `g`, `Home` / `G`, `End` | the first row, the last |
+| `s` | sort by the cursor's column: up, down, then the source's own order |
+| `/` | search: type, then Enter asks the source, Esc leaves it as it was |
+| `f` | filter the cursor's column by what its values contain |
+| `F` | drop the search and every filter |
 | `Enter` | `on_select` with the row's key |
+
+The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered.
+
+## Mouse
+
+| does | what |
+|---|---|
+| a click on a heading | sort by it: up, down, off |
+| a click on a row | the cursor to that cell |
 | the wheel | three rows |
 
 ## Events

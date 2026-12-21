@@ -5,14 +5,16 @@
 
 mod cache;
 mod source;
+mod view;
 
 pub use source::{DataSource, MemorySource, Page, Query};
 
+use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use i3tui_kernel::{
-    Callback, Canvas, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, MouseEvent, MouseKind,
-    Sender, element, leaf,
+    Callback, Canvas, Draw, DrawCx, Element, Handled, KeyEvent, MouseEvent, MouseKind, Sender,
+    element, leaf,
 };
 use i3tui_theme::{Zone, use_zone};
 use ratatui_core::style::Style;
@@ -23,6 +25,7 @@ use crate::list::Dir;
 use crate::rows::marks::time_text;
 use crate::table::Column;
 use cache::{Cache, Row};
+use view::{Did, Facts, Prompt, View};
 
 /// Rows of a [`DataSource`], a page at a time: the rows in view and
 /// half a page either side are fetched in the background as you scroll,
@@ -149,16 +152,26 @@ impl Worker {
         let done = Arc::new(Mutex::new(Vec::new()));
         let out = Arc::clone(&done);
         std::thread::spawn(move || {
-            while let Ok((generation, index, query)) = inbox.recv() {
-                let page = source.query(&query);
-                out.lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(Done {
-                        generation,
-                        index,
-                        page,
-                    });
-                sender.post(Box::new(Arrived));
+            while let Ok(job) = inbox.recv() {
+                // Jobs for a query the table has since changed are
+                // skipped: their answers would be thrown away.
+                let mut jobs = vec![job];
+                jobs.extend(inbox.try_iter());
+                let newest = jobs.iter().map(|(g, _, _)| *g).max().unwrap_or(0);
+                for (generation, index, query) in jobs {
+                    if generation < newest {
+                        continue;
+                    }
+                    let page = source.query(&query);
+                    out.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(Done {
+                            generation,
+                            index,
+                            page,
+                        });
+                    sender.post(Box::new(Arrived));
+                }
             }
         });
         Self { jobs, done }
@@ -225,6 +238,8 @@ struct Line {
     cells: Vec<String>,
     style: Style,
     across: Option<Style>,
+    /// The cell the cursor is on, and how it's drawn.
+    focus: Option<(usize, Style)>,
 }
 
 /// The grid drawn: a heading line, then the rows, then where you are.
@@ -244,14 +259,26 @@ impl Grid {
             write(c, (0, y), &" ".repeat(usize::from(width)), width, across);
         }
         let mut x = 0u16;
-        for ((text, w), right) in line.cells.iter().zip(&self.widths).zip(&self.right) {
+        for (n, ((text, w), right)) in line
+            .cells
+            .iter()
+            .zip(&self.widths)
+            .zip(&self.right)
+            .enumerate()
+        {
             let room = (*w).min(width.saturating_sub(x));
             let pad = if *right {
                 room.saturating_sub(i3tui_text::cells::width(text).get())
             } else {
                 0
             };
-            let style = line.across.map_or(line.style, |a| a.patch(line.style));
+            let mut style = line.across.map_or(line.style, |a| a.patch(line.style));
+            if let Some((at, focus)) = line.focus
+                && at == n
+            {
+                style = style.patch(focus);
+                write(c, (x, y), &" ".repeat(usize::from(room)), room, style);
+            }
             write_fit(c, (x + pad, y), text, room - pad, Shrink::End, style);
             x = x.saturating_add(*w).saturating_add(1);
         }
@@ -309,7 +336,7 @@ fn grid_lines(
     skin: &Skin,
     zone: Zone,
     rows: std::ops::Range<usize>,
-    at: usize,
+    (at, col): (usize, usize),
 ) -> (Vec<Line>, bool) {
     let mut lines = Vec::new();
     let mut loading = false;
@@ -337,26 +364,94 @@ fn grid_lines(
             }
             Row::Failed(why) => (vec![format!("can't fetch these rows: {why}")], skin.muted()),
         };
+        let focus = (i == at).then(|| (col, skin.chosen()));
         lines.push(Line {
             cells,
             style,
             across,
+            focus,
         });
     }
     (lines, loading)
 }
 
-/// Where you are, under the rows.
-fn status(total: Option<usize>, at: usize, loading: bool) -> String {
+/// The line under the rows: what's typed, while it is, else where you
+/// are and what's asked of the source.
+fn status(
+    view: &View,
+    columns: &[Column],
+    total: Option<usize>,
+    at: usize,
+    loading: bool,
+) -> String {
+    let name = |n: usize| columns.get(n).map_or("", |c| c.name.as_str());
+    match &view.prompt {
+        Some(Prompt::Search(text)) => return format!("/{text}▏  Enter searches, Esc leaves it"),
+        Some(Prompt::Filter(n, text)) => {
+            return format!("{} has: {text}▏  Enter filters, Esc leaves it", name(*n));
+        }
+        None => {}
+    }
     let mut status = match total {
         None => "fetching…".to_owned(),
         Some(0) => "no rows".to_owned(),
         Some(total) => format!("row {} of {}", grouped(at + 1), grouped(total)),
     };
+    if !view.search.is_empty() {
+        let _ = write!(status, "  /{}", view.search);
+    }
+    for (key, text) in &view.filters {
+        let name = columns
+            .iter()
+            .find(|c| &c.key == key)
+            .map_or(key.as_str(), |c| c.name.as_str());
+        let _ = write!(status, "  {name}≈{text}");
+    }
+    if !view.search.is_empty() || !view.filters.is_empty() {
+        status.push_str("  (F clears)");
+    }
     if loading && total.is_some() {
         status.push_str("  fetching…");
     }
     status
+}
+
+/// The headings: the sorted column marked `▲` or `▼`, a filtered one `≈`.
+fn heading(columns: &[Column], view: &View, skin: &Skin) -> Line {
+    let cells = columns
+        .iter()
+        .map(|c| {
+            let mut name = c.name.clone();
+            if view.filter(&c.key).is_some() {
+                name.push('≈');
+            }
+            match &view.sort {
+                Some((key, Dir::Asc)) if *key == c.key => name.push_str(" ▲"),
+                Some((key, Dir::Desc)) if *key == c.key => name.push_str(" ▼"),
+                _ => {}
+            }
+            name
+        })
+        .collect();
+    Line {
+        cells,
+        style: skin.muted().patch(bold()),
+        across: None,
+        focus: Some((view.col, skin.text().patch(bold()))),
+    }
+}
+
+/// The column at `x` cells from the left, a cell between columns.
+fn column_at(widths: &[u16], x: u16) -> Option<usize> {
+    let mut left = 0u16;
+    for (n, w) in widths.iter().enumerate() {
+        let right = left.saturating_add(*w);
+        if x >= left && x < right {
+            return Some(n);
+        }
+        left = right.saturating_add(1);
+    }
+    None
 }
 
 /// Row `at`'s key, when it's here.
@@ -372,9 +467,9 @@ fn key_of(cache: &Cache, at: usize, field: &str) -> Option<String> {
 
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Element, Grid, Handled, KeyCode, KeyEvent, Line, MouseEvent,
-        MouseKind, Props, Query, Skin, Worker, bold, fire, first_shown, grid_lines, key_of, leaf,
-        status, use_zone, widths,
+        Arrived, Cache, Component, Cx, Did, Element, Facts, Grid, Handled, KeyEvent, MouseEvent,
+        MouseKind, Props, Skin, View, Worker, column_at, fire, first_shown, grid_lines, heading,
+        key_of, leaf, status, use_zone, widths,
     };
 
     pub(super) struct DataTable;
@@ -387,11 +482,11 @@ mod imp {
             let zone = use_zone(cx);
             let sender = cx.sender();
             let worker = cx.use_ref(|| Worker::start(std::sync::Arc::clone(&p.source.0), sender));
-            let query = Query {
+            let view = cx.use_state(|| View {
                 sort: p.sort.clone(),
-                ..Query::default()
-            };
-            let cache = cx.use_ref(|| Cache::new(p.page, p.keep, query.clone()));
+                ..View::default()
+            });
+            let cache = cx.use_ref(|| Cache::new(p.page, p.keep, view.get().query()));
             // A new source: its own thread, and every page again.
             let source_for = cx.use_ref(|| p.source.clone());
             if *source_for.borrow() != p.source {
@@ -400,9 +495,8 @@ mod imp {
                     Worker::start(std::sync::Arc::clone(&p.source.0), cx.sender());
                 cache.borrow_mut().forget();
             }
-            cache.borrow_mut().set_query(query);
-            let top = cx.use_state(|| 0usize);
-            let cursor = cx.use_state(|| 0usize);
+            let mut v = view.get();
+            cache.borrow_mut().set_query(v.query());
             let _: Option<Arrived> = cx.use_posted();
             for done in worker.borrow().take() {
                 cache
@@ -415,70 +509,78 @@ mod imp {
             let height = usize::from(area.height.saturating_sub(2)).max(1);
             let total = cache.borrow().total();
             let last = total.map(|t| t.saturating_sub(1));
-            let at = last.map_or(cursor.get(), |last| cursor.get().min(last));
-            let first = first_shown(top.get(), at, height, total);
+            v.row = last.map_or(v.row, |last| v.row.min(last));
+            v.col = v.col.min(p.columns.len().saturating_sub(1));
+            v.top = first_shown(v.top, v.row, height, total);
+            if v != view.get() {
+                view.set(v.clone());
+            }
             worker
                 .borrow()
-                .fetch(&mut cache.borrow_mut(), first, height);
+                .fetch(&mut cache.borrow_mut(), v.top, height);
 
             let cache_now = cache.borrow();
-            let (lines, loading) =
-                grid_lines(&cache_now, p, &skin, zone, first..first + height, at);
-            let status = status(total, at, loading);
-            let selected = key_of(&cache_now, at, &p.key);
+            let rows = v.top..v.top + height;
+            let (lines, loading) = grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
+            let selected = key_of(&cache_now, v.row, &p.key);
             drop(cache_now);
+            let widths = widths(&p.columns, area.width);
             let grid = Grid {
-                widths: widths(&p.columns, area.width),
+                widths: widths.clone(),
                 right: p.columns.iter().map(|c| c.kind == "number").collect(),
-                heading: Line {
-                    cells: p.columns.iter().map(|c| c.name.clone()).collect(),
-                    style: skin.muted().patch(bold()),
-                    across: None,
-                },
+                heading: heading(&p.columns, &v, &skin),
                 lines,
-                status: (status, skin.muted()),
+                status: (status(&v, &p.columns, total, v.row, loading), skin.muted()),
             };
-            if top.get() != first {
-                top.set(first);
-            }
 
+            let keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();
             let pick = p.on_select.clone();
-            let page = height;
             let on_key = move |key: &KeyEvent| {
-                let now = cursor.get().min(at);
-                let to = match key.code {
-                    KeyCode::Down | KeyCode::Char('j') => now + 1,
-                    KeyCode::Up | KeyCode::Char('k') => now.saturating_sub(1),
-                    KeyCode::PageDown => now + page,
-                    KeyCode::PageUp => now.saturating_sub(page),
-                    KeyCode::Home | KeyCode::Char('g') => 0,
-                    KeyCode::End | KeyCode::Char('G') => last.unwrap_or(now),
-                    KeyCode::Enter => {
+                let mut now = view.get();
+                let facts = Facts {
+                    last,
+                    page: height,
+                    columns: &keys,
+                };
+                match now.key(key, &facts) {
+                    Did::No => return Handled::No,
+                    Did::Pick => {
                         if let Some(key) = &selected {
                             fire(pick.as_ref(), key.clone());
                         }
-                        return Handled::Yes;
                     }
-                    _ => return Handled::No,
-                };
-                cursor.set(last.map_or(to, |last| to.min(last)));
+                    Did::Changed => view.set(now),
+                }
                 Handled::Yes
             };
+            let sort_keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();
             let on_mouse = move |mouse: &MouseEvent| {
-                let now = cursor.get().min(at);
-                let to = match mouse.kind {
-                    MouseKind::ScrollDown => now + 3,
-                    MouseKind::ScrollUp => now.saturating_sub(3),
+                let mut now = view.get();
+                let clamp = |to: usize| last.map_or(to, |last| to.min(last));
+                match mouse.kind {
+                    MouseKind::ScrollDown => now.row = clamp(now.row + 3),
+                    MouseKind::ScrollUp => now.row = now.row.saturating_sub(3),
                     MouseKind::Down => {
                         let y = mouse.y.saturating_sub(area.y);
-                        if y == 0 || usize::from(y) > page {
+                        let col = column_at(&widths, mouse.x.saturating_sub(area.x));
+                        if y == 0 {
+                            // A heading: sort by it.
+                            let Some(key) = col.and_then(|n| sort_keys.get(n)) else {
+                                return Handled::No;
+                            };
+                            now.sort_by(key);
+                            now.row = 0;
+                            now.top = 0;
+                        } else if usize::from(y) <= height {
+                            now.row = clamp(now.top + usize::from(y) - 1);
+                            now.col = col.unwrap_or(now.col);
+                        } else {
                             return Handled::No;
                         }
-                        first + usize::from(y) - 1
                     }
                     _ => return Handled::No,
-                };
-                cursor.set(last.map_or(to, |last| to.min(last)));
+                }
+                view.set(now);
                 Handled::Yes
             };
             leaf(grid).focusable(true).on_key(on_key).on_mouse(on_mouse)

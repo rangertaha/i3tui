@@ -1,0 +1,263 @@
+//! What a data table's keys change: where the cursor is, what's asked
+//! of the source (order, filters, search), and the line you type a search
+//! or a filter on. Pure, so the keys are tested without drawing.
+
+use i3tui_kernel::{KeyCode, KeyEvent, Mods};
+
+use super::source::Query;
+use crate::list::Dir;
+
+/// A line being typed under the rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Prompt {
+    /// Text any value must contain, after `/`.
+    Search(String),
+    /// Text column `n`'s value must contain, after `f`.
+    Filter(usize, String),
+}
+
+/// What the table shows and asks for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct View {
+    pub(crate) row: usize,
+    pub(crate) col: usize,
+    pub(crate) top: usize,
+    pub(crate) sort: Option<(String, Dir)>,
+    pub(crate) search: String,
+    pub(crate) filters: Vec<(String, String)>,
+    pub(crate) prompt: Option<Prompt>,
+}
+
+/// What the keys need to know of the table as drawn.
+pub(crate) struct Facts<'a> {
+    /// The last row, once the source has said how many.
+    pub(crate) last: Option<usize>,
+    /// Rows in view.
+    pub(crate) page: usize,
+    /// Each column's key.
+    pub(crate) columns: &'a [String],
+}
+
+/// What a key did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Did {
+    /// The view changed.
+    Changed,
+    /// Enter on a row: pick it.
+    Pick,
+    /// Not a key of the table's.
+    No,
+}
+
+impl View {
+    /// The query the view asks of the source, its window left to the cache.
+    pub(crate) fn query(&self) -> Query {
+        Query {
+            sort: self.sort.clone(),
+            filters: self.filters.clone(),
+            search: self.search.clone(),
+            ..Query::default()
+        }
+    }
+
+    /// The text column `key` is filtered by, if it is.
+    pub(crate) fn filter(&self, key: &str) -> Option<&str> {
+        self.filters
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, text)| text.as_str())
+    }
+
+    /// Sorts by column `key`: up, then down, then the source's own order.
+    pub(crate) fn sort_by(&mut self, key: &str) {
+        self.sort = match &self.sort {
+            Some((k, Dir::Asc)) if k == key => Some((key.to_owned(), Dir::Desc)),
+            Some((k, Dir::Desc)) if k == key => None,
+            _ => Some((key.to_owned(), Dir::Asc)),
+        };
+    }
+
+    /// Back to the first row, as after the rows asked for changed.
+    fn back_to_top(&mut self) {
+        self.row = 0;
+        self.top = 0;
+    }
+
+    /// Applies `key`.
+    pub(crate) fn key(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
+        if self.prompt.is_some() {
+            return self.typed(key, facts);
+        }
+        if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
+            return Did::No;
+        }
+        let row = self.row;
+        let cols = facts.columns.len();
+        let clamp = |to: usize| facts.last.map_or(to, |last| to.min(last));
+        match key.code {
+            KeyCode::Down | KeyCode::Char('j') => self.row = clamp(row + 1),
+            KeyCode::Up | KeyCode::Char('k') => self.row = row.saturating_sub(1),
+            KeyCode::PageDown => self.row = clamp(row + facts.page),
+            KeyCode::PageUp => self.row = row.saturating_sub(facts.page),
+            KeyCode::Home | KeyCode::Char('g') => self.row = 0,
+            KeyCode::End | KeyCode::Char('G') => self.row = facts.last.unwrap_or(row),
+            KeyCode::Left | KeyCode::Char('h') => self.col = self.col.saturating_sub(1),
+            KeyCode::Right | KeyCode::Char('l') => {
+                self.col = (self.col + 1).min(cols.saturating_sub(1));
+            }
+            KeyCode::Char('s') => {
+                let Some(column) = facts.columns.get(self.col) else {
+                    return Did::No;
+                };
+                self.sort_by(column);
+                self.back_to_top();
+            }
+            KeyCode::Char('/') => self.prompt = Some(Prompt::Search(self.search.clone())),
+            KeyCode::Char('f') => {
+                let Some(column) = facts.columns.get(self.col) else {
+                    return Did::No;
+                };
+                let now = self.filter(column).unwrap_or_default().to_owned();
+                self.prompt = Some(Prompt::Filter(self.col, now));
+            }
+            KeyCode::Char('F') if !self.filters.is_empty() || !self.search.is_empty() => {
+                self.filters.clear();
+                self.search.clear();
+                self.back_to_top();
+            }
+            KeyCode::Enter => return Did::Pick,
+            _ => return Did::No,
+        }
+        Did::Changed
+    }
+
+    /// A key while a search or a filter is typed: Enter asks for it, Esc
+    /// leaves it as it was.
+    fn typed(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
+        let Some(prompt) = &mut self.prompt else {
+            return Did::No;
+        };
+        let text = match prompt {
+            Prompt::Search(text) | Prompt::Filter(_, text) => text,
+        };
+        match key.code {
+            KeyCode::Esc => self.prompt = None,
+            KeyCode::Backspace => {
+                text.pop();
+            }
+            KeyCode::Char(c) if !key.mods.contains(Mods::CTRL) && !key.mods.contains(Mods::ALT) => {
+                text.push(c);
+            }
+            KeyCode::Enter => {
+                match self.prompt.take() {
+                    Some(Prompt::Search(text)) => text.trim().clone_into(&mut self.search),
+                    Some(Prompt::Filter(col, text)) => {
+                        if let Some(column) = facts.columns.get(col) {
+                            self.filters.retain(|(k, _)| k != column);
+                            let text = text.trim();
+                            if !text.is_empty() {
+                                self.filters.push((column.clone(), text.to_owned()));
+                            }
+                        }
+                    }
+                    None => {}
+                }
+                self.back_to_top();
+            }
+            // Everything else is the line's while it's open.
+            _ => {}
+        }
+        Did::Changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use i3tui_kernel::{KeyCode, KeyEvent, Mods};
+
+    use super::{Did, Facts, Prompt, View};
+    use crate::list::Dir;
+
+    fn press(view: &mut View, keys: &str) {
+        let columns = ["name".to_owned(), "city".to_owned(), "total".to_owned()];
+        let facts = Facts {
+            last: Some(999),
+            page: 10,
+            columns: &columns,
+        };
+        for c in keys.chars() {
+            let code = match c {
+                '\n' => KeyCode::Enter,
+                '\u{1b}' => KeyCode::Esc,
+                '\u{8}' => KeyCode::Backspace,
+                c => KeyCode::Char(c),
+            };
+            let _ = view.key(&KeyEvent::new(code, Mods::NONE), &facts);
+        }
+    }
+
+    #[test]
+    fn s_sorts_by_the_cursors_column_up_down_then_off() {
+        let mut view = View::default();
+        press(&mut view, "jjjls");
+        assert_eq!(view.sort, Some(("city".into(), Dir::Asc)));
+        assert_eq!(view.row, 0, "a new order starts at the top");
+        press(&mut view, "s");
+        assert_eq!(view.sort, Some(("city".into(), Dir::Desc)));
+        press(&mut view, "s");
+        assert_eq!(view.sort, None);
+        assert_eq!(view.query().sort, None);
+    }
+
+    #[test]
+    fn a_search_is_asked_for_on_enter_and_esc_leaves_it() {
+        let mut view = View::default();
+        press(&mut view, "/acmx\u{8}e");
+        assert_eq!(view.prompt, Some(Prompt::Search("acme".into())));
+        assert_eq!(view.search, "", "not asked for while typed");
+        press(&mut view, "\n");
+        assert_eq!((view.search.as_str(), view.prompt.clone()), ("acme", None));
+        press(&mut view, "/other\u{1b}");
+        assert_eq!(view.search, "acme");
+        // While typing, j is a letter, not a move.
+        press(&mut view, "/j");
+        assert_eq!(view.row, 0);
+    }
+
+    #[test]
+    fn f_filters_the_cursors_column_and_capital_f_clears() {
+        let mut view = View::default();
+        press(&mut view, "lflis\n");
+        assert_eq!(view.filters, [("city".to_owned(), "lis".to_owned())]);
+        // Again on the same column: the text it had, to change.
+        press(&mut view, "f");
+        assert_eq!(view.prompt, Some(Prompt::Filter(1, "lis".into())));
+        press(&mut view, "\u{8}\u{8}\u{8}\n");
+        assert!(view.filters.is_empty(), "an empty filter goes");
+        press(&mut view, "fos\nh/x\n");
+        assert_eq!(view.query().filters.len(), 1);
+        assert_eq!(view.query().search, "x");
+        press(&mut view, "F");
+        assert_eq!(view.query(), View::default().query());
+    }
+
+    #[test]
+    fn moves_stay_inside_the_rows_and_columns() {
+        let mut view = View::default();
+        press(&mut view, "kh");
+        assert_eq!((view.row, view.col), (0, 0));
+        press(&mut view, "Glll");
+        assert_eq!((view.row, view.col), (999, 2));
+        assert_eq!(
+            view.key(
+                &KeyEvent::new(KeyCode::Enter, Mods::NONE),
+                &Facts {
+                    last: None,
+                    page: 1,
+                    columns: &[],
+                }
+            ),
+            Did::Pick
+        );
+    }
+}

@@ -17,6 +17,7 @@
 
 ### Changes
 
+- `DataTable` asks its source to sort (`s`, or a click on a heading), filter (`f`) and search (`/`), so millions of rows are ordered where they live.
 - `DataTable`: rows that live in a service, fetched a page at a time in the background as you scroll, through a `DataSource` (query, update, insert, delete). `MemorySource` keeps rows in memory and answers as a service would.
 - `make screenshots` in a component's example folder takes a real terminal's picture of each example and puts them in the component's docs page.
 - Alert's Light and Dark variants draw the mark, word and message in what reads on their ground; on Light they were light on light.
