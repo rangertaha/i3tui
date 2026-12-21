@@ -17,7 +17,7 @@
 ### Changes
 
 - An Accordion that opens one section at a time says the section it closes closed, before the one it opens, so `on_toggle` tells which are open.
-- Each component gets an example of its own, `crates/i3tui-components/examples/NAME.rs`, run alone with `make preview C=NAME`; the Accordion's is the first.
+- Each component gets a folder of examples, `crates/i3tui-components/examples/NAME/`, with a Makefile to run them; `make preview C=NAME E=WHICH` runs one from the top. Accordion, Alert and Badge have theirs.
 - A provider read by layouts keeps only the containers still mounted, so one over containers that come and go no longer grows its list.
 - A Stepper moved on by code marks the steps before it done, and a linear one lets you go back to them.
 - A DatePicker given a new date by code opens its calendar on that date's month.

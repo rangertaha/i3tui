@@ -72,6 +72,37 @@ tempfile.workspace = true
 # Runs a component's example on its own, full screen, with no tiling.
 i3tui-app.workspace = true
 
+# Each component's examples, examples/NAME/WHICH.rs, run with
+# make preview C=NAME E=WHICH.
+
+[[example]]
+name = "accordion-always_open"
+path = "examples/accordion/always_open.rs"
+
+[[example]]
+name = "accordion-flush"
+path = "examples/accordion/flush.rs"
+
+[[example]]
+name = "accordion-one_open"
+path = "examples/accordion/one_open.rs"
+
+[[example]]
+name = "alert-dismiss"
+path = "examples/alert/dismiss.rs"
+
+[[example]]
+name = "alert-variants"
+path = "examples/alert/variants.rs"
+
+[[example]]
+name = "badge-counts"
+path = "examples/badge/counts.rs"
+
+[[example]]
+name = "badge-variants"
+path = "examples/badge/variants.rs"
+
 [lints]
 workspace = true
 

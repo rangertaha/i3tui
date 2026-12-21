@@ -38,14 +38,21 @@ component: ## One component's lint, tests and docs pictures, in seconds (C=file_
 	@if [ -f crates/i3tui-components/tests/$(C).rs ]; then \
 		$(CARGO) test -q -p i3tui-components --all-features --test $(C); \
 	else echo "no crates/i3tui-components/tests/$(C).rs yet"; fi
-	@if [ -f crates/i3tui-components/examples/$(C).rs ]; then \
-		$(CARGO) build -q -p i3tui-components --example $(C); \
-	else echo "no crates/i3tui-components/examples/$(C).rs yet"; fi
+	@dir=crates/i3tui-components/examples/$(C); \
+	if ls $$dir/*.rs >/dev/null 2>&1; then \
+		test -f $$dir/Makefile || { echo "$$dir has no Makefile: copy one from another component's folder"; exit 1; }; \
+		for f in $$dir/*.rs; do e=$(C)-$$(basename $$f .rs); \
+			grep -q "name = \"$$e\"" crates/i3tui-components/Cargo.toml || { echo "$$f has no [[example]] $$e in crates/i3tui-components/Cargo.toml"; exit 1; }; \
+			$(CARGO) build -q -p i3tui-components --example $$e || exit 1; \
+		done; \
+	else echo "no examples in $$dir yet"; fi
 	$(CARGO) run -q -p i3tui-app --example docshots -- --check $(subst _,-,$(C)) > /dev/null
 
-preview: ## One component alone, live, to try by hand: its own example if it has one (C=accordion; no C lists them)
-	@if [ -n "$(C)" ] && [ -f crates/i3tui-components/examples/$(C).rs ]; then \
-		$(CARGO) run -q -p i3tui-components --example $(C); \
+preview: ## One component alone, live, to try by hand (C=accordion E=one_open; C alone lists its examples)
+	@dir=crates/i3tui-components/examples/$(C); \
+	if [ -n "$(C)" ] && [ -n "$(E)" ]; then $(CARGO) run -q -p i3tui-components --example $(C)-$(E); \
+	elif [ -n "$(C)" ] && ls $$dir/*.rs >/dev/null 2>&1; then \
+		echo "make preview C=$(C) E=WHICH, WHICH one of:"; for f in $$dir/*.rs; do echo "  $$(basename $$f .rs)"; done; \
 	else $(CARGO) run -q -p i3tui-app --example preview -- $(C); fi
 
 fuzz: ## The random tests at 2000 cases each, a longer hunt than make test's (local only)

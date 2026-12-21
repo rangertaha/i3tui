@@ -1,7 +1,6 @@
-//! Accordion on its own: four sections, one open at a time, and the last
-//! three toggles on the line under it. `make preview C=accordion`; `q` quits.
-//!
-//! `--always-open` lets several stay open; `--flush` drops the lines.
+//! Accordion, one section open at a time: opening one closes the other,
+//! and the line under it shows the last three toggles, the close too.
+//! `make preview C=accordion E=one_open`; `q` quits.
 
 use i3tui_app::App;
 use i3tui_components::{Accordion, Input};
@@ -67,13 +66,11 @@ fn demo(cx: &mut Cx, p: &Demo) -> Element {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = std::env::args().collect();
-    let has = |flag: &str| args.iter().any(|a| a == flag);
     let root = component(
         demo,
         Demo {
-            always_open: has("--always-open"),
-            flush: has("--flush"),
+            always_open: false,
+            flush: false,
         },
     );
     App::builder().root(root).run()?;
