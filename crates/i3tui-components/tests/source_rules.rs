@@ -284,6 +284,7 @@ fn only_a_focused_control_turns_its_value_with_the_wheel() {
     let scrollers = [
         "base.rs",
         "calendar.rs",
+        "data_table/mod.rs",
         "date_picker.rs",
         "graph.rs",
         "heatmap.rs",

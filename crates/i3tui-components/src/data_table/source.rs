@@ -162,7 +162,9 @@ impl SortKey {
     fn of(value: Option<&Value>) -> Self {
         match value {
             None | Some(Value::Null) => Self::Missing,
-            Some(Value::Number(n)) => Self::Number(n.as_f64().unwrap_or_default()),
+            Some(n @ Value::Number(_)) => {
+                Self::Number(i3tui_rows::number_of(n).map_or(0.0, f64::from))
+            }
             Some(other) => Self::Text(text(other).to_lowercase()),
         }
     }

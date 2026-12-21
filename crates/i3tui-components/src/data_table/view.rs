@@ -8,6 +8,7 @@ use i3tui_text::Editor;
 use super::source::Query;
 use crate::field::press;
 use crate::list::Dir;
+use crate::reading::Scroll;
 
 /// A line being typed under the rows, edited as an input box is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,7 +38,8 @@ impl Prompt {
 pub(crate) struct View {
     pub(crate) row: usize,
     pub(crate) col: usize,
-    pub(crate) top: usize,
+    /// The first row shown, kept across a resize.
+    pub(crate) scroll: Scroll,
     pub(crate) sort: Option<(String, Dir)>,
     pub(crate) search: String,
     pub(crate) filters: Vec<(String, String)>,
@@ -96,7 +98,7 @@ impl View {
     /// Back to the first row, as after the rows asked for changed.
     fn back_to_top(&mut self) {
         self.row = 0;
-        self.top = 0;
+        self.scroll.set(0);
     }
 
     /// Applies `key`.

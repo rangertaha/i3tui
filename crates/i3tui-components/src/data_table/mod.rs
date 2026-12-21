@@ -333,21 +333,6 @@ fn grouped(n: usize) -> String {
     out
 }
 
-/// The first row shown: `top` moved just enough to show row `at`, and no
-/// further than a screenful before the end.
-fn first_shown(top: usize, at: usize, height: usize, total: Option<usize>) -> usize {
-    let mut first = top;
-    if at < first {
-        first = at;
-    } else if at >= first + height {
-        first = at + 1 - height;
-    }
-    if let Some(total) = total {
-        first = first.min(total.saturating_sub(height));
-    }
-    first
-}
-
 /// The lines for `rows`, the cursor on row `at`, and whether any is still
 /// on its way.
 fn grid_lines(
@@ -530,9 +515,9 @@ fn on_mouse(
                     };
                     now.sort_by(key);
                     now.row = 0;
-                    now.top = 0;
+                    now.scroll.set(0);
                 } else if usize::from(y) <= height {
-                    now.row = clamp(now.top + usize::from(y) - 1);
+                    now.row = clamp(now.scroll.top() + usize::from(y) - 1);
                     now.col = col.unwrap_or(now.col);
                 } else {
                     return Handled::No;
@@ -548,8 +533,7 @@ fn on_mouse(
 mod imp {
     use super::{
         Arrived, Cache, Component, Cx, Did, Element, Facts, Grid, Handled, KeyEvent, Props, Skin,
-        View, Worker, fire, first_shown, grid_lines, heading, key_of, leaf, on_mouse, status,
-        use_zone, widths,
+        View, Worker, fire, grid_lines, heading, key_of, leaf, on_mouse, status, use_zone, widths,
     };
 
     pub(super) struct DataTable;
@@ -597,16 +581,15 @@ mod imp {
             let last = total.map(|t| t.saturating_sub(1));
             v.row = last.map_or(v.row, |last| v.row.min(last));
             v.col = v.col.min(p.columns.len().saturating_sub(1));
-            v.top = first_shown(v.top, v.row, height, total);
+            // Until the total is in, the cursor's row is the last known.
+            let top = v.scroll.view(v.row, height, total.unwrap_or(v.row + 1));
             if v != view.get() {
                 view.set(v.clone());
             }
-            worker
-                .borrow()
-                .fetch(&mut cache.borrow_mut(), v.top, height);
+            worker.borrow().fetch(&mut cache.borrow_mut(), top, height);
 
             let cache_now = cache.borrow();
-            let rows = v.top..v.top + height;
+            let rows = top..top + height;
             let (lines, loading) = grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
             let selected = key_of(&cache_now, v.row, &p.key);
             let said = status(&v, &p.columns, total, loading, cache_now.is_stale());
