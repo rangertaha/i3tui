@@ -49,6 +49,8 @@ mod form;
 pub mod graph;
 mod heatmap;
 mod history;
+#[cfg(all(unix, feature = "terminal"))]
+mod hosting;
 #[cfg(feature = "images")]
 mod image;
 mod input;

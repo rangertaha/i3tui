@@ -206,6 +206,7 @@ It takes no variant. Its colours are the program's, read through the theme's 16-
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 | `.loading(label)` | `impl Into<String>` | none | a progress bar saying `label` across its middle until the program first writes, for one slow to start |
 | `.as_root(on)` | `bool` | `false` | runs the program as root through `sudo`: when sudo wants your password, a password field comes up over the terminal, and what you type goes to sudo and is kept nowhere; Esc gives sudo none. When sudo still remembers your password, no field comes up |
+| `.linked(on)` | `bool` | `false` | links to the program, an i3tui app, so it shows as one of this app's own: it's told a socket of the Terminal's own in `I3TUI_LINK`, draws in this app's colours and look, its title and status show on the border, and its components' events come out of `on_event`, their ids after the Terminal's. Any other program runs as before. See [the link](../extend/link.md) |
 
 Plus the [common options](../kernel/composition.md#common-options). Built without the `terminal` feature, a Terminal runs nothing and only shows output it's given.
 

@@ -106,6 +106,9 @@ pub(crate) enum Heard {
     Ended(u32),
     /// Sudo, running it as root, asks for the password.
     Asked,
+    /// The program, linked, said something.
+    #[cfg_attr(not(all(unix, feature = "terminal")), allow(dead_code))]
+    Linked(i3tui_link::Message),
 }
 
 /// A program running in a pseudo-terminal: what resizes it, types into

@@ -4951,6 +4951,8 @@ fn program_pane<A: App>(saved: &serde_json::Value) -> Option<Box<dyn Component<A
     let root = saved.get("root").and_then(serde_json::Value::as_bool) == Some(true);
     let terminal = i3tui_components::Terminal::command(path, Vec::<String>::new())
         .as_root(root)
+        // An i3tui app joins this one; any other program never looks.
+        .linked(true)
         .loading(format!("starting {name}"));
     Some(Box::new(
         crate::ComponentPane::new(name, terminal).saved(saved.clone()),

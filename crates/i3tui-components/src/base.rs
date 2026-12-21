@@ -365,6 +365,11 @@ pub struct ComponentEvent {
 
 type Sink = Rc<dyn Fn(&ComponentEvent)>;
 
+/// The contract's events, without their `on_`.
+const CONTRACT_EVENTS: [&str; 10] = [
+    "press", "change", "select", "submit", "choose", "open", "close", "cancel", "error", "copy",
+];
+
 /// Every event of every component below it, as well as each one's own
 /// `on_event`: given with a [`Provider`](i3tui_kernel::Provider) at an
 /// app's root, it's how the app hears all its components at once, to send
@@ -446,6 +451,25 @@ impl Sender {
     /// Whether anything hears its events.
     pub(crate) fn listening(&self) -> bool {
         !self.sinks.is_empty()
+    }
+
+    /// Tells each sink that `event`, one of the contract's, happened in
+    /// `inner`, a component inside this one that's elsewhere (a linked
+    /// program's): its id says this one's, then `inner`. An event the
+    /// contract hasn't is left.
+    #[cfg_attr(not(all(unix, feature = "terminal")), allow(dead_code))]
+    pub(crate) fn send_inner(&self, inner: &str, event: &str, value: serde_json::Value) {
+        let Some(event) = CONTRACT_EVENTS.iter().find(|known| **known == event) else {
+            return;
+        };
+        let event = ComponentEvent {
+            id: format!("{}/{inner}", self.id),
+            event,
+            value,
+        };
+        for sink in self.sinks.iter() {
+            sink(&event);
+        }
     }
 
     /// Tells each sink `event` happened, with `value`.

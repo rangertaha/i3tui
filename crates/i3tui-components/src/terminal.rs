@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use i3tui_kernel::{Element, element};
 
-use crate::base::{Common, common_options};
+use crate::base::{Common, Reporter, common_options};
 use crate::card::Border;
 use crate::term::Program;
 
@@ -57,6 +57,8 @@ pub(crate) struct Props {
     pub(crate) border: Border,
     pub(crate) loading: Option<String>,
     pub(crate) root: bool,
+    pub(crate) linked: bool,
+    pub(crate) report: Reporter,
 }
 
 impl Default for Terminal {
@@ -76,6 +78,8 @@ impl Terminal {
                 border: Border::Auto,
                 loading: None,
                 root: false,
+                linked: false,
+                report: Reporter::default(),
             },
             common: Common::default(),
         }
@@ -164,11 +168,25 @@ impl Terminal {
         self
     }
 
+    /// Linked to the program, an i3tui app, so it shows as one of this
+    /// app's own components: it's told a socket of the Terminal's own in
+    /// `I3TUI_LINK`, draws in this app's colours and look, its title and
+    /// status show on the border, and its components' events come out of
+    /// this Terminal's `on_event`, their ids after this one's. It joins
+    /// again when it's started again. A program that isn't an i3tui app
+    /// runs as before. Off by default. See docs/extend/link.md.
+    #[must_use]
+    pub fn linked(mut self, linked: bool) -> Self {
+        self.props.linked = linked;
+        self
+    }
+
     common_options!();
 }
 
 impl From<Terminal> for Element {
-    fn from(term: Terminal) -> Self {
+    fn from(mut term: Terminal) -> Self {
+        term.props.report = term.common.reporter();
         term.common.apply(element(imp::Terminal, term.props))
     }
 }
@@ -232,8 +250,58 @@ mod imp {
         /// Which match the cursor is on, of how many.
         found: Option<(usize, usize)>,
         title: Option<String>,
+        /// What a linked program says of itself, on the bottom border.
+        status: Option<String>,
         ended: Option<u32>,
         failed: Option<String>,
+    }
+
+    #[cfg(all(unix, feature = "terminal"))]
+    use crate::hosting::Hosting;
+
+    /// Where the link would be, without one to be had.
+    #[cfg(not(all(unix, feature = "terminal")))]
+    struct Hosting;
+
+    #[cfg(not(all(unix, feature = "terminal")))]
+    impl Hosting {
+        fn address(&self) -> String {
+            String::new()
+        }
+
+        fn configure(&self, _: i3tui_link::Config) {}
+    }
+
+    /// A link for the program named `name`.
+    #[cfg(all(unix, feature = "terminal"))]
+    fn host(
+        name: &str,
+        config: i3tui_link::Config,
+        heard: impl Fn(i3tui_link::Message) + Send + 'static,
+    ) -> std::io::Result<Hosting> {
+        Hosting::new(name, config, heard)
+    }
+
+    #[cfg(not(all(unix, feature = "terminal")))]
+    fn host(
+        _: &str,
+        _: i3tui_link::Config,
+        _: impl Fn(i3tui_link::Message) + Send + 'static,
+    ) -> std::io::Result<Hosting> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    /// What a linked program is told to draw with: this app's colours and
+    /// look.
+    fn link_config(skin: &Skin) -> i3tui_link::Config {
+        i3tui_link::Config {
+            theme: skin.theme().role_colours(),
+            look: i3tui_link::Look {
+                plain: skin.look.plain,
+                still: skin.look.still,
+            },
+            ..i3tui_link::Config::default()
+        }
     }
 
     /// A program's colour as the theme draws it: the sixteen named ones
@@ -519,41 +587,79 @@ mod imp {
             let (spawn_screen, spawn_running) = (screen.clone(), running.clone());
             let askpass = cx.use_ref(|| None::<crate::askpass::Askpass>);
             let spawn_askpass = askpass.clone();
-            cx.use_effect((p.program.clone(), p.root), move |(program, root)| {
-                if let Some(program) = program {
-                    let program = if *root {
-                        let ask = sender.clone();
-                        let told = move || {
-                            let _ = ask.send(Heard::Asked);
-                        };
-                        match crate::askpass::Askpass::new(told) {
-                            Ok(made) => {
-                                let run_as = program.as_root(made.script());
-                                *spawn_askpass.borrow_mut() = Some(made);
-                                Some(run_as)
-                            }
-                            Err(why) => {
-                                failed.set(Some(format!("sudo: {why}")));
-                                None
+            let hosting = cx.use_ref(|| None::<Hosting>);
+            let spawn_hosting = hosting.clone();
+            let settings = link_config(&skin);
+            let first_settings = settings.clone();
+            let link_sender = sender.clone();
+            cx.use_effect(
+                (p.program.clone(), p.root, p.linked),
+                move |(program, root, linked)| {
+                    let program = match (program, linked) {
+                        (Some(program), true) => {
+                            let told = link_sender.clone();
+                            let heard = move |message| {
+                                let _ = told.send(Heard::Linked(message));
+                            };
+                            match host(program.name(), first_settings.clone(), heard) {
+                                Ok(made) => {
+                                    let mut program = program.clone();
+                                    program
+                                        .env
+                                        .push((i3tui_link::ENV.to_owned(), made.address()));
+                                    *spawn_hosting.borrow_mut() = Some(made);
+                                    Some(program)
+                                }
+                                // Unlinked, it still runs.
+                                Err(_) => Some(program.clone()),
                             }
                         }
-                    } else {
-                        Some(program.clone())
+                        (program, _) => program.clone(),
                     };
-                    if let Some(program) = program {
-                        match term::spawn(&program, &spawn_screen, sender) {
-                            Ok(run) => *spawn_running.borrow_mut() = Some(run),
-                            Err(why) => failed.set(Some(why)),
+                    if let Some(program) = &program {
+                        let program = if *root {
+                            let ask = sender.clone();
+                            let told = move || {
+                                let _ = ask.send(Heard::Asked);
+                            };
+                            match crate::askpass::Askpass::new(told) {
+                                Ok(made) => {
+                                    let run_as = program.as_root(made.script());
+                                    *spawn_askpass.borrow_mut() = Some(made);
+                                    Some(run_as)
+                                }
+                                Err(why) => {
+                                    failed.set(Some(format!("sudo: {why}")));
+                                    None
+                                }
+                            }
+                        } else {
+                            Some(program.clone())
+                        };
+                        if let Some(program) = program {
+                            match term::spawn(&program, &spawn_screen, sender) {
+                                Ok(run) => *spawn_running.borrow_mut() = Some(run),
+                                Err(why) => failed.set(Some(why)),
+                            }
                         }
                     }
-                }
-                // Dropped, it ends the program's process group, and the
-                // password's pipe goes.
-                move || {
-                    drop(spawn_running.borrow_mut().take());
-                    drop(spawn_askpass.borrow_mut().take());
+                    // Dropped, it ends the program's process group, and the
+                    // password's pipe goes.
+                    move || {
+                        drop(spawn_running.borrow_mut().take());
+                        drop(spawn_askpass.borrow_mut().take());
+                        drop(spawn_hosting.borrow_mut().take());
+                    }
+                },
+            );
+            // A change of theme or look goes to the linked program.
+            let configuring = hosting.clone();
+            cx.use_effect(settings, move |settings| {
+                if let Some(hosting) = configuring.borrow().as_ref() {
+                    hosting.configure(settings.clone());
                 }
             });
+            let report = p.report.sender(cx);
             // Sudo asking for the password, as its thread says.
             let asking = cx.use_state(|| false);
             // Each ask's field is new, so nothing typed at the last is kept.
@@ -571,6 +677,16 @@ mod imp {
                         look.ended = Some(code);
                         emit.emit(TerminalExited { code });
                     }
+                    Heard::Linked(message) => match message {
+                        i3tui_link::Message::Title { text } => look.title = Some(text),
+                        i3tui_link::Message::Status { text } => {
+                            look.status = (!text.is_empty()).then_some(text);
+                        }
+                        i3tui_link::Message::Event { event } => {
+                            report.send_inner(&event.id, &event.event, event.value);
+                        }
+                        _ => {}
+                    },
                 }
             }
             // Until the program first writes, or ends or fails first; not
@@ -612,6 +728,19 @@ mod imp {
                     skin.block(skin.role(Role::Mode))
                 };
                 put(buf, buf.area, x, 0, &chip, w, style.patch(bold()));
+                if let (None, Some(status)) = (look.ended, &look.status) {
+                    let said = format!(" {status} ");
+                    let room = area.width.saturating_sub(4);
+                    put(
+                        buf,
+                        buf.area,
+                        2,
+                        area.height.saturating_sub(1),
+                        &said,
+                        width(&said).get().min(room),
+                        skin.muted(),
+                    );
+                }
                 if let Some(code) = look.ended {
                     let said = format!(" exited {code} ");
                     put(

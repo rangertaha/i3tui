@@ -186,3 +186,84 @@ fn no_field_when_sudo_remembers() {
     assert!(frames_until(&mut t, "running as root"), "{}", t.screen());
     assert!(!t.screen().contains("sudo password"), "{}", t.screen());
 }
+
+/// A linked program: it's told a socket in `I3TUI_LINK`. This test plays
+/// the program, joining there as an i3tui app would: it's sent the app's
+/// colours, its title and status show on the border, and its events come
+/// out of the Terminal's own `on_event`, their ids after the Terminal's.
+#[test]
+fn a_linked_program_joins_and_shows_as_the_apps_own() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    use i3tui_link::{Address, Event, Hello, Link, Message, PROTOCOL, Role};
+
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let told = dir.path().join("link");
+    let script = format!(
+        "echo \"$I3TUI_LINK\" > '{}'; echo started; sleep 30",
+        told.display()
+    );
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&heard);
+    let term = Terminal::command("sh", ["-c", script.as_str()])
+        .id("orders")
+        .linked(true)
+        .on_event(move |e| log.borrow_mut().push(e.clone()));
+    // Wide enough for the border to show a title.
+    let mut t = app(term, 100, 8);
+    assert!(frames_until(&mut t, "started"), "{}", t.screen());
+    let said = std::fs::read_to_string(&told).unwrap_or_default();
+    let Ok(at) = Address::parse(said.trim()) else {
+        panic!("told an address: {said:?}")
+    };
+    let hello = Hello {
+        role: Role::Child,
+        name: "orders".to_owned(),
+        instance: "run-1".to_owned(),
+        session: String::new(),
+        protocol: PROTOCOL,
+        can: Vec::new(),
+    };
+    let Ok((mut child, host)) = Link::join(&at, &hello) else {
+        panic!("joins")
+    };
+    assert_eq!(host.role, Role::Host);
+    let Ok(Some(Message::Config(config))) = child.reader.recv() else {
+        panic!("sent its settings first")
+    };
+    assert!(config.theme.contains_key("danger"), "{:?}", config.theme);
+
+    for message in [
+        Message::Title {
+            text: "Orders desk".to_owned(),
+        },
+        Message::Status {
+            text: "3 open".to_owned(),
+        },
+        Message::Event {
+            event: Event {
+                id: "tickets/Button#send".to_owned(),
+                event: "press".to_owned(),
+                value: serde_json::json!("Send"),
+            },
+        },
+    ] {
+        assert!(child.writer.send(&message).is_ok());
+    }
+    let start = Instant::now();
+    while (heard.borrow().is_empty() || !t.screen().contains("3 open"))
+        && start.elapsed() < Duration::from_secs(5)
+    {
+        t.frame();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let screen = t.screen();
+    assert!(screen.contains("Orders desk"), "{screen}");
+    assert!(screen.contains("3 open"), "{screen}");
+    let heard = heard.borrow();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].id, "orders/tickets/Button#send");
+    assert_eq!(heard[0].event, "press");
+}

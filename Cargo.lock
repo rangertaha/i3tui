@@ -1054,6 +1054,7 @@ dependencies = [
  "i3tui-fdc3",
  "i3tui-kernel",
  "i3tui-layout",
+ "i3tui-link",
  "i3tui-rows",
  "i3tui-runtime",
  "i3tui-text",
