@@ -95,7 +95,7 @@ fn the_first_rows_show_with_where_you_are() {
     assert!(frames_until(&mut t, "row 1 of 100,000"), "{}", t.screen());
     let screen = t.screen();
     assert!(
-        screen.contains("Name") && screen.contains("row 0") && screen.contains("row 5"),
+        screen.contains("NAME") && screen.contains("row 0") && screen.contains("row 5"),
         "{screen}"
     );
 }
@@ -285,4 +285,29 @@ fn the_old_rows_stay_while_a_new_order_is_asked_for() {
     drop(closed);
     assert!(frames_until(&mut t, "row 299"), "{}", t.screen());
     assert!(!t.screen().contains("asking"), "{}", t.screen());
+}
+
+/// Headings are upper case unless asked otherwise.
+#[test]
+fn headings_are_upper_case_unless_asked_not_to_be() {
+    let mut t = app(
+        DataTable::new(columns(), numbers(10)).upper_headings(false),
+        50,
+        6,
+    );
+    assert!(frames_until(&mut t, "row 1 of 10"), "{}", t.screen());
+    assert!(t.screen().starts_with("Name"), "{}", t.screen());
+}
+
+/// With autofocus its keys work at once, without Tab first.
+#[test]
+fn autofocus_takes_the_keys_at_once() {
+    let mut t = app(
+        DataTable::new(columns(), numbers(50)).autofocus(true),
+        50,
+        6,
+    );
+    assert!(frames_until(&mut t, "row 1 of 50"), "{}", t.screen());
+    t.press(KeyCode::Char('G'));
+    assert!(frames_until(&mut t, "row 50 of 50"), "{}", t.screen());
 }

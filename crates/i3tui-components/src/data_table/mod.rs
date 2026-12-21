@@ -55,6 +55,8 @@ struct Props {
     keep: usize,
     sort: Option<(String, Dir)>,
     on_select: Option<Callback<String>>,
+    upper: bool,
+    autofocus: bool,
 }
 
 impl DataTable {
@@ -77,6 +79,8 @@ impl DataTable {
                 keep: 20,
                 sort: None,
                 on_select: None,
+                upper: true,
+                autofocus: false,
             },
             common: Common::default(),
         }
@@ -116,6 +120,22 @@ impl DataTable {
     #[must_use]
     pub fn on_select(mut self, f: impl Fn(String) + 'static) -> Self {
         self.props.on_select = Some(Callback::new(f));
+        self
+    }
+
+    /// Headings in upper case, as given to the columns otherwise. On by
+    /// default.
+    #[must_use]
+    pub const fn upper_headings(mut self, upper: bool) -> Self {
+        self.props.upper = upper;
+        self
+    }
+
+    /// Takes the focus when it's first shown, so its keys work without
+    /// Tab first.
+    #[must_use]
+    pub const fn autofocus(mut self, autofocus: bool) -> Self {
+        self.props.autofocus = autofocus;
         self
     }
 
@@ -393,12 +413,18 @@ fn status(
 ) -> String {
     let at = view.row;
     let name = |n: usize| columns.get(n).map_or("", |c| c.name.as_str());
-    match &view.prompt {
-        Some(Prompt::Search(text)) => return format!("/{text}▏  Enter searches, Esc leaves it"),
-        Some(Prompt::Filter(n, text)) => {
-            return format!("{} has: {text}▏  Enter filters, Esc leaves it", name(*n));
-        }
-        None => {}
+    if let Some(prompt) = &view.prompt {
+        // The cursor where it is in the line, not always at its end.
+        let (before, after) = prompt.editor().split();
+        return match prompt {
+            Prompt::Search(_) => format!("/{before}▏{after}  Enter searches, Esc leaves it"),
+            Prompt::Filter(n, _) => {
+                format!(
+                    "{} has: {before}▏{after}  Enter filters, Esc leaves it",
+                    name(*n)
+                )
+            }
+        };
     }
     let mut status = match total {
         None => "fetching…".to_owned(),
@@ -427,11 +453,15 @@ fn status(
 }
 
 /// The headings: the sorted column marked `▲` or `▼`, a filtered one `≈`.
-fn heading(columns: &[Column], view: &View, skin: &Skin) -> Line {
+fn heading(columns: &[Column], view: &View, skin: &Skin, upper: bool) -> Line {
     let cells = columns
         .iter()
         .map(|c| {
-            let mut name = c.name.clone();
+            let mut name = if upper {
+                c.name.to_uppercase()
+            } else {
+                c.name.clone()
+            };
             if view.filter(&c.key).is_some() {
                 name.push('≈');
             }
@@ -530,6 +560,12 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let zone = use_zone(cx);
+            let focus = cx.use_focus();
+            cx.use_effect(p.autofocus, move |on: &bool| {
+                if *on {
+                    focus.request();
+                }
+            });
             let sender = cx.sender();
             let worker = cx.use_ref(|| Worker::start(std::sync::Arc::clone(&p.source.0), sender));
             let view = cx.use_state(|| View {
@@ -579,7 +615,7 @@ mod imp {
             let grid = Grid {
                 widths: widths.clone(),
                 right: p.columns.iter().map(|c| c.kind == "number").collect(),
-                heading: heading(&p.columns, &v, &skin),
+                heading: heading(&p.columns, &v, &skin, p.upper),
                 lines,
                 status: (said, skin.muted()),
             };
@@ -606,7 +642,20 @@ mod imp {
                 Handled::Yes
             };
             let mouse = on_mouse(view, last, height, area, widths, keys_for_mouse);
-            leaf(grid).focusable(true).on_key(on_key).on_mouse(mouse)
+            let on_paste = move |text: &str| {
+                let mut now = view.get();
+                if now.paste(text) {
+                    view.set(now);
+                    Handled::Yes
+                } else {
+                    Handled::No
+                }
+            };
+            leaf(grid)
+                .focusable(true)
+                .on_key(on_key)
+                .on_mouse(mouse)
+                .on_paste(on_paste)
         }
     }
 }

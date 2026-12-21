@@ -17,6 +17,7 @@
 
 ### Changes
 
+- A `DataTable`'s search and filter line edits as an input box does (Backspace or Ctrl+H, the arrows, Home, End, Ctrl+W/U/K, undo, paste); its headings are upper case unless `.upper_headings(false)`, and `.autofocus(true)` gives it the keys at once.
 - A `DataTable` keeps the rows shown, dimmed, while its source works out a new order, and `MemorySource` orders only as far as the pages asked for.
 - `DataTable` asks its source to sort (`s`, or a click on a heading), filter (`f`) and search (`/`), so millions of rows are ordered where they live.
 - `DataTable`: rows that live in a service, fetched a page at a time in the background as you scroll, through a `DataSource` (query, update, insert, delete). `MemorySource` keeps rows in memory and answers as a service would.

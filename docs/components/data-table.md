@@ -53,6 +53,8 @@ impl DataSource for Orders {
 | `Page.rows` | those rows, each an object with its key field |
 | `Page.total` | how many rows match in all, so the table knows the end |
 
+A `Column::time` value is a number of milliseconds since 1970, or text such as `2026-03-01T09:30:00Z`, and shows in the zone the config sets.
+
 An error is a short message: the table shows it in place of the rows that page would have held. `MemorySource` keeps rows in memory and answers as a service would, for tests, examples and sets small enough to hold. It orders only as far as the pages asked for: the first screen of a new sort costs about one pass over the rows, and `G` one more, not a sort of them all.
 
 ## Examples
@@ -88,6 +90,8 @@ An error is a short message: the table shows it in place of the rows that page w
 | `.keep_pages(n)` | `usize` | `20` | the most pages held; the farthest from the view go first |
 | `.sorted_by(key, dir)` | `&str`, `Dir` | none | the order asked of the source |
 | `.on_select(f)` | `Fn(String)` | none | Enter on a row, with its key |
+| `.upper_headings(b)` | `bool` | `true` | headings in upper case; `false` shows the columns' names as given |
+| `.autofocus(b)` | `bool` | `false` | take the focus when first shown, so its keys work without `Tab` first |
 
 Columns are a StreamTable's: text, `Column::number` (right-aligned, 10 wide) and `Column::time` (in the zone the config sets, 19 wide); a column given `.width(n)` keeps it, and the rest share what's left.
 
@@ -105,6 +109,7 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `/` | search: type, then Enter asks the source, Esc leaves it as it was |
 | `f` | filter the cursor's column by what its values contain |
 | `F` | drop the search and every filter |
+| `Backspace` (or `Ctrl+H`), `Delete`, `Left`, `Right`, `Home`, `End`, `Ctrl+W`, `Ctrl+U`, `Ctrl+K`, `Ctrl+Z` | while typing a search or a filter: edit it as in any input box; a paste goes in too |
 | `Enter` | `on_select` with the row's key |
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.

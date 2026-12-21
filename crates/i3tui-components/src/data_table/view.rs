@@ -3,17 +3,33 @@
 //! or a filter on. Pure, so the keys are tested without drawing.
 
 use i3tui_kernel::{KeyCode, KeyEvent, Mods};
+use i3tui_text::Editor;
 
 use super::source::Query;
+use crate::field::press;
 use crate::list::Dir;
 
-/// A line being typed under the rows.
+/// A line being typed under the rows, edited as an input box is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Prompt {
     /// Text any value must contain, after `/`.
-    Search(String),
+    Search(Editor),
     /// Text column `n`'s value must contain, after `f`.
-    Filter(usize, String),
+    Filter(usize, Editor),
+}
+
+impl Prompt {
+    pub(crate) const fn editor(&self) -> &Editor {
+        match self {
+            Self::Search(ed) | Self::Filter(_, ed) => ed,
+        }
+    }
+
+    const fn editor_mut(&mut self) -> &mut Editor {
+        match self {
+            Self::Search(ed) | Self::Filter(_, ed) => ed,
+        }
+    }
 }
 
 /// What the table shows and asks for.
@@ -112,13 +128,13 @@ impl View {
                 self.sort_by(column);
                 self.back_to_top();
             }
-            KeyCode::Char('/') => self.prompt = Some(Prompt::Search(self.search.clone())),
+            KeyCode::Char('/') => self.prompt = Some(Prompt::Search(Editor::line(&self.search))),
             KeyCode::Char('f') => {
                 let Some(column) = facts.columns.get(self.col) else {
                     return Did::No;
                 };
-                let now = self.filter(column).unwrap_or_default().to_owned();
-                self.prompt = Some(Prompt::Filter(self.col, now));
+                let now = self.filter(column).unwrap_or_default();
+                self.prompt = Some(Prompt::Filter(self.col, Editor::line(now)));
             }
             KeyCode::Char('F') if !self.filters.is_empty() || !self.search.is_empty() => {
                 self.filters.clear();
@@ -137,23 +153,15 @@ impl View {
         let Some(prompt) = &mut self.prompt else {
             return Did::No;
         };
-        let text = match prompt {
-            Prompt::Search(text) | Prompt::Filter(_, text) => text,
-        };
         match key.code {
             KeyCode::Esc => self.prompt = None,
-            KeyCode::Backspace => {
-                text.pop();
-            }
-            KeyCode::Char(c) if !key.mods.contains(Mods::CTRL) && !key.mods.contains(Mods::ALT) => {
-                text.push(c);
-            }
             KeyCode::Enter => {
                 match self.prompt.take() {
-                    Some(Prompt::Search(text)) => text.trim().clone_into(&mut self.search),
-                    Some(Prompt::Filter(col, text)) => {
+                    Some(Prompt::Search(ed)) => ed.text().trim().clone_into(&mut self.search),
+                    Some(Prompt::Filter(col, ed)) => {
                         if let Some(column) = facts.columns.get(col) {
                             self.filters.retain(|(k, _)| k != column);
+                            let text = ed.text();
                             let text = text.trim();
                             if !text.is_empty() {
                                 self.filters.push((column.clone(), text.to_owned()));
@@ -164,10 +172,30 @@ impl View {
                 }
                 self.back_to_top();
             }
-            // Everything else is the line's while it's open.
-            _ => {}
+            // The rest edits the line: Backspace or Ctrl+H, Delete, the
+            // arrows, Home and End, Ctrl+W, U and K, undo.
+            _ => {
+                if let Some(p) = press(key) {
+                    prompt.editor_mut().press(p);
+                }
+            }
         }
+        // Everything is the line's while it's open.
         Did::Changed
+    }
+
+    /// Text pasted while a line is open goes into it.
+    pub(crate) fn paste(&mut self, text: &str) -> bool {
+        let Some(prompt) = &mut self.prompt else {
+            return false;
+        };
+        // One line: a pasted line break would end it.
+        let line: String = text
+            .chars()
+            .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+            .collect();
+        prompt.editor_mut().insert(&line);
+        true
     }
 }
 
@@ -175,7 +203,7 @@ impl View {
 mod tests {
     use i3tui_kernel::{KeyCode, KeyEvent, Mods};
 
-    use super::{Did, Facts, Prompt, View};
+    use super::{Did, Facts, View};
     use crate::list::Dir;
 
     fn press(view: &mut View, keys: &str) {
@@ -196,6 +224,55 @@ mod tests {
         }
     }
 
+    /// What's typed on the open line.
+    fn typed(view: &View) -> String {
+        view.prompt
+            .as_ref()
+            .map(|p| p.editor().text())
+            .unwrap_or_default()
+    }
+
+    fn chord(view: &mut View, code: KeyCode, mods: Mods) {
+        let columns = ["name".to_owned()];
+        let facts = Facts {
+            last: Some(9),
+            page: 5,
+            columns: &columns,
+        };
+        let _ = view.key(&KeyEvent::new(code, mods), &facts);
+    }
+
+    #[test]
+    fn the_line_edits_as_an_input_box_does() {
+        let mut view = View::default();
+        press(&mut view, "/acmx");
+        // Ctrl+H is Backspace in many terminals.
+        chord(&mut view, KeyCode::Char('h'), Mods::CTRL);
+        press(&mut view, "e");
+        assert_eq!(typed(&view), "acme");
+        // In the middle: two left, then a letter.
+        chord(&mut view, KeyCode::Left, Mods::NONE);
+        chord(&mut view, KeyCode::Left, Mods::NONE);
+        press(&mut view, "X");
+        assert_eq!(typed(&view), "acXme");
+        chord(&mut view, KeyCode::Delete, Mods::NONE);
+        assert_eq!(typed(&view), "acXe");
+        chord(&mut view, KeyCode::Home, Mods::NONE);
+        press(&mut view, ">");
+        assert_eq!(typed(&view), ">acXe");
+        chord(&mut view, KeyCode::End, Mods::NONE);
+        chord(&mut view, KeyCode::Char('u'), Mods::CTRL);
+        assert_eq!(typed(&view), "");
+        assert!(view.paste("two\nlines"));
+        assert_eq!(typed(&view), "two lines");
+        press(&mut view, "\n");
+        assert_eq!(view.search, "two lines");
+        assert!(
+            !view.paste("x"),
+            "no line open, the paste isn't the table's"
+        );
+    }
+
     #[test]
     fn s_sorts_by_the_cursors_column_up_down_then_off() {
         let mut view = View::default();
@@ -213,7 +290,7 @@ mod tests {
     fn a_search_is_asked_for_on_enter_and_esc_leaves_it() {
         let mut view = View::default();
         press(&mut view, "/acmx\u{8}e");
-        assert_eq!(view.prompt, Some(Prompt::Search("acme".into())));
+        assert_eq!(typed(&view), "acme");
         assert_eq!(view.search, "", "not asked for while typed");
         press(&mut view, "\n");
         assert_eq!((view.search.as_str(), view.prompt.clone()), ("acme", None));
@@ -231,7 +308,7 @@ mod tests {
         assert_eq!(view.filters, [("city".to_owned(), "lis".to_owned())]);
         // Again on the same column: the text it had, to change.
         press(&mut view, "f");
-        assert_eq!(view.prompt, Some(Prompt::Filter(1, "lis".into())));
+        assert_eq!(typed(&view), "lis");
         press(&mut view, "\u{8}\u{8}\u{8}\n");
         assert!(view.filters.is_empty(), "an empty filter goes");
         press(&mut view, "fos\nh/x\n");
