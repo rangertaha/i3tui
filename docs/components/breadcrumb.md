@@ -18,14 +18,14 @@ let path = cx.use_state(|| vec!["~".to_owned(), "projects".to_owned(), "i3tui".t
 
 Breadcrumb::new(path.get())
     .separator(" › ")
-    .on_select(move |depth| path.update(|p| p.truncate(depth)))
+    .on_submit(move |depth| path.update(|p| p.truncate(depth)))
 #     .into()
 # }
 ```
 
 ![Drawn by the code](../img/shots/component-breadcrumb.svg)
 
-`on_select` gets how many items to keep, 1 for the root, so `truncate` goes there.
+`on_submit` gets how many items to keep, 1 for the root, so `truncate` goes there.
 
 ## Variants
 
@@ -198,7 +198,7 @@ Under a Navbar at `Xs`. The links are folded into `≡`, and the breadcrumb keep
 
 | callback | gets | when |
 |---|---|---|
-| `on_select` | `usize` (depth) | you picked an item |
+| `on_submit` | `usize` (depth) | you picked an item; also `submit` to [`.on_event`](../extend/contract.md#events) |
 
 ## Accessibility
 

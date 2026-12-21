@@ -7,9 +7,10 @@ use i3tui_theme::Variant;
 use ratatui_core::style::Style;
 
 use crate::base::{
-    Common, Flow, Skin, Strip, bold, clicked, common_options, fire, focus_style, is_press, step,
-    use_frame,
+    Common, Flow, Reporter, Skin, Strip, bold, clicked, common_options, fire, focus_style,
+    is_press, step, use_frame,
 };
+use crate::keys::KeyHelp;
 use crate::spinner::SpinnerStyle;
 
 /// Does something when pressed: its label on a block of colour.
@@ -27,9 +28,13 @@ struct ButtonProps {
     disabled: bool,
     loading: bool,
     on_press: Option<Callback<()>>,
+    report: Reporter,
 }
 
 impl Button {
+    /// The keys it takes, as help lists them.
+    pub const KEYS: &'static [KeyHelp] = &[KeyHelp::new("Enter, Space", "press it")];
+
     /// A Secondary button labelled `label`.
     #[must_use]
     pub fn new(label: impl Into<String>) -> Self {
@@ -41,6 +46,7 @@ impl Button {
                 disabled: false,
                 loading: false,
                 on_press: None,
+                report: Reporter::default(),
             },
             common: Common::default(),
         }
@@ -57,13 +63,6 @@ impl Button {
     #[must_use]
     pub fn outline(mut self, outline: bool) -> Self {
         self.props.outline = outline;
-        self
-    }
-
-    /// Drawn muted, skipped by Tab, and takes no presses.
-    #[must_use]
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.props.disabled = disabled;
         self
     }
 
@@ -85,7 +84,10 @@ impl Button {
 }
 
 impl From<Button> for Element {
-    fn from(button: Button) -> Self {
+    fn from(mut button: Button) -> Self {
+        // Disabled, it draws muted and Tab skips it: its own, not the cover.
+        button.props.disabled = button.common.take_disabled();
+        button.props.report = button.common.reporter();
         button.common.apply(element(imp::Button, button.props))
     }
 }
@@ -169,9 +171,16 @@ struct GroupProps {
     selected: Option<usize>,
     variant: Variant,
     on_change: Option<Callback<usize>>,
+    report: Reporter,
 }
 
 impl ButtonGroup {
+    /// The keys it takes, as help lists them.
+    pub const KEYS: &'static [KeyHelp] = &[
+        KeyHelp::new("h, l", "the button before, after"),
+        KeyHelp::new("Enter, Space", "choose it"),
+    ];
+
     /// One button per label.
     #[must_use]
     pub fn new(labels: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -181,6 +190,7 @@ impl ButtonGroup {
                 selected: None,
                 variant: Variant::Primary,
                 on_change: None,
+                report: Reporter::default(),
             },
             common: Common::default(),
         }
@@ -212,7 +222,8 @@ impl ButtonGroup {
 }
 
 impl From<ButtonGroup> for Element {
-    fn from(group: ButtonGroup) -> Self {
+    fn from(mut group: ButtonGroup) -> Self {
+        group.props.report = group.common.reporter();
         group.common.apply(element(imp::ButtonGroup, group.props))
     }
 }
@@ -244,18 +255,27 @@ mod imp {
             };
             let live = !props.disabled && !props.loading;
             let press = props.on_press.clone().filter(|_| live);
-            let on_click = press.clone();
+            let sender = props.report.sender(cx);
+            let heard = press.is_some() || (live && sender.listening());
+            let label = props.label.clone();
+            let pressed = move || {
+                fire(press.as_ref(), ());
+                if live {
+                    sender.send("press", &label);
+                }
+            };
+            let on_click = pressed.clone();
             let el = inner
                 .focusable(!props.disabled)
                 .on_key(move |key: &KeyEvent| {
-                    if is_press(key) && press.is_some() {
-                        fire(press.as_ref(), ());
+                    if is_press(key) && heard {
+                        pressed();
                         Handled::Yes
                     } else {
                         Handled::No
                     }
                 });
-            clicked(el, move || fire(on_click.as_ref(), ()))
+            clicked(el, on_click)
         }
     }
 
@@ -276,6 +296,7 @@ mod imp {
             let chosen = skin.block(skin.variant(props.variant));
             let rest = skin.block(skin.shade());
             let plain = skin.look.plain;
+            let sender = props.report.sender(cx);
             let buttons = props.labels.iter().enumerate().map(|(i, label)| {
                 let on = props.selected == Some(i);
                 let text = match (plain, on) {
@@ -291,9 +312,11 @@ mod imp {
                     strip = strip.focus(focus_style());
                 }
                 let change = props.on_change.clone();
+                let sender = sender.clone();
                 clicked(strip.into(), move || {
                     cursor.set(i);
                     fire(change.as_ref(), i);
+                    sender.send("change", i);
                 })
             });
             let change = props.on_change.clone();
@@ -310,6 +333,7 @@ mod imp {
                     cursor.set(to);
                     if to != at || is_press(key) {
                         fire(change.as_ref(), to);
+                        sender.send("change", to);
                     }
                     Handled::Yes
                 })

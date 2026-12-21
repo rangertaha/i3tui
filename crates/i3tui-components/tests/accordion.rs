@@ -30,7 +30,7 @@ fn four(heard: &Rc<RefCell<Vec<(usize, bool)>>>, always: bool) -> Accordion {
             a.item(name, Text::new(format!("{name} inside")))
         })
         .always_open(always)
-        .on_toggle(move |i, open| heard.borrow_mut().push((i, open)))
+        .on_change(move |i, open| heard.borrow_mut().push((i, open)))
 }
 
 /// Opening a section closes the open one, and says so: an app keeping

@@ -23,7 +23,7 @@ fn demo(cx: &mut Cx, (): &()) -> Element {
     // How deep the path goes now: picking an item cuts it there.
     let depth = cx.use_state(|| PATH.len());
     let path = &PATH[..depth.get()];
-    let crumb = Breadcrumb::new(path.iter().copied()).on_select(move |d| depth.set(d));
+    let crumb = Breadcrumb::new(path.iter().copied()).on_submit(move |d| depth.set(d));
     let help = Text::new(format!(
         "in {}   (Tab, h l move, Enter goes there, q quits)",
         path.join("/")

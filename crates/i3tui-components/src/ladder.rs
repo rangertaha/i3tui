@@ -167,14 +167,6 @@ impl Ladder {
         self
     }
 
-    /// Its id: `[components.<id>]` in the app config is its section, and
-    /// `source = "…"` there feeds it when the code gives no book.
-    #[must_use]
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.props.id = Some(id.into());
-        self
-    }
-
     /// The book as a stream of the ladder's own changes, the ones
     /// [`Ladder::json_lines`] reads.
     #[must_use]
@@ -257,7 +249,9 @@ impl Ladder {
 }
 
 impl From<Ladder> for Element {
-    fn from(ladder: Ladder) -> Self {
+    fn from(mut ladder: Ladder) -> Self {
+        // Its id is the contract's, given with the other shared options.
+        ladder.props.id.clone_from(&ladder.common.id);
         ladder.common.apply(on_channel(
             element(imp::Ladder, ladder.props),
             ladder.channel,

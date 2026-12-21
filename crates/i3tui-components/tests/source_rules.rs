@@ -364,6 +364,15 @@ fn the_contract_is_kept_in_every_file() {
 }
 
 #[test]
+fn the_contracts_rules_are_kept_in_every_component() {
+    none(
+        "breaks docs/extend/contract.md",
+        &contract::rules_broken_in(&contract::every_file()),
+    );
+    none("kept now, still listed", &contract::rules_kept_but_listed());
+}
+
+#[test]
 fn events_brought_to_the_contract_come_off_the_old_list() {
     let events = contract::events_in(&contract::every_file());
     let gone: Vec<String> = contract::EVENTS_NOT_YET

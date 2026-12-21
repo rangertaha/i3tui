@@ -3,7 +3,8 @@
 use i3tui_kernel::{Callback, Element, element};
 use i3tui_theme::Variant;
 
-use crate::base::{Common, Slot, common_options};
+use crate::base::{Common, Reporter, Slot, common_options};
+use crate::keys::KeyHelp;
 
 /// A one-line message. One word at the start is in the variant's colour,
 /// the rest of the line is plain text.
@@ -20,11 +21,18 @@ struct Props {
     variant: Variant,
     dismissible: bool,
     action: Option<Slot>,
-    on_dismiss: Option<Callback<()>>,
+    on_close: Option<Callback<()>>,
     source: Option<String>,
+    report: Reporter,
 }
 
 impl Alert {
+    /// The keys it takes, as help lists them.
+    pub const KEYS: &'static [KeyHelp] = &[
+        KeyHelp::new("Esc, x", "dismiss it, when dismissible"),
+        KeyHelp::new("Tab", "the next focusable child, such as a button"),
+    ];
+
     /// An Info alert saying `message`.
     #[must_use]
     pub fn new(message: impl Into<String>) -> Self {
@@ -35,8 +43,9 @@ impl Alert {
                 variant: Variant::Info,
                 dismissible: false,
                 action: None,
-                on_dismiss: None,
+                on_close: None,
                 source: None,
+                report: Reporter::default(),
             },
             common: Common::default(),
         }
@@ -79,8 +88,8 @@ impl Alert {
 
     /// Called when it's dismissed. Hide it here.
     #[must_use]
-    pub fn on_dismiss(mut self, f: impl Fn() + 'static) -> Self {
-        self.props.on_dismiss = Some(Callback::new(move |()| f()));
+    pub fn on_close(mut self, f: impl Fn() + 'static) -> Self {
+        self.props.on_close = Some(Callback::new(move |()| f()));
         self
     }
 
@@ -88,7 +97,8 @@ impl Alert {
 }
 
 impl From<Alert> for Element {
-    fn from(alert: Alert) -> Self {
+    fn from(mut alert: Alert) -> Self {
+        alert.props.report = alert.common.reporter();
         alert.common.apply(element(imp::Alert, alert.props))
     }
 }
@@ -171,19 +181,25 @@ mod imp {
             if let Some(action) = &props.action {
                 parts.extend(action.iter());
             }
-            let dismiss = props.on_dismiss.clone().filter(|_| props.dismissible);
+            let dismiss = props.on_close.clone().filter(|_| props.dismissible);
+            let sender = props.report.sender(cx);
+            let heard = dismiss.is_some() || (props.dismissible && sender.listening());
             if props.dismissible {
-                let on = dismiss.clone();
+                let (on, sender) = (dismiss.clone(), sender.clone());
                 let close = Strip::new().seg("✕", skin.muted());
-                parts.push(clicked(close.into(), move || fire(on.as_ref(), ())));
+                parts.push(clicked(close.into(), move || {
+                    fire(on.as_ref(), ());
+                    sender.send("close", ());
+                }));
             }
             Flow::row(2)
                 .of(parts)
                 .focusable(props.dismissible)
                 .on_key(move |key: &KeyEvent| {
                     let out = key.code == KeyCode::Esc || is_char(key, 'x');
-                    if out && dismiss.is_some() {
+                    if out && heard {
                         fire(dismiss.as_ref(), ());
+                        sender.send("close", ());
                         Handled::Yes
                     } else {
                         Handled::No

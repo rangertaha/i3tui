@@ -23,7 +23,7 @@ const PATH: [&str; 5] = ["~", "projects", "i3tui", "docs", "components"];
 /// The path, with the depth last picked kept in `picked`.
 fn crumb(picked: &Rc<Cell<usize>>) -> Breadcrumb {
     let picked = Rc::clone(picked);
-    Breadcrumb::new(PATH).on_select(move |depth| picked.set(depth))
+    Breadcrumb::new(PATH).on_submit(move |depth| picked.set(depth))
 }
 
 /// `…` counts as one of `max_items`; the first and last always show.

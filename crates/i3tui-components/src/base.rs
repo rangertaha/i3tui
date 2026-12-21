@@ -229,19 +229,67 @@ pub(crate) fn bold() -> Style {
     Style::new().add_modifier(Modifier::BOLD)
 }
 
-/// What any component takes besides its own options.
+/// What any component takes besides its own options: the contract's
+/// (docs/extend/contract.md).
 #[derive(Clone, Default)]
 pub(crate) struct Common {
     pub(crate) key: Option<Key>,
     pub(crate) hidden: bool,
+    /// Its name: its events say they come from it, and the app config's
+    /// `[components.<id>]` is its section. Its path when none.
+    pub(crate) id: Option<String>,
+    pub(crate) autofocus: bool,
+    pub(crate) disabled: Disabled,
+    pub(crate) events: Events,
+}
+
+/// Whether a component is disabled, and who shows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Disabled {
+    #[default]
+    No,
+    /// Covered: dimmed, its keys and clicks stopped.
+    Covered,
+    /// The component shows it and stops input itself.
+    Own,
 }
 
 impl Common {
+    /// Whether it's disabled, for a component that handles that itself:
+    /// the shared cover is then left off.
+    pub(crate) fn take_disabled(&mut self) -> bool {
+        if self.disabled == Disabled::Covered {
+            self.disabled = Disabled::Own;
+        }
+        self.disabled == Disabled::Own
+    }
+
+    /// What its render needs to send its events: where they go and its
+    /// id.
+    pub(crate) fn reporter(&self) -> Reporter {
+        Reporter {
+            events: self.events.clone(),
+            id: self.id.clone(),
+        }
+    }
+
     /// The element you get for component `el`. Events start at the
     /// emitter's parent, so `el` goes one container down: `.on::<E>()`
     /// on what you get then catches what the component emits.
     pub(crate) fn apply(self, el: Element) -> Element {
-        let mut el: Element = i3tui_kernel::Stack::new().child(el).into();
+        let disabled = self.disabled == Disabled::Covered;
+        let mut el: Element = if self.autofocus || disabled {
+            i3tui_kernel::element(
+                Wrapped,
+                WrappedProps {
+                    child: Slot::new(vec![el]),
+                    autofocus: self.autofocus,
+                    disabled,
+                },
+            )
+        } else {
+            i3tui_kernel::Stack::new().child(el).into()
+        };
         if let Some(key) = self.key {
             el = el.key(key);
         }
@@ -249,9 +297,206 @@ impl Common {
     }
 }
 
-/// `.key()` and `.hidden()` on a builder with a `common` field.
+/// A component with focus asked for as it shows, or covered while it's
+/// disabled: dimmed, its keys and clicks stopped, Tab still passing.
+struct Wrapped;
+
+#[derive(Clone, PartialEq)]
+struct WrappedProps {
+    child: Slot,
+    autofocus: bool,
+    disabled: bool,
+}
+
+impl i3tui_kernel::Component for Wrapped {
+    type Props = WrappedProps;
+
+    fn render(&self, cx: &mut Cx, p: &WrappedProps) -> Element {
+        let focus = cx.use_focus();
+        cx.use_effect(p.autofocus, move |on: &bool| {
+            if *on {
+                focus.request();
+            }
+        });
+        let mut stack = Stack::new();
+        for child in p.child.iter() {
+            stack = stack.child(child);
+        }
+        if !p.disabled {
+            return stack.into();
+        }
+        let cover: Element = Stack::new().child(i3tui_kernel::leaf(Dimmed)).into();
+        let cover = cover.on_click(|_| Handled::Yes).on_mouse(|_| Handled::Yes);
+        let stack: Element = stack.child(cover).into();
+        stack.on_key_capture(|key| match key.code {
+            KeyCode::Tab | KeyCode::BackTab => Handled::No,
+            _ => Handled::Yes,
+        })
+    }
+}
+
+/// Dims what's under it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Dimmed;
+
+impl Draw for Dimmed {
+    fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
+        let area = Rect::new(0, 0, c.area().width, c.area().height);
+        c.style(area, Style::new().add_modifier(Modifier::DIM));
+    }
+}
+
+/// What happened in a component, as one value for every component: the
+/// stream `on_event` and `events_to` give, for scripts, logs and hosts
+/// that don't know the component's own types.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct ComponentEvent {
+    /// The component's `.id(..)`, or its path in the tree
+    /// (`Card/List#hosts`) when it has none.
+    pub id: String,
+    /// What happened: `press`, `change`, `select`, `submit`, `choose`,
+    /// `open`, `close`, `cancel`, `error` or `copy`, the contract's
+    /// events without their `on_`.
+    pub event: &'static str,
+    /// What its closure gets, as JSON: a number, text, a list. Null for
+    /// none.
+    pub value: serde_json::Value,
+}
+
+type Sink = Rc<dyn Fn(&ComponentEvent)>;
+
+/// Where a component's [`ComponentEvent`]s go: the `on_event` closures
+/// and `events_to` writers it was given.
+#[derive(Clone, Default)]
+pub(crate) struct Events(Rc<Vec<Sink>>);
+
+impl PartialEq for Events {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Events {
+    pub(crate) fn add(&mut self, sink: impl Fn(&ComponentEvent) + 'static) {
+        let mut sinks: Vec<Sink> = self.0.iter().cloned().collect();
+        sinks.push(Rc::new(sink));
+        self.0 = Rc::new(sinks);
+    }
+
+    /// A sender for this render, saying its events come from `id`, else
+    /// from the component's path.
+    pub(crate) fn sender(&self, cx: &Cx, id: Option<&str>) -> Sender {
+        Sender {
+            id: Rc::from(id.unwrap_or_else(|| cx.path())),
+            sinks: Rc::clone(&self.0),
+        }
+    }
+}
+
+/// A component's event sinks and id, kept in its props.
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Reporter {
+    events: Events,
+    id: Option<String>,
+}
+
+impl Reporter {
+    /// A sender for this render's handlers.
+    pub(crate) fn sender(&self, cx: &Cx) -> Sender {
+        self.events.sender(cx, self.id.as_deref())
+    }
+}
+
+/// Sends a component's events, from a handler.
+#[derive(Clone)]
+pub(crate) struct Sender {
+    id: Rc<str>,
+    sinks: Rc<Vec<Sink>>,
+}
+
+impl Sender {
+    /// Whether anything hears its events.
+    pub(crate) fn listening(&self) -> bool {
+        !self.sinks.is_empty()
+    }
+
+    /// Tells each sink `event` happened, with `value`.
+    pub(crate) fn send(&self, event: &'static str, value: impl serde::Serialize) {
+        if self.sinks.is_empty() {
+            return;
+        }
+        let event = ComponentEvent {
+            id: self.id.to_string(),
+            event,
+            value: serde_json::to_value(value).unwrap_or_default(),
+        };
+        for sink in self.sinks.iter() {
+            sink(&event);
+        }
+    }
+}
+
+/// The contract's options on a builder with a `common` field: `key`,
+/// `hidden`, `id`, `autofocus`, `disabled`, `on_event` and `events_to`.
+/// `common_options!(own events)` leaves the last two to a component that
+/// has its own from before the contract.
 macro_rules! common_options {
     () => {
+        common_options!(own events);
+
+        /// Gives each of its events, as one [`ComponentEvent`] for every
+        /// component, to `f`: for scripts, logs and hosts.
+        ///
+        /// [`ComponentEvent`]: crate::ComponentEvent
+        #[must_use]
+        pub fn on_event(mut self, f: impl Fn(&$crate::ComponentEvent) + 'static) -> Self {
+            self.common.events.add(f);
+            self
+        }
+
+        /// Writes each of its events to `w` as a line of JSON:
+        /// `{"id":"…","event":"change","value":3}`.
+        #[must_use]
+        pub fn events_to(mut self, w: impl std::io::Write + 'static) -> Self {
+            let w = std::cell::RefCell::new(w);
+            self.common.events.add(move |event| {
+                if let Ok(line) = serde_json::to_string(event) {
+                    let mut w = w.borrow_mut();
+                    let _ = writeln!(w, "{line}");
+                    let _ = w.flush();
+                }
+            });
+            self
+        }
+    };
+    (own events) => {
+        /// Its name: what its events say they come from, and its section,
+        /// `[components.<id>]`, in the app config. Its path in the tree
+        /// when none.
+        #[must_use]
+        pub fn id(mut self, id: impl Into<String>) -> Self {
+            self.common.id = Some(id.into());
+            self
+        }
+
+        /// Takes the focus as it first shows.
+        #[must_use]
+        pub fn autofocus(mut self, autofocus: bool) -> Self {
+            self.common.autofocus = autofocus;
+            self
+        }
+
+        /// Drawn dimmed, and takes no keys or clicks; Tab passes it.
+        #[must_use]
+        pub fn disabled(mut self, disabled: bool) -> Self {
+            self.common.disabled = if disabled {
+                $crate::base::Disabled::Covered
+            } else {
+                $crate::base::Disabled::No
+            };
+            self
+        }
+
         /// Keeps its state when its siblings move.
         #[must_use]
         pub fn key(mut self, key: impl Into<i3tui_kernel::Key>) -> Self {

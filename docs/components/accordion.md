@@ -334,7 +334,9 @@ A click on a title opens or closes it.
 
 | callback | gets | when |
 |---|---|---|
-| `on_toggle` | `(usize, bool)` | a section opened or closed; opening one first says the one it closes closed |
+| `on_change` | `(usize, bool)` | a section opened or closed; opening one first says the one it closes closed |
+
+Each also comes to [`.on_event`](../extend/contract.md#events) as `change`, with `{"item": 2, "open": true}`.
 
 ## Accessibility
 

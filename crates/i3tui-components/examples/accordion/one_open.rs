@@ -53,7 +53,7 @@ fn demo(cx: &mut Cx, p: &Demo) -> Element {
         .always_open(p.always_open)
         .flush(p.flush)
         .variant(Variant::Primary)
-        .on_toggle(toggled);
+        .on_change(toggled);
     let heard = said.get();
     let heard = if heard.is_empty() {
         "nothing toggled yet".to_owned()

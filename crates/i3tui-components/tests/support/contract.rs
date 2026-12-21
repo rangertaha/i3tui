@@ -25,8 +25,6 @@ pub(crate) const EVENTS: &[&str] = &[
 /// The list only shrinks: one brought to the contract comes off it, and
 /// `source_rules` fails while it's still listed.
 pub(crate) const EVENTS_NOT_YET: &[(&str, &str, &str)] = &[
-    ("accordion.rs", "on_toggle", "on_change"),
-    ("alert.rs", "on_dismiss", "on_close"),
     ("candles.rs", "on_cursor", "on_select"),
     ("chart.rs", "on_cursor", "on_select"),
     ("date_picker.rs", "on_time", "on_change"),
@@ -61,6 +59,10 @@ const OPTIONS: &[(&str, &str)] = &[
     (
         "disabled",
         "pub fn disabled(mut self, disabled: bool) -> Self {",
+    ),
+    (
+        "autofocus",
+        "pub fn autofocus(mut self, autofocus: bool) -> Self {",
     ),
 ];
 
@@ -178,7 +180,7 @@ pub(crate) fn broken_in(files: &[(String, String)]) -> Vec<String> {
             };
             let public = text.contains(&format!("pub struct {name} {{"))
                 || text.contains(&format!("pub struct {name};"));
-            if public && !NOT_COMPONENTS.contains(&name) && !text.contains("common_options!()") {
+            if public && !NOT_COMPONENTS.contains(&name) && !text.contains("common_options!(") {
                 wrong.push(format!(
                     "{file}: {name} has no common_options!() (key, hidden)"
                 ));
@@ -188,11 +190,215 @@ pub(crate) fn broken_in(files: &[(String, String)]) -> Vec<String> {
     wrong
 }
 
+/// Whether `text` is a component's source: it has the shared options.
+fn is_component(text: &str) -> bool {
+    text.contains("common_options!(")
+}
+
+/// The rules each component's source keeps beyond names and shapes, as
+/// (rule, files not keeping it yet), from before the rule. Each list only
+/// shrinks: a component keeping the rule comes off, and `source_rules`
+/// fails while it's still listed.
+pub(crate) const NOT_YET: &[(&str, &[&str])] = &[
+    (
+        "keys",
+        &[
+            "calendar.rs",
+            "candles.rs",
+            "card.rs",
+            "chart.rs",
+            "check.rs",
+            "data_table/mod.rs",
+            "date_picker.rs",
+            "diff.rs",
+            "editor.rs",
+            "file_browser.rs",
+            "file_viewer.rs",
+            "form.rs",
+            "graph.rs",
+            "heatmap.rs",
+            "history.rs",
+            "input.rs",
+            "inspector.rs",
+            "kanban.rs",
+            "ladder.rs",
+            "list.rs",
+            "log_view.rs",
+            "markdown.rs",
+            "navbar.rs",
+            "order_ticket.rs",
+            "pagination.rs",
+            "qr/mod.rs",
+            "range.rs",
+            "runtime_ui.rs",
+            "select.rs",
+            "stepper.rs",
+            "table.rs",
+            "tabs.rs",
+            "tag_input.rs",
+            "terminal.rs",
+            "textarea.rs",
+            "ticker_tape.rs",
+            "timeline.rs",
+            "timer.rs",
+            "tooltip.rs",
+            "tree.rs",
+            "treemap.rs",
+            "units.rs",
+        ],
+    ),
+    (
+        "events",
+        &[
+            "candles.rs",
+            "card.rs",
+            "chart.rs",
+            "check.rs",
+            "data_table/mod.rs",
+            "date_picker.rs",
+            "diff.rs",
+            "file_browser.rs",
+            "file_viewer.rs",
+            "form.rs",
+            "history.rs",
+            "input.rs",
+            "inspector.rs",
+            "list.rs",
+            "log_view.rs",
+            "modal.rs",
+            "offcanvas.rs",
+            "pagination.rs",
+            "range.rs",
+            "select.rs",
+            "stepper.rs",
+            "table.rs",
+            "tabs.rs",
+            "tag_input.rs",
+            "textarea.rs",
+            "timeline.rs",
+            "tooltip.rs",
+            "tree.rs",
+        ],
+    ),
+    (
+        "value",
+        &[
+            "accordion.rs",
+            "date_picker.rs",
+            "input.rs",
+            "pagination.rs",
+            "tag_input.rs",
+            "textarea.rs",
+        ],
+    ),
+];
+
+/// What in `files` breaks the rules a component's source keeps: it lists
+/// the keys it takes, sends what it fires to `on_event`, and takes the
+/// value it changes from outside.
+pub(crate) fn rules_broken_in(files: &[(String, String)]) -> Vec<String> {
+    let keys_listed = std::fs::read_to_string(src().join("keys.rs")).unwrap_or_default();
+    let mut wrong = Vec::new();
+    for (file, text) in files {
+        if !is_component(text) {
+            continue;
+        }
+        let excused = |rule: &str| {
+            NOT_YET
+                .iter()
+                .any(|(r, files)| *r == rule && files.contains(&file.as_str()))
+        };
+        if text.contains(".on_key(") && !excused("keys") {
+            if text.contains("pub const KEYS: &'static [KeyHelp]") {
+                for name in public_components(text) {
+                    let lists =
+                        text.contains(&format!("impl {name} {{\n    /// The keys it takes"));
+                    if lists && !keys_listed.contains(&format!("\"{name}\" => {name}::KEYS")) {
+                        wrong.push(format!("{file}: {name}::KEYS isn't in keys_of (keys.rs)"));
+                    }
+                }
+            } else {
+                wrong.push(format!("{file}: takes keys but has no `pub const KEYS`"));
+            }
+        }
+        let fires_events = events_in(&[(file.clone(), text.clone())])
+            .iter()
+            .any(|(_, name)| name != "on_event" && name != "on_key");
+        if fires_events && !text.contains(".send(\"") && !excused("events") {
+            wrong.push(format!(
+                "{file}: fires events but sends none to on_event (Reporter, Sender::send)"
+            ));
+        }
+        let changes = text.contains("pub fn on_change(");
+        let set = text.contains("pub fn value(") || text.contains("pub fn selected(");
+        if changes && !set && !excused("value") {
+            wrong.push(format!(
+                "{file}: has on_change but no .value(..) or .selected(..) to set it"
+            ));
+        }
+    }
+    wrong
+}
+
+/// The rules' lists of files from before them that keep them now.
+pub(crate) fn rules_kept_but_listed() -> Vec<String> {
+    let files = every_file();
+    let mut out = Vec::new();
+    for (rule, listed) in NOT_YET {
+        for name in *listed {
+            let Some((file, text)) = files.iter().find(|(f, _)| f == name) else {
+                out.push(format!("{name}: gone, take it off NOT_YET {rule}"));
+                continue;
+            };
+            let alone = [(file.clone(), text.clone())];
+            let keeps = {
+                // Checked as if not excused.
+                let breaks = match *rule {
+                    "keys" => text.contains(".on_key(") && !text.contains("pub const KEYS"),
+                    "events" => {
+                        events_in(&alone)
+                            .iter()
+                            .any(|(_, n)| n != "on_event" && n != "on_key")
+                            && !text.contains(".send(\"")
+                    }
+                    _ => {
+                        text.contains("pub fn on_change(")
+                            && !text.contains("pub fn value(")
+                            && !text.contains("pub fn selected(")
+                    }
+                };
+                !breaks
+            };
+            if keeps {
+                out.push(format!("{name} keeps \"{rule}\" now: take it off NOT_YET"));
+            }
+        }
+    }
+    out
+}
+
+/// The public components `text` makes into elements.
+fn public_components(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| {
+            line.strip_prefix("impl From<")?
+                .strip_suffix("> for Element {")
+        })
+        .filter(|name| {
+            text.contains(&format!("pub struct {name} {{"))
+                || text.contains(&format!("pub struct {name};"))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
 /// What component `name`'s own files break of the contract.
 pub(crate) fn broken(name: &str) -> Vec<String> {
     let files = files_of(name);
     assert!(!files.is_empty(), "no src/{name}.rs nor src/{name}/");
-    broken_in(&files)
+    let mut wrong = broken_in(&files);
+    wrong.extend(rules_broken_in(&files));
+    wrong
 }
 
 /// The contract's tests for one component, in its `tests/NAME.rs`:
@@ -210,6 +416,65 @@ macro_rules! contract {
                 wrong.is_empty(),
                 "docs/extend/contract.md:\n{}",
                 wrong.join("\n")
+            );
+        }
+
+        /// Disabled, nothing it's given reaches its events: no key, no
+        /// click anywhere on it.
+        #[test]
+        fn disabled_it_takes_no_keys_or_clicks() {
+            let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let log = std::rc::Rc::clone(&heard);
+            let made =
+                $make
+                    .disabled(true)
+                    .on_event(move |e: &i3tui_components::ComponentEvent| {
+                        log.borrow_mut().push(format!("{} {}", e.event, e.value));
+                    });
+            let mut t = support::app(made, 40, 8);
+            t.frame();
+            for code in [
+                i3tui_kernel::KeyCode::Tab,
+                i3tui_kernel::KeyCode::Enter,
+                i3tui_kernel::KeyCode::Char(' '),
+                i3tui_kernel::KeyCode::Down,
+                i3tui_kernel::KeyCode::Right,
+                i3tui_kernel::KeyCode::Esc,
+            ] {
+                t.press(code);
+                t.frame();
+            }
+            t.type_text("jklhx");
+            t.frame();
+            for y in 0..8 {
+                for x in 0..40 {
+                    t.click(x, y);
+                }
+            }
+            t.frame();
+            assert!(
+                heard.borrow().is_empty(),
+                "disabled, it said: {:?}",
+                heard.borrow()
+            );
+        }
+
+        /// With autofocus it has the focus Tab would give it, without Tab.
+        #[test]
+        fn autofocus_gives_it_the_focus_tab_would() {
+            let mut tabbed = support::app($make, 40, 8);
+            tabbed.frame();
+            tabbed.press(i3tui_kernel::KeyCode::Tab);
+            tabbed.frame();
+            let mut asked = support::app($make.autofocus(true), 40, 8);
+            asked.frame();
+            asked.frame();
+            assert_eq!(
+                asked.focused().is_some(),
+                tabbed.focused().is_some(),
+                "autofocus: {:?}, Tab: {:?}",
+                asked.focused(),
+                tabbed.focused()
             );
         }
 

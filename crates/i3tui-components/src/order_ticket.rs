@@ -222,14 +222,6 @@ impl OrderTicket {
         self
     }
 
-    /// Its id: `[components.<id>]` in the app config is its section, and
-    /// `source = "…"` there feeds it when the code gives no quote.
-    #[must_use]
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.props.id = Some(id.into());
-        self
-    }
-
     /// The quote as JSON lines, `{"quote": {"symbol": .., "bid": ..}}`.
     #[must_use]
     pub fn quote_lines(self, reader: impl Read + Send + 'static) -> Self {
@@ -293,7 +285,9 @@ impl OrderTicket {
 }
 
 impl From<OrderTicket> for Element {
-    fn from(ticket: OrderTicket) -> Self {
+    fn from(mut ticket: OrderTicket) -> Self {
+        // Its id is the contract's, given with the other shared options.
+        ticket.props.id.clone_from(&ticket.common.id);
         ticket.common.apply(on_channel(
             element(imp::OrderTicket, ticket.props),
             ticket.channel,

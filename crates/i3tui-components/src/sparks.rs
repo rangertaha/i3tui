@@ -80,14 +80,6 @@ impl Sparks {
         self
     }
 
-    /// Its id: `[components.<id>]` in the app config is its section, and
-    /// `source = "…"` there feeds it when the code gives no values.
-    #[must_use]
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.sourcing.id = Some(id.into());
-        self
-    }
-
     /// Before the bars.
     #[must_use]
     pub fn label(mut self, label: impl Into<String>) -> Self {
@@ -128,7 +120,9 @@ impl Sparks {
 }
 
 impl From<Sparks> for Element {
-    fn from(sparks: Sparks) -> Self {
+    fn from(mut sparks: Sparks) -> Self {
+        // Its id is the contract's, given with the other shared options.
+        sparks.sourcing.id.clone_from(&sparks.common.id);
         let el = if sparks.sourcing.on() {
             component(fed_sparks, (sparks.props, sparks.sourcing))
         } else {

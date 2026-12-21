@@ -4,8 +4,9 @@
 use i3tui_kernel::{Callback, Element, element};
 use i3tui_theme::Variant;
 
-use crate::base::{Common, Slot, common_options};
+use crate::base::{Common, Reporter, Slot, common_options};
 use crate::card::Border;
+use crate::keys::KeyHelp;
 
 /// Sections stacked in one border, each a shaded title row you open and
 /// close.
@@ -17,7 +18,7 @@ pub struct Accordion {
     always_open: bool,
     border: Border,
     variant: Variant,
-    on_toggle: Option<Callback<(usize, bool)>>,
+    on_change: Option<Callback<(usize, bool)>>,
     common: Common,
 }
 
@@ -29,7 +30,8 @@ struct Props {
     always_open: bool,
     border: Border,
     variant: Variant,
-    on_toggle: Option<Callback<(usize, bool)>>,
+    on_change: Option<Callback<(usize, bool)>>,
+    report: Reporter,
 }
 
 impl Default for Accordion {
@@ -39,6 +41,13 @@ impl Default for Accordion {
 }
 
 impl Accordion {
+    /// The keys it takes, as help lists them.
+    pub const KEYS: &'static [KeyHelp] = &[
+        KeyHelp::new("j, k", "the title below, above"),
+        KeyHelp::new("Enter, Space", "open or close it"),
+        KeyHelp::new("Tab", "into the open section"),
+    ];
+
     /// No sections yet.
     #[must_use]
     pub fn new() -> Self {
@@ -49,7 +58,7 @@ impl Accordion {
             always_open: false,
             border: Border::Auto,
             variant: Variant::Primary,
-            on_toggle: None,
+            on_change: None,
             common: Common::default(),
         }
     }
@@ -98,10 +107,11 @@ impl Accordion {
         self
     }
 
-    /// Called with a section's index and whether it's open now.
+    /// Called with a section's index and whether it's open now. Opening
+    /// one says the one it closes closed first.
     #[must_use]
-    pub fn on_toggle(mut self, f: impl Fn(usize, bool) + 'static) -> Self {
-        self.on_toggle = Some(Callback::new(move |(i, open)| f(i, open)));
+    pub fn on_change(mut self, f: impl Fn(usize, bool) + 'static) -> Self {
+        self.on_change = Some(Callback::new(move |(i, open)| f(i, open)));
         self
     }
 
@@ -117,7 +127,8 @@ impl From<Accordion> for Element {
             always_open: a.always_open,
             border: a.border,
             variant: a.variant,
-            on_toggle: a.on_toggle,
+            on_change: a.on_change,
+            report: a.common.reporter(),
         };
         a.common.apply(element(imp::Accordion, props))
     }
@@ -160,7 +171,8 @@ mod imp {
             let mut is_open = opened.get();
             is_open.resize(n, false);
             let always = p.always_open;
-            let change = p.on_toggle.clone();
+            let change = p.on_change.clone();
+            let sender = p.report.sender(cx);
             let toggle = move |i: usize| {
                 let mut now = opened.get();
                 now.resize(n, false);
@@ -180,8 +192,10 @@ mod imp {
                 cursor.set(i);
                 for j in closed {
                     fire(change.as_ref(), (j, false));
+                    sender.send("change", serde_json::json!({ "item": j, "open": false }));
                 }
                 fire(change.as_ref(), (i, open));
+                sender.send("change", serde_json::json!({ "item": i, "open": open }));
             };
             let shade = if skin.look.plain {
                 ratatui_core::style::Style::new()

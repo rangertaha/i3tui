@@ -189,14 +189,6 @@ impl List {
         self
     }
 
-    /// Its id: `[components.<id>]` in the app config is its section, and
-    /// `source = "…"` there feeds it when the code gives no rows.
-    #[must_use]
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.props.id = Some(id.into());
-        self
-    }
-
     /// The schema, in `StreamTable`'s format, applied before the feed's rows.
     /// Rows from code without one take their fields as its columns.
     #[must_use]
@@ -329,11 +321,13 @@ impl List {
         self
     }
 
-    common_options!();
+    common_options!(own events);
 }
 
 impl From<List> for Element {
-    fn from(list: List) -> Self {
+    fn from(mut list: List) -> Self {
+        // Its id is the contract's, given with the other shared options.
+        list.props.id.clone_from(&list.common.id);
         let el = on_channel(element(imp::List, list.props), list.channel);
         list.common.apply(el)
     }

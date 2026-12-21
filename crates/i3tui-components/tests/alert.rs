@@ -70,7 +70,7 @@ fn esc_dismisses_only_a_dismissible_alert() {
     let alert = Alert::new("saved")
         .variant(Variant::Success)
         .dismissible(true)
-        .on_dismiss(move || on.set(on.get() + 1));
+        .on_close(move || on.set(on.get() + 1));
     let mut t = app(alert, 40, 3);
     t.press(KeyCode::Tab);
     t.press(KeyCode::Esc);
@@ -80,7 +80,7 @@ fn esc_dismisses_only_a_dismissible_alert() {
     let gone = Rc::new(Cell::new(0));
     let on = Rc::clone(&gone);
     let mut t = app(
-        Alert::new("saved").on_dismiss(move || on.set(on.get() + 1)),
+        Alert::new("saved").on_close(move || on.set(on.get() + 1)),
         40,
         3,
     );

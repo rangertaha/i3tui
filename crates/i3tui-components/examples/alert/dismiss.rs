@@ -18,7 +18,7 @@ fn demo(cx: &mut Cx, (): &()) -> Element {
         .title("deploy")
         .variant(Variant::Warning)
         .dismissible(true)
-        .on_dismiss(move || {
+        .on_close(move || {
             shown.set(false);
             times.set(times.get() + 1);
         })

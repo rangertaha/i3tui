@@ -5,7 +5,8 @@ use i3tui_kernel::{Callback, Children, Element, Layout, Limits, Size, element};
 use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 
-use crate::base::{Common, common_options};
+use crate::base::{Common, Reporter, common_options};
+use crate::keys::KeyHelp;
 
 /// A row of items, root first, you can go back up through.
 #[derive(Clone)]
@@ -20,10 +21,18 @@ struct Props {
     separator: String,
     max_items: usize,
     variant: Option<Variant>,
-    on_select: Option<Callback<usize>>,
+    on_submit: Option<Callback<usize>>,
+    report: Reporter,
 }
 
 impl Breadcrumb {
+    /// The keys it takes, as help lists them.
+    pub const KEYS: &'static [KeyHelp] = &[
+        KeyHelp::new("h, Left", "the item before, over the folded ones"),
+        KeyHelp::new("l, Right", "the item after, over the folded ones"),
+        KeyHelp::new("Enter", "go to it"),
+    ];
+
     /// The path, root first.
     #[must_use]
     pub fn new(items: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -33,7 +42,8 @@ impl Breadcrumb {
                 separator: " › ".to_owned(),
                 max_items: 0,
                 variant: None,
-                on_select: None,
+                on_submit: None,
+                report: Reporter::default(),
             },
             common: Common::default(),
         }
@@ -64,8 +74,8 @@ impl Breadcrumb {
     /// Called with how many items to keep when you pick one: 1 for the
     /// root, so `path.truncate(depth)` goes there.
     #[must_use]
-    pub fn on_select(mut self, f: impl Fn(usize) + 'static) -> Self {
-        self.props.on_select = Some(Callback::new(f));
+    pub fn on_submit(mut self, f: impl Fn(usize) + 'static) -> Self {
+        self.props.on_submit = Some(Callback::new(f));
         self
     }
 
@@ -73,7 +83,8 @@ impl Breadcrumb {
 }
 
 impl From<Breadcrumb> for Element {
-    fn from(crumb: Breadcrumb) -> Self {
+    fn from(mut crumb: Breadcrumb) -> Self {
+        crumb.props.report = crumb.common.reporter();
         crumb.common.apply(element(imp::Breadcrumb, crumb.props))
     }
 }
@@ -268,6 +279,7 @@ mod imp {
                 .variant
                 .map_or_else(|| skin.muted(), |v| skin.ink(skin.variant(v)));
             let mut stack = Stack::new();
+            let sender = props.report.sender(cx);
             for (i, item) in props.items.iter().enumerate() {
                 if i > 0 {
                     let sep = Strip::new().seg(props.separator.clone(), sep_style);
@@ -282,16 +294,18 @@ mod imp {
                 if i == at {
                     strip = strip.focus(focus_style());
                 }
-                let pick = props.on_select.clone();
+                let pick = props.on_submit.clone();
+                let sender = sender.clone();
                 let el = clicked(strip.into(), move || {
                     cursor.set(Some(i));
                     fire(pick.as_ref(), i + 1);
+                    sender.send("submit", i + 1);
                 });
                 stack = stack.child(el.hint(Crumb::Item(i)));
             }
             let fold = Strip::new().seg("…", skin.muted());
             stack = stack.child(Element::from(fold).hint(Crumb::Fold));
-            let pick = props.on_select.clone();
+            let pick = props.on_submit.clone();
             Element::from(stack)
                 .layout(CrumbLayout {
                     max: props.max_items,
@@ -304,6 +318,7 @@ mod imp {
                         Handled::Yes
                     } else if is_press(key) && key.code == i3tui_kernel::KeyCode::Enter {
                         fire(pick.as_ref(), at + 1);
+                        sender.send("submit", at + 1);
                         Handled::Yes
                     } else {
                         Handled::No

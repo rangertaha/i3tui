@@ -437,14 +437,6 @@ impl StreamTable {
         self.with_feed(Feed::source(name))
     }
 
-    /// Its id: `[components.<id>]` in the app config is its section, and
-    /// `source = "…"` there feeds it when the code gives no rows.
-    #[must_use]
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.props.id = Some(id.into());
-        self
-    }
-
     /// The schema, in the change format, in place of the columns' own.
     #[must_use]
     pub fn schema(mut self, schema: Value) -> Self {
@@ -631,11 +623,13 @@ impl StreamTable {
         self.props.taps.tap()
     }
 
-    common_options!();
+    common_options!(own events);
 }
 
 impl From<StreamTable> for Element {
-    fn from(table: StreamTable) -> Self {
+    fn from(mut table: StreamTable) -> Self {
+        // Its id is the contract's, given with the other shared options.
+        table.props.id.clone_from(&table.common.id);
         let StreamTable {
             mut props,
             actions,

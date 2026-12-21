@@ -24,24 +24,32 @@ contract holds all the way down.
 
 ## Options every component has
 
-`key` and `hidden` come from one place (`common_options!`), so they can't
-drift:
+These come from one place (`common_options!`), so they can't drift, and
+every component has them:
 
 | Option | Means |
 |---|---|
-| `.key(k)` | keeps its state when its siblings move |
+| `.key(k)` | keeps its state when its siblings move, as a React key does |
 | `.hidden(bool)` | not drawn and takes no room, its state kept |
+| `.id(id)` | its name: what its events say they come from, and its section, `[components.<id>]`, in the app config |
+| `.autofocus(bool)` | takes the focus as it first shows, so its keys work without Tab first |
+| `.disabled(bool)` | drawn dimmed, takes no keys or clicks; Tab passes it |
+| `.on_event(f)` | every event it has, as one [`ComponentEvent`](#one-stream-of-events) |
+| `.events_to(w)` | the same, written to `w` as lines of JSON |
 
-An option one of these names, wherever it's offered, means this and takes
-this:
+Every component has an id: the one given, or else its path in the tree,
+`Card/List#hosts`. A path is made of each container's name, its key when
+it has one (`#hosts`), or its place among unkeyed siblings of its name
+(`[2]`), so it names one component, and a keyed one keeps it as it moves.
+
+An option one of these names, wherever a component offers it, means this
+and takes this:
 
 | Option | Takes | Means |
 |---|---|---|
 | `.variant(v)` | `Variant` | its colour: Primary, Success, Danger, … |
 | `.border(b)` | `Border` | its outline |
 | `.title(t)` | `impl Into<String>` | the words on its top border |
-| `.id(id)` | `impl Into<String>` | what its events say they come from |
-| `.disabled(bool)` | `bool` | drawn dimmed, takes no input |
 
 ## Events
 
@@ -67,6 +75,41 @@ a string, a row's key, a date).
 Nothing else starts with `on_`: a setting is named for what it sets
 (`overflow`, not `on_overflow`).
 
+### One stream of events
+
+Each event a component has also goes to `.on_event` and `.events_to` as a
+`ComponentEvent`: its id, the event's name without `on_` (`press`,
+`change`, `select`, …) and its value as JSON. Scripts, logs and hosts
+such as imux take every component's events this one way, without knowing
+its types:
+
+```json
+{"id": "pick", "event": "change", "value": 1}
+```
+
+## Values
+
+A component with a value that changes (an input's text, the chosen
+button, a page number) takes it from outside too: `.value(v)`, or
+`.selected(i)` when it's a place in a list. Set it again and it shows the
+new one; `on_change` says when the user changed it. So an app can set,
+restore and keep in step any component's value, and a component's own
+state never hides it.
+
+## Focus and keys
+
+A component that takes keys is focusable, lets Tab out of it, and lists
+its keys:
+
+```rust
+# use i3tui::components::{Button, KeyHelp, keys_of};
+assert!(keys_of("Button").contains(&KeyHelp::new("Enter, Space", "press it")));
+```
+
+`Name::KEYS` is the list, and `keys_of(name)` finds it by the name the
+focused path has, so `?` and the leader's panel show the keys of what has
+the focus.
+
 ## Theming
 
 A component takes its colours from the theme around it, never its own: in
@@ -79,7 +122,9 @@ colours, not a colour of its own.
 Each component has, beside its source (`src/NAME.rs`):
 
 - its tests, `tests/NAME.rs`, which use it as it's built, the components
-  it's made of included;
+  it's made of included, and call `contract!("NAME", …)`: that checks its
+  source keeps this page, and that hidden it draws nothing, disabled it
+  takes nothing, and `autofocus` gives it the focus;
 - a folder of examples, `examples/NAME/`, each running it alone, with the
   Makefile every folder has (`make` lists them, `make NAME` runs one,
   `make test` and `make check` test it);

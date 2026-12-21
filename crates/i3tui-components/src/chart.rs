@@ -176,14 +176,6 @@ impl Chart {
         self.feed(Feed::source(name))
     }
 
-    /// Its id: `[components.<id>]` in the app config is its section, and
-    /// `source = "…"` there feeds it.
-    #[must_use]
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.sourcing.id = Some(id.into());
-        self
-    }
-
     /// Adds a series.
     #[must_use]
     pub fn series(mut self, series: Series) -> Self {
@@ -253,7 +245,9 @@ impl Chart {
 }
 
 impl From<Chart> for Element {
-    fn from(chart: Chart) -> Self {
+    fn from(mut chart: Chart) -> Self {
+        // Its id is the contract's, given with the other shared options.
+        chart.sourcing.id.clone_from(&chart.common.id);
         let el = if chart.sourcing.on() {
             component(fed_chart, (chart.props, chart.sourcing))
         } else {

@@ -136,14 +136,6 @@ impl Candles {
         self
     }
 
-    /// Its id: `[components.<id>]` in the app config is its section, and
-    /// `source = "…"` there feeds it when the code gives no candles.
-    #[must_use]
-    pub fn id(mut self, id: impl Into<String>) -> Self {
-        self.fed.sourcing.id = Some(id.into());
-        self
-    }
-
     /// Volume in a strip under the candles. Off by default.
     #[must_use]
     pub fn volume(mut self, volume: bool) -> Self {
@@ -177,7 +169,9 @@ impl Candles {
 }
 
 impl From<Candles> for Element {
-    fn from(candles: Candles) -> Self {
+    fn from(mut candles: Candles) -> Self {
+        // Its id is the contract's, given with the other shared options.
+        candles.fed.sourcing.id.clone_from(&candles.common.id);
         let el = if candles.fed.sourcing.on() {
             component(fed_candles, (candles.props, candles.fed))
         } else {

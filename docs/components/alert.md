@@ -23,7 +23,7 @@ Alert::new("Your settings were written to ~/.config/app/app.toml.")
     .variant(Variant::Success)
     .dismissible(true)
     .hidden(!shown.get())
-    .on_dismiss(move || shown.set(false))
+    .on_close(move || shown.set(false))
 #     .into()
 # }
 ```
@@ -91,7 +91,7 @@ Alert, one of each variant, with the notification centre's unread count of what 
 | `.variant(v)` | `Variant` | `Info` | colour and word |
 | `.dismissible(b)` | `bool` | `false` | draws `✕` and takes `Esc`/`x` |
 | `.action(e)` | `Element` | none | one control at the right of the line, such as a button |
-| `.on_dismiss(f)` | `Fn()` | none | called when it's dismissed; hide it here |
+| `.on_close(f)` | `Fn()` | none | called when it's dismissed; hide it here |
 | `.hidden(b)` | `bool` | `false` | not drawn, and takes no room |
 
 Plus the [common options](../kernel/composition.md#common-options).
@@ -123,7 +123,7 @@ Retry bumps `attempt`, the task runs again, and the alert goes away by itself wh
 
 When the alert is shown somewhere else, in a shared stack of alerts for example, pass the source's `Callback` along with it, or have the button `emit` an event that the source catches with `.on::<E>()`. Either way the action reaches the code that knows how to do it.
 
-Keys: Tab reaches the action, Enter, Space or a click presses it, and `Esc` or `x` on a focused alert dismisses it and calls `.on_dismiss`.
+Keys: Tab reaches the action, Enter, Space or a click presses it, and `Esc` or `x` on a focused alert dismisses it and calls `.on_close`.
 
 ## The word
 
@@ -228,7 +228,7 @@ Inside a Form in a Modal, a warning sits above the fields it's about. At `Sm` th
 
 | callback | gets | when |
 |---|---|---|
-| `on_dismiss` | nothing | you dismissed it |
+| `on_close` | nothing | you dismissed it; also `close` to [`.on_event`](../extend/contract.md#events) |
 
 ## Accessibility
 

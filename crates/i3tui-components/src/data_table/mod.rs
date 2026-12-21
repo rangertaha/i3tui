@@ -56,7 +56,6 @@ struct Props {
     sort: Option<(String, Dir)>,
     on_select: Option<Callback<String>>,
     upper: bool,
-    autofocus: bool,
 }
 
 impl DataTable {
@@ -80,7 +79,6 @@ impl DataTable {
                 sort: None,
                 on_select: None,
                 upper: true,
-                autofocus: false,
             },
             common: Common::default(),
         }
@@ -128,14 +126,6 @@ impl DataTable {
     #[must_use]
     pub const fn upper_headings(mut self, upper: bool) -> Self {
         self.props.upper = upper;
-        self
-    }
-
-    /// Takes the focus when it's first shown, so its keys work without
-    /// Tab first.
-    #[must_use]
-    pub const fn autofocus(mut self, autofocus: bool) -> Self {
-        self.props.autofocus = autofocus;
         self
     }
 
@@ -544,12 +534,6 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let zone = use_zone(cx);
-            let focus = cx.use_focus();
-            cx.use_effect(p.autofocus, move |on: &bool| {
-                if *on {
-                    focus.request();
-                }
-            });
             let sender = cx.sender();
             let worker = cx.use_ref(|| Worker::start(std::sync::Arc::clone(&p.source.0), sender));
             let view = cx.use_state(|| View {
