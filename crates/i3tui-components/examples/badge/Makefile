@@ -1,17 +1,29 @@
-# This component's examples, named after the folder. `make` shows a menu
-# of them to run one after another, `make WHICH` runs one, `make list`
-# lists them, `make test` runs its tests, `make check` all of make
-# component, `make screenshots` takes a picture of each in a real terminal
-# and puts them in its docs page (scripts/example-shots.py).
+# One component's examples, named after the folder.
+#
+# Self-documenting: every target has a `## description` comment and `##@`
+# lines start a section. Run `make help` to list them; plain `make` shows
+# a menu of the examples to run one after another.
 
-C := $(notdir $(CURDIR))
-ROOT := ../../../..
+C        := $(notdir $(CURDIR))
+ROOT     := ../../../..
 EXAMPLES := $(basename $(wildcard *.rs))
-SHELL := bash
+SHELL    := bash
 
-.PHONY: menu list test check screenshots $(EXAMPLES)
+.DEFAULT_GOAL := menu
+.PHONY: help menu list test check screenshots $(EXAMPLES)
 
-menu:
+##@ Help
+
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*##"; printf "$(C) examples\nUsage: make \033[36m<target>\033[0m\n"} \
+		/^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2 } \
+		/^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) }' $(MAKEFILE_LIST)
+	@printf "\n\033[1mExamples\033[0m\n"
+	@for e in $(EXAMPLES); do printf "  \033[36m%-12s\033[0m run %s\n" $$e $$e.rs; done
+
+##@ Run
+
+menu: ## Pick examples from a list and run them one after another
 	@cd $(ROOT) && cargo build -q -p i3tui-components $(addprefix --example $(C)-,$(EXAMPLES))
 	@names=($(EXAMPLES)); \
 	while true; do \
@@ -27,19 +39,21 @@ menu:
 		else echo "no example $$pick"; fi; \
 	done
 
-list:
-	@echo "make WHICH runs one of: $(EXAMPLES)"
-	@echo "make test runs its tests, make check lints, tests and checks its pictures"
-	@echo "make screenshots puts a picture of each in docs/components/$(C).md"
+list: ## Names of the examples in this folder
+	@echo $(EXAMPLES)
 
 $(EXAMPLES):
 	cd $(ROOT) && cargo run -q -p i3tui-components --example $(C)-$@
 
-test:
+##@ Check
+
+test: ## The component's tests (tests/<component>.rs)
 	cd $(ROOT) && cargo test -q -p i3tui-components --all-features --test $(C)
 
-check:
+check: ## Lint, test and check pictures for this component (make component)
 	$(MAKE) -C $(ROOT) component C=$(C)
 
-screenshots:
+##@ Docs
+
+screenshots: ## A real terminal's picture of each example, put in its docs page
 	cd $(ROOT) && python3 scripts/example-shots.py $(C)
