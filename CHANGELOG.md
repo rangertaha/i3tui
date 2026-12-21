@@ -16,6 +16,7 @@
 
 ### Changes
 
+- A provider read by layouts keeps only the containers still mounted, so one over containers that come and go no longer grows its list.
 - A Stepper moved on by code marks the steps before it done, and a linear one lets you go back to them.
 - A DatePicker given a new date by code opens its calendar on that date's month.
 - A multi Select given fewer options drops the picks past them, so the count is right and none comes back when the options grow.

@@ -356,11 +356,25 @@ impl Tree {
     pub(crate) fn note_layout_reads(&mut self) {
         let reads = std::mem::take(self.layout_reads.get_mut());
         for (provider, reader) in reads {
+            let Some(kept) = self
+                .get(provider)
+                .map(|node| node.ctx.as_ref().map(|ctx| ctx.arrangers.clone()))
+            else {
+                continue;
+            };
+            // Readers that went are dropped as a new one comes, so a
+            // provider over containers that come and go keeps no more
+            // than those still there.
+            let mut kept: Vec<NodeId> = kept
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|id| self.get(*id).is_some())
+                .collect();
+            if !kept.contains(&reader) {
+                kept.push(reader);
+            }
             if let Some(node) = self.get_mut(provider) {
-                let arrangers = &mut node.ctx_mut().arrangers;
-                if !arrangers.contains(&reader) {
-                    arrangers.push(reader);
-                }
+                node.ctx_mut().arrangers = kept;
             }
         }
     }
@@ -500,6 +514,49 @@ mod tests {
     use ratatui_core::layout::Rect;
 
     use super::{Limits, Size, clamp};
+
+    /// A container that reads a `u32` provided above it as it lays out.
+    struct Reads;
+
+    impl super::Layout for Reads {
+        fn measure(&self, limits: Limits, _: &mut super::Children<'_>) -> Size {
+            limits.max
+        }
+
+        fn arrange(&self, area: Rect, children: &mut super::Children<'_>, out: &mut Vec<Rect>) {
+            let _ = children.context::<u32>();
+            out.extend((0..children.len()).map(|_| area));
+        }
+    }
+
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn churning(cx: &mut crate::Cx, (): &()) -> crate::Element {
+        let _ = cx.use_tick_when(std::time::Duration::from_secs(1), true);
+        let n = cx.now().as_secs();
+        crate::Element::from(crate::Stack::new().child(crate::Text::new("x")))
+            .layout(Reads)
+            .key(n.to_string())
+    }
+
+    #[test]
+    fn a_provider_keeps_only_the_layouts_still_reading_it() {
+        use crate::testing::TestApp;
+        let root = crate::Provider::new(7_u32).child(crate::component(churning, ()));
+        let mut t = TestApp::new(root.into()).size(10, 2);
+        t.frame();
+        for _ in 0..20 {
+            t.advance(std::time::Duration::from_secs(1));
+        }
+        let most = t.with(|k| {
+            k.tree
+                .nodes()
+                .filter_map(|(_, node)| node.ctx.as_ref())
+                .map(|ctx| ctx.arrangers.len())
+                .max()
+                .unwrap_or(0)
+        });
+        assert!((1..=2).contains(&most), "a provider kept {most} readers");
+    }
 
     #[test]
     fn clamping_cuts_to_the_area_and_empties_to_zero() {
