@@ -4,7 +4,7 @@
 
 ### Breaking changes
 
-- The component contract (docs/extend/contract.md): one builder shape, the options every component shares and what each takes, and a fixed set of event names (`on_press`, `on_change`, `on_select`, `on_submit`, …). `tests/source_rules.rs` checks it; the 16 event names from before it are listed with what each becomes, and the list only shrinks.
+- The component contract (docs/extend/contract.md): one builder shape, the options every component shares and what each takes, and a fixed set of event names (`on_press`, `on_change`, `on_select`, `on_submit`, …). `tests/source_rules.rs` checks it; the 16 event names from before it are listed with what each becomes, and the list only shrinks. Each component's own tests check it too: `contract!("NAME", …)` in `tests/NAME.rs` (tests/support/contract.rs) tests its source and that hidden it draws nothing; `source_rules` fails for a component test file that doesn't call it, the ones from before listed until their pass.
 - `i3tui-script`: Rune scripts drawing panes with a `ui` module (text, rows, cols, card, gauge, progress, busy, sparkline, list, table, buttons), clicks and keys back to the script, each call within an instruction budget. A script's `main` gives a pane whose closures share its state, as imux's scripts do; or it has top-level `render`, `click` and `key`. An example for each part and four whole scripts (counter, deploy, hosts, todo).
 - Rune with i3tui's patches is vendored as `i3tui-rune` (`vendor/`), moved from imux; `make test` runs its budget tests.
 - `branch_seen(dir)`: the git branch as last read on its own thread, safe while a frame is drawn; `branch_of` reads files there and then.

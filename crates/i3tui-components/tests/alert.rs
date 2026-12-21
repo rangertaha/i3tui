@@ -5,6 +5,13 @@
 mod support;
 use support::app;
 
+#[path = "support/contract.rs"]
+#[allow(dead_code)]
+mod contract;
+use contract::contract;
+
+contract!("alert", Alert::new("Saved"));
+
 use std::cell::Cell;
 use std::rc::Rc;
 

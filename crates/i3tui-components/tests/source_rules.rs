@@ -36,6 +36,10 @@
 
 use std::path::{Path, PathBuf};
 
+#[path = "support/contract.rs"]
+#[allow(dead_code, unused_imports, unused_macros)]
+mod contract;
+
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -335,147 +339,70 @@ fn clicks_find_their_part_through_the_kernel() {
     );
 }
 
-/// The events of docs/extend/contract.md: an `on_` method is one of these.
-const EVENTS: &[&str] = &[
-    "on_press",
-    "on_change",
-    "on_select",
-    "on_submit",
-    "on_choose",
-    "on_open",
-    "on_close",
-    "on_cancel",
-    "on_error",
-    "on_copy",
-    "on_key",
-    "on_event",
+/// Component tests that don't call `contract!` yet: each comes off as its
+/// component has its pass (docs/extend/contract.md, "Its own files").
+const CONTRACT_NOT_TESTED_YET: &[&str] = &[
+    "data_table",
+    "date_picker",
+    "file_browser",
+    "image",
+    "list",
+    "select",
+    "stepper",
+    "table",
+    "timer",
+    "toast",
+    "units",
 ];
-
-/// `on_` methods from before the contract, each with what it becomes.
-/// The list only shrinks: one brought to the contract comes off it, and
-/// the test fails while it's still listed.
-const EVENTS_NOT_YET: &[(&str, &str, &str)] = &[
-    ("accordion.rs", "on_toggle", "on_change"),
-    ("alert.rs", "on_dismiss", "on_close"),
-    ("candles.rs", "on_cursor", "on_select"),
-    ("chart.rs", "on_cursor", "on_select"),
-    ("date_picker.rs", "on_time", "on_change"),
-    ("file_browser.rs", "on_open", "on_submit"),
-    ("form.rs", "on_invalid", "on_error"),
-    ("list.rs", "on_pick", "on_submit"),
-    ("modal.rs", "on_answer", "on_submit"),
-    ("select.rs", "on_search", "on_event"),
-    ("stepper.rs", "on_done", "on_submit"),
-    ("table.rs", "on_overflow", "overflow"),
-    ("table.rs", "on_pick", "on_submit"),
-    ("toast.rs", "on_dismiss", "on_close"),
-    ("tooltip.rs", "on_focus", "open_on_focus"),
-    ("tree.rs", "on_activate", "on_submit"),
-];
-
-/// Each `pub fn on_…(` as (file, name).
-fn event_methods() -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for (file, text) in code() {
-        for line in text.lines() {
-            let Some(rest) = line.trim_start().strip_prefix("pub fn on_") else {
-                continue;
-            };
-            let name: String = rest
-                .chars()
-                .take_while(|c| *c == '_' || c.is_ascii_alphanumeric())
-                .collect();
-            out.push((file.clone(), format!("on_{name}")));
-        }
-    }
-    out
-}
 
 #[test]
-fn events_are_named_as_the_contract_says() {
-    let mut wrong = Vec::new();
-    for (file, name) in event_methods() {
-        let old = EVENTS_NOT_YET
-            .iter()
-            .any(|(f, n, _)| *f == file && *n == name);
-        if !EVENTS.contains(&name.as_str()) && !old {
-            wrong.push(format!("{file}: {name}"));
-        }
-    }
+fn the_contract_is_kept_in_every_file() {
     none(
-        "events not in docs/extend/contract.md (on_press, on_change, on_select, on_submit, …)",
-        &wrong,
+        "breaks docs/extend/contract.md",
+        &contract::broken_in(&contract::every_file()),
     );
 }
 
 #[test]
 fn events_brought_to_the_contract_come_off_the_old_list() {
-    let methods = event_methods();
-    let gone: Vec<String> = EVENTS_NOT_YET
+    let events = contract::events_in(&contract::every_file());
+    let gone: Vec<String> = contract::EVENTS_NOT_YET
         .iter()
-        .filter(|(file, name, _)| !methods.iter().any(|(f, n)| f == file && n == name))
+        .filter(|(file, name, _)| !events.iter().any(|(f, n)| f == file && n == name))
         .map(|(file, name, now)| format!("{file}: {name} (now {now}?): take it off EVENTS_NOT_YET"))
         .collect();
     none("old event names no longer there", &gone);
 }
 
-/// The options of docs/extend/contract.md: each, wherever it's offered,
-/// takes the same.
+/// A component's own tests check the contract: `tests/NAME.rs` calls
+/// `contract!`.
 #[test]
-fn shared_options_take_the_same_everywhere() {
-    let shapes = [
-        (
-            "variant",
-            "pub fn variant(mut self, variant: Variant) -> Self {",
-        ),
-        (
-            "border",
-            "pub fn border(mut self, border: Border) -> Self {",
-        ),
-        (
-            "title",
-            "pub fn title(mut self, title: impl Into<String>) -> Self {",
-        ),
-        ("id", "pub fn id(mut self, id: impl Into<String>) -> Self {"),
-        (
-            "disabled",
-            "pub fn disabled(mut self, disabled: bool) -> Self {",
-        ),
-    ];
-    let mut wrong = Vec::new();
-    for (file, text) in code() {
-        for (n, line) in text.lines().enumerate() {
-            let line = line.trim();
-            for (name, shape) in shapes {
-                if line.starts_with(&format!("pub fn {name}(")) && line != shape {
-                    wrong.push(format!("{file}:{}: {line} (the contract: {shape})", n + 1));
-                }
-            }
+fn each_components_tests_check_the_contract() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut missing = Vec::new();
+    let mut listed_but_done = Vec::new();
+    let Ok(entries) = std::fs::read_dir(root.join("tests")) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned) else {
+            continue;
+        };
+        let component = root.join("src").join(format!("{name}.rs")).exists()
+            || root.join("src").join(&name).join("mod.rs").exists();
+        if !component || path.extension().is_none_or(|e| e != "rs") {
+            continue;
+        }
+        let checks = std::fs::read_to_string(&path).is_ok_and(|t| t.contains("contract!("));
+        let excused = CONTRACT_NOT_TESTED_YET.contains(&name.as_str());
+        if !checks && !excused {
+            missing.push(format!("tests/{name}.rs"));
+        }
+        if checks && excused {
+            listed_but_done.push(format!("{name}: take it off CONTRACT_NOT_TESTED_YET"));
         }
     }
-    none("shared options taking something else", &wrong);
-}
-
-/// Every public component has `key` and `hidden`, from `common_options!`.
-#[test]
-fn public_components_have_the_common_options() {
-    // Containers that place other components rather than being one.
-    let not_components = ["Layers", "Toasts"];
-    let mut wrong = Vec::new();
-    for (file, text) in code() {
-        for line in text.lines() {
-            let Some(rest) = line.strip_prefix("impl From<") else {
-                continue;
-            };
-            let Some(name) = rest.strip_suffix("> for Element {") else {
-                continue;
-            };
-            let public = text.contains(&format!("pub struct {name} {{"))
-                || text.contains(&format!("pub struct {name};"));
-            if public && !not_components.contains(&name) && !text.contains("common_options!()") {
-                wrong.push(format!("{file}: {name}"));
-            }
-        }
-    }
-    none("public components without common_options!()", &wrong);
+    none("component tests without contract!(\"NAME\", …)", &missing);
+    none("components that check it now", &listed_but_done);
 }

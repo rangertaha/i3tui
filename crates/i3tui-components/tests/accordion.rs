@@ -5,6 +5,16 @@
 mod support;
 use support::app;
 
+#[path = "support/contract.rs"]
+#[allow(dead_code)]
+mod contract;
+use contract::contract;
+
+contract!(
+    "accordion",
+    Accordion::new().item("One", Text::new("first"))
+);
+
 use std::cell::RefCell;
 use std::rc::Rc;
 

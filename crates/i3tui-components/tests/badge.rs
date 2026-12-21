@@ -5,6 +5,13 @@
 mod support;
 use support::app;
 
+#[path = "support/contract.rs"]
+#[allow(dead_code)]
+mod contract;
+use contract::contract;
+
+contract!("badge", Badge::new("new"));
+
 use i3tui_components::Badge;
 use i3tui_theme::Variant;
 
