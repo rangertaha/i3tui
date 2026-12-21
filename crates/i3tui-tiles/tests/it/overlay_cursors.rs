@@ -257,6 +257,15 @@ mod random {
     }
 
     impl World {
+        /// How many of the overlay's rows are drawn, each a place to click.
+        fn row_count(&self) -> usize {
+            self.m
+                .hit_areas()
+                .into_iter()
+                .filter(|hit| hit.target.starts_with("Overlay(Row("))
+                .count()
+        }
+
         fn open(&mut self, which: &str) {
             match which {
                 "explore" => self.m.explore(self.dir.path().to_path_buf()),
@@ -406,6 +415,7 @@ mod random {
                 let (w, h) = world.size;
                 let (before, _) = draw(&mut world.m, w, h);
                 let was_on = row_on_text(&world.m, &before);
+                let was_on_a_row = matches!(step, Step::Click(nth) if world.row_count() > *nth);
                 world.run(step);
                 let (w, h) = world.size;
                 let (buf, cursor) = draw(&mut world.m, w, h);
@@ -449,7 +459,14 @@ mod random {
                 if was_open && !world.m.overlay_open() {
                     // Closed: nothing of it drawn, and no colours left.
                     prop_assert_eq!(world.m.drawn_row_on(), None, "{}, step {} {:?}: a row on, closed", which, at, step);
-                    prop_assert_eq!(*world.m.theme(), theme, "{}, step {} {:?}: the theme", which, at, step);
+                    // Closed by Esc or a click off its rows, nothing ran, so
+                    // the theme is as it was. Enter or a row clicked runs
+                    // what it shows, and a command may set the theme.
+                    let ran_nothing = matches!(step, Step::Esc)
+                        || matches!(step, Step::Click(_)) && !was_on_a_row;
+                    if ran_nothing {
+                        prop_assert_eq!(*world.m.theme(), theme, "{}, step {} {:?}: the theme", which, at, step);
+                    }
                 }
             }
         }

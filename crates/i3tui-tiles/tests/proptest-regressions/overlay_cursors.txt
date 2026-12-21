@@ -7,3 +7,4 @@
 cc ff7a52d8308034a457e97f4040d565b5517a4c37567915d9480a315213ce3898 # shrinks to which = 2, steps = [Key(15), Enter]
 cc 127077c325b4b67bb416c5d1adb6d292e03f0db2e5856645d1c5b7fb2aeafba2 # shrinks to which = 10, steps = [Type(0), Key(13), Open, Wheel(false), Close(0)]
 cc ad775ece486fa9e3b30965896ce6d34fd819153d1f2cfcf76d93ed49e41794c4 # shrinks to which = 10, steps = [Type(0), Key(2), Key(3), Open, Close(0)]
+cc 39424a37832d33d5baabf228555503ce674b903af1e662545567c7af4f0ef39e # shrinks to which = 10, steps = [Key(18), Key(3), Type(0), Click(1)]
