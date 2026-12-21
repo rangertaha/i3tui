@@ -83,6 +83,9 @@ const KEPT: &[(&str, &str)] = &[
     // Handed the theme before every draw, and passed on to the hosted
     // tree when it changed: the last handed, and the tree's copy of it.
     ("component_pane.rs", "handed: Option<Theme>"),
+    // Chrome drawn as components: handed tiling's theme on every draw,
+    // and passed on to the tree when it changed.
+    ("chrome/hosted.rs", "theme: RefCell<i3tui_theme::Theme>"),
     (
         "component_pane.rs",
         "theme: RefCell<Option<i3tui_theme::Theme>>",
@@ -93,6 +96,8 @@ const KEPT: &[(&str, &str)] = &[
     ("compact.rs", "colour: Color"),
     ("text.rs", "style: Style"),
     ("chrome/statusline.rs", "mode: Option<(String, Style)>"),
+    ("chrome/whichkey.rs", "key: ratatui::style::Style"),
+    ("chrome/whichkey.rs", "label: ratatui::style::Style"),
     // The test kit's record of the themes a run put in force, to find
     // a cell left in one gone.
     ("testing.rs", "tagged: HashSet<Color>"),

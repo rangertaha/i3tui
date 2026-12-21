@@ -137,7 +137,10 @@ fn keys_pending_stay_on_the_command_line_under_their_panel() {
     let shown = screen(&mut m, 60, 12);
     let rows: Vec<&str> = shown.lines().collect();
     assert_eq!(rows.last().copied(), Some("!…"), "{shown}");
-    assert!(rows[10].contains("take text"), "{shown}");
+    // The panel ends right above it: its frame's last row, its keys over
+    // that.
+    assert!(rows[10].starts_with('▁'), "{shown}");
+    assert!(rows[9].contains("take text"), "{shown}");
 }
 
 #[test]

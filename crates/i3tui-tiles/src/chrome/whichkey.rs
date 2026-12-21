@@ -9,8 +9,8 @@ use super::Canvas;
 use std::collections::BTreeMap;
 
 use ratatui::layout::{Position, Rect};
-use ratatui::text::{Line, Span};
 
+use super::hosted::Hosted;
 use super::{Flow, Overlay};
 use crate::app::App;
 use crate::config::Leader;
@@ -49,16 +49,14 @@ fn key_name(key: Key) -> String {
 const CELL_MOST: u16 = 40;
 const CELL_LEAST: u16 = 18;
 
-/// A which-key panel across the whole terminal, above the command line,
-/// as neovim's: a rule carrying `title` (the keys pressed so far), then
-/// each key that can follow and what it does, in columns as wide as the
-/// longest label needs. The leader's, and a pane's after a prefix, an
-/// operator or a count. It rises from the command line: `rise`, from 0
-/// to 1, is how much of it shows, its top first.
-pub(crate) fn panel(
+/// A which-key panel, the leader's or a pane's keys pending: a Slider
+/// that slides up from above the command line, over the tiling, its
+/// title the keys pressed so far and how to leave, its rows the keys that
+/// can follow, in as many columns as fit.
+pub(crate) fn panel<A: App>(
+    manager: &Manager<A>,
     title: &str,
     rows: &[(String, String)],
-    rise: f32,
     screen: &Screen,
     theme: &Theme,
     buf: &mut Canvas<'_>,
@@ -73,74 +71,118 @@ pub(crate) fn panel(
     } else {
         screen.tiling
     };
-    let widest = rows
-        .iter()
-        .map(|(key, label)| {
-            i3tui_text::cells::width(key).count() + i3tui_text::cells::width(label).count() + 4
-        })
-        .max()
-        .unwrap_or(0);
-    let cell = cells(widest)
-        .clamp(CELL_LEAST, CELL_MOST)
-        .min(tiling.width.max(1));
-    let columns = (tiling.width / cell).max(1);
-    let lines = cells(rows.len()).div_ceil(columns).max(1);
-    let full = (lines + 1).min(tiling.height);
-    // Risen so far: the top rows of the panel, at the bottom of the tiling.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a share of a height that fits in u16"
-    )]
-    let height = ((f32::from(full) * rise.clamp(0.0, 1.0)).ceil() as u16).clamp(1, full.max(1));
-    // No tiling rows, no panel: never over the command line's row (nor
-    // a row above the tiling's first).
+    let model = WhichPanel::new(title, rows, tiling.width);
+    // Its frame and title take three rows besides the keys'.
+    let full = (model.lines + 3).min(tiling.height);
     if full == 0 {
         return;
     }
     let area = buf.place(Rect::new(
         tiling.x,
-        tiling.y + tiling.height - height,
+        tiling.y + tiling.height - full,
         tiling.width,
-        height,
+        full,
     ));
     if area.is_empty() {
         return;
     }
-    crate::text::clear(buf, area);
-    buf.set_style(area, theme.on_bar());
-    // The rule: the panel's own edge, across the terminal.
-    let label = format!("─ {title} · Esc cancels · Backspace back ");
-    let rule = format!(
-        "{label}{}",
-        "─".repeat(
-            usize::from(area.width).saturating_sub(i3tui_text::cells::width(&label).count())
-        )
-    );
-    let header = Line::from(Span::styled(
-        rule,
-        Theme::coloured(theme.focused).patch(theme.bar),
-    ));
-    crate::text::put_line(buf, area.x, area.y, &header, area.width);
-    for (index, (key, label)) in rows.iter().enumerate() {
-        let index = cells(index);
-        let (column, row) = (index % columns, index / columns);
-        if row + 1 >= height {
-            break;
+    let smooth = manager.smooth();
+    let mut host = manager.which_panel.borrow_mut();
+    let host = host.get_or_insert_with(|| {
+        // Drawn closed first, so it slides in from there.
+        let mut host = Hosted::new(WhichPanel::tree, model.clone().closed());
+        host.draw(area, theme, smooth, buf);
+        host
+    });
+    host.set(model);
+    host.draw(area, theme, smooth, buf);
+}
+
+/// What the panel shows: its title, the keys and what each does, laid
+/// in columns of `cell` cells, `lines` rows of them.
+#[derive(Clone, PartialEq)]
+pub(crate) struct WhichPanel {
+    title: String,
+    rows: Vec<(String, String)>,
+    cell: u16,
+    lines: u16,
+    open: bool,
+}
+
+impl WhichPanel {
+    fn new(title: &str, rows: &[(String, String)], width: u16) -> Self {
+        // Inside the Slider's frame and its padding.
+        let inside = width.saturating_sub(4).max(1);
+        let widest = rows
+            .iter()
+            .map(|(key, label)| {
+                i3tui_text::cells::width(key).count() + i3tui_text::cells::width(label).count() + 4
+            })
+            .max()
+            .unwrap_or(0);
+        let cell = cells(widest).clamp(CELL_LEAST, CELL_MOST).min(inside);
+        let columns = (inside / cell).max(1);
+        Self {
+            title: format!("{title} · Esc cancels · Backspace back"),
+            rows: rows.to_vec(),
+            cell,
+            lines: cells(rows.len()).div_ceil(columns).max(1),
+            open: true,
         }
-        let line = Line::from(vec![
-            Span::styled(
-                format!(" {key} "),
-                Theme::coloured(theme.focused).patch(theme.bar),
-            ),
-            Span::styled(
-                CellStr::new(label).fit(
-                    usize::from(cell).saturating_sub(i3tui_text::cells::width(key).count() + 3),
-                ),
-                theme.plain().patch(theme.bar),
-            ),
-        ]);
-        crate::text::put_line(buf, area.x + column * cell, area.y + 1 + row, &line, cell);
+    }
+
+    fn closed(mut self) -> Self {
+        self.open = false;
+        self
+    }
+
+    fn tree(&self) -> i3tui_kernel::Element {
+        i3tui_components::Slider::new(i3tui_kernel::component(key_grid, self.clone()))
+            .title(self.title.clone())
+            .edge(i3tui_components::Edge::Bottom)
+            .share(100)
+            .open(self.open)
+            .into()
+    }
+}
+
+/// The keys in columns, in the theme as it draws.
+// A function component takes its props by reference.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn key_grid(cx: &mut i3tui_kernel::Cx, panel: &WhichPanel) -> i3tui_kernel::Element {
+    let theme = i3tui_theme::use_theme(cx);
+    let style = |role| ratatui::style::Style::new().fg(theme.colour(role));
+    i3tui_kernel::leaf(KeyGrid {
+        panel: panel.clone(),
+        key: style(i3tui_theme::Role::Focused),
+        label: style(i3tui_theme::Role::Text),
+    })
+}
+
+/// The keys in columns, each its key in the accent and what it does.
+#[derive(Clone, PartialEq)]
+struct KeyGrid {
+    panel: WhichPanel,
+    key: ratatui::style::Style,
+    label: ratatui::style::Style,
+}
+
+impl i3tui_kernel::Draw for KeyGrid {
+    fn draw(&self, c: &mut i3tui_kernel::Canvas<'_>, _: &i3tui_kernel::DrawCx) {
+        let p = &self.panel;
+        let width = c.area().width;
+        let cell = p.cell.min(width.max(1));
+        let columns = (width / cell).max(1);
+        for (index, (key, label)) in p.rows.iter().enumerate() {
+            let index = cells(index);
+            let (column, row) = (index % columns, index / columns);
+            let x = column * cell;
+            let key_text = format!(" {key} ");
+            let took = c.text((x, row), &CellStr::new(&key_text), self.key).get();
+            let room = usize::from(cell.saturating_sub(took));
+            let label = CellStr::new(label).fit(room.saturating_sub(1)).to_string();
+            c.text((x + took, row), &CellStr::new(&label), self.label);
+        }
     }
 }
 
@@ -427,9 +469,9 @@ impl<A: App> Overlay<A> for WhichKey {
                 .unwrap_or_default()
         };
         panel(
+            manager,
             &format!("SPC{path}{}", self.tab_line()),
             &rows,
-            manager.panel_rise(),
             screen,
             theme,
             buf,

@@ -21,6 +21,7 @@ pub(crate) mod explorer;
 pub(crate) mod frame;
 pub mod fuzzy;
 pub(crate) mod help;
+pub(crate) mod hosted;
 pub(crate) mod list;
 pub(crate) mod map;
 pub(crate) mod menu;

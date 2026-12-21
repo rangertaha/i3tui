@@ -680,6 +680,10 @@ pub struct Manager<A: App = NoApp> {
     /// When the which-key panel (the leader's or a pane's) was first
     /// drawn, while it shows: how far it has risen.
     pub(crate) panel_since: Option<std::time::Instant>,
+    /// The which-key panel's components while it shows.
+    pub(crate) which_panel: std::cell::RefCell<
+        Option<crate::chrome::hosted::Hosted<crate::chrome::whichkey::WhichPanel>>,
+    >,
     /// The edge a focus key ran into (no pane that way): the pane it
     /// was pressed on, the side, and when, lit while the key is held
     /// (its repeats light it again).
@@ -815,6 +819,7 @@ impl<A: App> Manager<A> {
             histories: BoundedMap::new(HISTORIES, Evict::LeastRecent),
             beside: BTreeMap::new(),
             panel_since: None,
+            which_panel: std::cell::RefCell::new(None),
             edge_flash: None,
             exploded: false,
             resizing: false,
@@ -1195,6 +1200,11 @@ impl<A: App> Manager<A> {
             || self.overlay.as_ref().is_some_and(|overlay| overlay.stale())
             || self.panes.values().any(|pane| pane.instance.stale())
             || self.running_due()
+    }
+
+    /// Whether panels move in steps (the host's `smooth`), or at once.
+    pub(crate) const fn smooth(&self) -> bool {
+        self.smooth
     }
 
     /// Sets whether a which-key panel rises in steps or shows at once.

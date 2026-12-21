@@ -375,7 +375,7 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
 /// Tiling's selected colour is a chip's, bright with dark text on it. The
 /// kernel's is a ground the theme's text sits on, so it's mixed towards
 /// the ground until the text reads on it.
-fn kernel_theme(theme: &Theme) -> i3tui_theme::Theme {
+pub(crate) fn kernel_theme(theme: &Theme) -> i3tui_theme::Theme {
     i3tui_theme::Role::all().fold(i3tui_theme::Theme::default(), |kernel, role| {
         let colour = match role {
             i3tui_theme::Role::Selected => readable_ground(theme),

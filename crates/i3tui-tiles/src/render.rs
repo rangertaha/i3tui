@@ -194,6 +194,19 @@ impl<A: App> Manager<A> {
         }
     }
 
+    /// Times a which-key panel from when it first shows, and lets its
+    /// components go once it's gone, so the next one slides in again.
+    fn time_panel(&mut self, rising: bool) {
+        match (rising, self.panel_since) {
+            (true, None) => self.panel_since = Some(std::time::Instant::now()),
+            (false, Some(_)) => {
+                self.panel_since = None;
+                *self.which_panel.borrow_mut() = None;
+            }
+            _ => {}
+        }
+    }
+
     /// Draws the whole screen into `area` of `buf`; gives where the text
     /// cursor is, when a line of text is being typed.
     pub fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<Position> {
@@ -271,16 +284,11 @@ impl<A: App> Manager<A> {
         };
         let rising =
             pending.is_some() || self.overlay.as_ref().is_some_and(|overlay| overlay.rises());
-        match (rising, self.panel_since) {
-            (true, None) => self.panel_since = Some(std::time::Instant::now()),
-            (false, Some(_)) => self.panel_since = None,
-            _ => {}
-        }
+        self.time_panel(rising);
         // A pane's keys pending past `timeoutlen`: what can follow.
         if let Some((title, rows)) = pending {
-            let rise = self.panel_rise();
             on_canvas(buf, area, None, |canvas| {
-                crate::chrome::whichkey::panel(&title, &rows, rise, &screen, &theme, canvas);
+                crate::chrome::whichkey::panel(self, &title, &rows, &screen, &theme, canvas);
             });
         }
         // The focused pane's text cursor, where it types (a cell being
