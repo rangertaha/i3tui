@@ -5,3 +5,5 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc c600d085448757fb35144549a6726e640ba082c134ba570b22a336d2986f40e9 # shrinks to ops = [Sort(Some((1, false))), Rows([(Some(1), Object {"s": Number(-0.0)})]), Upsert([(Some(1), Object {"s": Number(0)}), (None, Object {"s": Number(0)})])]
+cc 898be68a7fe7d07014110ce136c8ba15c41b557872956ce7f0c0c21a6ae9bc9f # shrinks to ops = [Sort(Some((0, false))), Upsert([(None, Object {}), (None, Object {}), (None, Object {"n": Number(-0.0)})])]
+cc fd3e32a666d83c0f1c6f9fa9b00dbd7dd9990c52451b257e2919964320406f31 # shrinks to ops = [Upsert([(Some(6), Object {})]), Upsert([(None, Object {}), (None, Object {})]), Sort(Some((0, false))), Upsert([(Some(6), Object {"n": Number(-0.0)})])]

@@ -480,9 +480,14 @@ pub struct Model {
     /// The rows' places in `rows`, in the order shown. A row whose sort
     /// field changed moves on its own; the whole order is made again
     /// only when it's stale.
-    sorted: Vec<usize>,
-    /// Each row's place in `sorted`, by its place in `rows`.
+    sorted: VecDeque<usize>,
+    /// Each row's place in `sorted` and `place_base`, by its place in
+    /// `rows`. Read with [`Model::place_at`].
     places: Vec<usize>,
+    /// What a place is counted from: lowered as a row goes in near the
+    /// top, so the rows below keep their numbers and only those above
+    /// it are numbered again (a feed newest first adds at no cost).
+    place_base: usize,
     /// Each row's sort key, by its place in `rows`, read once a change.
     /// Empty with no sort.
     keys: Vec<SortKey>,
@@ -1054,9 +1059,16 @@ impl Model {
     fn append(&mut self, added: &[usize]) {
         self.places.resize(self.rows.len(), 0);
         for &at in added {
-            self.places[at] = self.sorted.len();
-            self.sorted.push(at);
+            self.places[at] = self.sorted.len().wrapping_add(self.place_base);
+            self.sorted.push_back(at);
         }
+    }
+
+    /// The place in `sorted` of the row at `at` in `rows`.
+    fn place_at(&self, at: usize) -> Option<usize> {
+        self.places
+            .get(at)
+            .map(|stamp| stamp.wrapping_sub(self.place_base))
     }
 
     /// Holds the order: rows that change keep their places and new rows
@@ -1130,27 +1142,54 @@ impl Model {
         let mut out: Vec<usize> = moved
             .iter()
             .filter(|&&at| at < old)
-            .map(|&at| self.places[at])
+            .filter_map(|&at| self.place_at(at))
             .collect();
         out.sort_unstable_by(|a, b| b.cmp(a));
-        let mut lowest = out.last().copied().unwrap_or(self.sorted.len());
+        self.places.resize(self.rows.len(), 0);
         for place in out {
             self.sorted.remove(place);
+            self.closed_at(place);
         }
         for at in moved {
             let to = self.sorted.partition_point(|&o| self.before(o, at));
             self.sorted.insert(to, at);
-            lowest = lowest.min(to);
+            self.opened_at(to);
         }
-        self.places.resize(self.rows.len(), 0);
-        self.renumber(lowest, usize::MAX);
+    }
+
+    /// The places made right again after a row went in at `to`: those
+    /// above it moved up by one with the base, or those from it on
+    /// numbered again, whichever are fewer.
+    fn opened_at(&mut self, to: usize) {
+        let len = self.sorted.len();
+        if to < len / 2 {
+            self.place_base = self.place_base.wrapping_sub(1);
+            self.renumber(0, to);
+        } else {
+            self.renumber(to, usize::MAX);
+        }
+    }
+
+    /// The places made right again after the row at `place` went out:
+    /// those above it moved down by one with the base, or those from it
+    /// on numbered again, whichever are fewer.
+    fn closed_at(&mut self, place: usize) {
+        let len = self.sorted.len();
+        if place < len / 2 {
+            self.place_base = self.place_base.wrapping_add(1);
+            if let Some(last) = place.checked_sub(1) {
+                self.renumber(0, last);
+            }
+        } else {
+            self.renumber(place, usize::MAX);
+        }
     }
 
     /// `places` made right again for `sorted[from..=to]`, as much of it
     /// as there is.
     fn renumber(&mut self, from: usize, to: usize) {
         for place in from..to.saturating_add(1).min(self.sorted.len()) {
-            self.places[self.sorted[place]] = place;
+            self.places[self.sorted[place]] = place.wrapping_add(self.place_base);
         }
     }
 
@@ -1406,7 +1445,7 @@ impl Model {
     #[must_use]
     pub fn sorted_place(&self, key: &str) -> Option<usize> {
         let at = self.at(key)?;
-        self.places.get(at).copied()
+        self.place_at(at)
     }
 
     /// The key of the row shown `n`th, as last sorted ([`Model::resort`]).
@@ -1432,10 +1471,10 @@ impl Model {
     pub fn rows(&mut self, from: usize, count: usize) -> Vec<&Row> {
         self.resort();
         let rows = &self.rows;
+        let from = from.min(self.sorted.len());
+        let to = from.saturating_add(count).min(self.sorted.len());
         self.sorted
-            .iter()
-            .skip(from)
-            .take(count)
+            .range(from..to)
             .filter_map(|at| rows.get(*at))
             .collect()
     }
@@ -1459,6 +1498,7 @@ impl Model {
             let up = self.sort.as_ref().is_none_or(|(_, up)| *up);
             let keys = &self.keys;
             self.sorted
+                .make_contiguous()
                 .sort_unstable_by(|&a, &b| compare(&keys[a], &keys[b], up).then(a.cmp(&b)));
         }
         self.places = vec![0; self.sorted.len()];
@@ -2406,6 +2446,7 @@ mod incremental {
         Hold(bool),
         Release,
         Schema(bool),
+        Keep(Option<u8>),
     }
 
     fn cell() -> impl Strategy<Value = Value> {
@@ -2459,6 +2500,7 @@ mod incremental {
             2 => any::<bool>().prop_map(Op::Hold),
             1 => Just(Op::Release),
             1 => any::<bool>().prop_map(Op::Schema),
+            1 => proptest::option::of(1u8..6).prop_map(Op::Keep),
         ]
     }
 
@@ -2500,12 +2542,12 @@ mod incremental {
         let n = model.rows.len();
         prop_assert_eq!(model.index.len(), n);
         for (at, row) in model.rows.iter().enumerate() {
-            prop_assert_eq!(model.index.get(&row.key), Some(&at));
+            prop_assert_eq!(model.at(&row.key), Some(at));
         }
         prop_assert_eq!(model.sorted.len(), n);
         prop_assert_eq!(model.places.len(), n);
         for (place, &at) in model.sorted.iter().enumerate() {
-            prop_assert_eq!(model.places[at], place);
+            prop_assert_eq!(model.place_at(at), Some(place));
         }
         if model.hold != Hold::Drifted {
             prop_assert_eq!(&model.sorted, &rebuilt(model));
@@ -2552,6 +2594,7 @@ mod incremental {
                     Op::Schema(time) => {
                         let _ = model.apply(&schema(time), "12:00:00");
                     }
+                    Op::Keep(most) => model.keep_last(most.map(usize::from)),
                 }
                 if upserted {
                     let mut new: Vec<String> = model
@@ -2561,6 +2604,9 @@ mod incremental {
                         .filter(|key| !before.contains(key))
                         .collect();
                     let mut said = model.new_keys();
+                    // A new row can go at once, the oldest when it keeps
+                    // only its newest.
+                    said.retain(|key| model.has_row(key));
                     new.sort();
                     said.sort();
                     prop_assert_eq!(said, new);
