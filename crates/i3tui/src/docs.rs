@@ -60,6 +60,7 @@ pages! {
     components_sparks => "components/sparks.md",
     components_spinner => "components/spinner.md",
     components_table => "components/table.md",
+    components_data_table => "components/data-table.md",
     components_terminal => "components/terminal.md",
     components_ticker_tape => "components/ticker-tape.md",
     components_timeline => "components/timeline.md",

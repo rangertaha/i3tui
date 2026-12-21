@@ -104,6 +104,14 @@ name = "badge-variants"
 path = "examples/badge/variants.rs"
 
 [[example]]
+name = "data_table-million"
+path = "examples/data_table/million.rs"
+
+[[example]]
+name = "data_table-slow"
+path = "examples/data_table/slow.rs"
+
+[[example]]
 name = "breadcrumb-folded"
 path = "examples/breadcrumb/folded.rs"
 

@@ -25,12 +25,12 @@ use i3tui_text::cells::width;
 /// its colours.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
-    key: String,
-    name: String,
-    kind: &'static str,
-    width: Option<u16>,
-    fill: bool,
-    priority: u8,
+    pub(crate) key: String,
+    pub(crate) name: String,
+    pub(crate) kind: &'static str,
+    pub(crate) width: Option<u16>,
+    pub(crate) fill: bool,
+    pub(crate) priority: u8,
     trend: bool,
     sign: bool,
     tone: Option<Tone>,

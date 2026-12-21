@@ -1,0 +1,108 @@
+# DataTable
+
+Rows that live in a service, asked for a page at a time as you scroll. A table of a million rows holds only the few hundred around the view: the rows in view and half a page either side are fetched in the background, and those not in yet show as `…` until they are. Where a [StreamTable](table.md) takes rows streamed in from scripts, services and plug-ins, a DataTable asks a source for the rows it needs.
+
+## Example
+
+```rust
+# use i3tui::components::{Column, DataTable, MemorySource};
+# use serde_json::json;
+# let _: i3tui::kernel::Element =
+DataTable::new(
+    [Column::new("Order").key("key"), Column::new("City"), Column::number("Total")],
+    MemorySource::new((0..1_000_000).map(|i| {
+        json!({"key": format!("ord-{i:07}"), "city": "Lisbon", "total": i % 500})
+    })),
+)
+.page_size(100)
+# .into();
+```
+
+## The source
+
+A source answers a `Query` with a `Page`, and takes the edits made in the table. Each call runs on the table's own thread, so it may block on a request or a database.
+
+```rust
+# use i3tui::components::{DataSource, Page, Query};
+# use serde_json::{Map, Value};
+struct Orders;
+
+impl DataSource for Orders {
+    fn query(&self, query: &Query) -> Result<Page, String> {
+        // query.sort, query.filters, query.search, query.offset, query.limit
+        Ok(Page { rows: Vec::new(), total: 0 })
+    }
+    fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
+        Err(format!("{key} is read-only"))
+    }
+    fn insert(&self, row: &Value) -> Result<Value, String> {
+        Err("read-only".into())
+    }
+    fn delete(&self, key: &str) -> Result<(), String> {
+        Err(format!("{key} is read-only"))
+    }
+}
+```
+
+| field | what |
+|---|---|
+| `query.sort` | `Some((column key, Dir))`, or `None` for the source's own order |
+| `query.filters` | each `(column key, text)` a row's value must contain |
+| `query.search` | text any of a row's values must contain, empty for all |
+| `query.offset`, `query.limit` | the rows wanted, from 0 |
+| `Page.rows` | those rows, each an object with its key field |
+| `Page.total` | how many rows match in all, so the table knows the end |
+
+An error is a short message: the table shows it in place of the rows that page would have held. `MemorySource` keeps rows in memory and answers as a service would, for tests, examples and sets small enough to hold.
+
+## Examples
+
+<!-- examples: made by make screenshots from the component's examples -->
+
+### million
+
+`DataTable` over a million rows: only the pages around the view are fetched, as you scroll, so G goes to the last row at once. j k move, `PgUp` `PgDn` a screenful, g G the ends, the wheel three rows.
+
+![data_table million](../img/examples/data_table-million.png)
+
+`make preview C=data_table E=million`, or `make million` in `crates/i3tui-components/examples/data_table/`.
+
+### slow
+
+`DataTable` over a slow service: each page takes 300 ms, so rows show as `…` until theirs is in, and the status line says it's fetching. Hold `j` or `PgDn` to run ahead of it.
+
+![data_table slow](../img/examples/data_table-slow.png)
+
+`make preview C=data_table E=slow`, or `make slow` in `crates/i3tui-components/examples/data_table/`.
+
+<!-- /examples -->
+
+## Options
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `DataTable::new(columns, source)` | `[Column]`, `impl DataSource` |  | the columns, and where the rows live |
+| `DataTable::shared(columns, source)` | `[Column]`, `Arc<dyn DataSource>` |  | the same, with a source your code keeps a handle to |
+| `.key_field(f)` | `&str` | `key` | the field that keys a row |
+| `.page_size(n)` | `usize` | `100` | rows asked for at a time |
+| `.keep_pages(n)` | `usize` | `20` | the most pages held; the farthest from the view go first |
+| `.sorted_by(key, dir)` | `&str`, `Dir` | none | the order asked of the source |
+| `.on_select(f)` | `Fn(String)` | none | Enter on a row, with its key |
+
+Columns are a StreamTable's: text, `Column::number` (right-aligned, 10 wide) and `Column::time` (in the zone the config sets, 19 wide); a column given `.width(n)` keeps it, and the rest share what's left.
+
+## Keys
+
+| key | does |
+|---|---|
+| `j`, `Down` / `k`, `Up` | the next row, the one before |
+| `PgDn`, `PgUp` | a screenful down, up |
+| `g`, `Home` / `G`, `End` | the first row, the last |
+| `Enter` | `on_select` with the row's key |
+| the wheel | three rows |
+
+## Events
+
+| event | value | when |
+|---|---|---|
+| `on_select` | `String` (the key) | Enter on a row |

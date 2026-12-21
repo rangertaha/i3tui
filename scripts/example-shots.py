@@ -13,10 +13,11 @@ it adds before Options the first time.
 
 An example's shot line, optional:
 
-    //! shot: 80x12 keys: Tab j Return
+    //! shot: 80x12 wait: 4 keys: Tab j Return
 
-the terminal's columns and rows (80x16 if none), and the keys pressed
-before the picture, by their xdotool names.
+the terminal's columns and rows (80x16 if none), the seconds to let it
+start before the keys (1.5 if none), and the keys pressed before the
+picture, by their xdotool names.
 
 Needs Xvfb, qterminal, xdotool and ImageMagick's import.
 """
@@ -54,14 +55,18 @@ def free_display():
 
 
 def shot_line(source):
-    """The columns, rows and keys an example's shot line asks for."""
-    cols, rows, keys = 80, 16, []
+    """The columns, rows, wait and keys an example's shot line asks for."""
+    cols, rows, wait, keys = 80, 16, 1.5, []
     for line in source.splitlines():
-        m = re.match(r"//!\s*shot:\s*(\d+)x(\d+)(?:\s+keys:\s*(.*))?$", line.strip())
+        m = re.match(
+            r"//!\s*shot:\s*(\d+)x(\d+)(?:\s+wait:\s*([\d.]+))?(?:\s+keys:\s*(.*))?$",
+            line.strip(),
+        )
         if m:
             cols, rows = int(m[1]), int(m[2])
-            keys = (m[3] or "").split()
-    return cols, rows, keys
+            wait = float(m[3]) if m[3] else wait
+            keys = (m[4] or "").split()
+    return cols, rows, wait, keys
 
 
 def about(source):
@@ -156,11 +161,11 @@ class Screen:
         rows, cols = map(int, out.read_text().split())
         return 1000 / cols, 1000 / rows
 
-    def shoot(self, binary, cols, rows, keys, picture):
+    def shoot(self, binary, cols, rows, wait, keys, picture):
         cw, ch = self.cell
         size = (int(cols * cw) + 1, int(rows * ch) + 1)
         proc, window = self.open(str(binary), size)
-        time.sleep(1.5)
+        time.sleep(wait)
         for key in keys:
             self.xdo("key", "--window", window, key)
             time.sleep(0.15)
@@ -187,7 +192,7 @@ def section(name, shots):
 
 
 def write_page(name, shots):
-    page = PAGES / f"{name}.md"
+    page = PAGES / f"{name.replace('_', '-')}.md"
     if not page.exists():
         print(f"no {page.relative_to(ROOT)}: the pictures are made, no page took them")
         return
@@ -226,9 +231,9 @@ def main():
     try:
         for source, example in zip(sources, examples):
             code = source.read_text()
-            cols, rows, keys = shot_line(code)
+            cols, rows, wait, keys = shot_line(code)
             picture = PICTURES / f"{example}.png"
-            screen.shoot(ROOT / "target/debug/examples" / example, cols, rows, keys, picture)
+            screen.shoot(ROOT / "target/debug/examples" / example, cols, rows, wait, keys, picture)
             print(picture.relative_to(ROOT))
             shots.append((source.stem, about(code), picture))
     finally:

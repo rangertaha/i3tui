@@ -14,7 +14,8 @@ Every component is a container. You build one with plain Rust builders, nest it 
 - [Navbar](navbar.md): the bar across the top of an app
 - [Nav and tabs](nav-tabs.md): a row of tabs that switches the view
 - [List](list.md): live rows, one field shown, to watch, search and act on
-- [Table](table.md): rows and columns, sorted, filtered, virtualized
+- [StreamTable](table.md): rows streamed in from scripts, services and plug-ins, sorted, filtered, virtualized
+- [DataTable](data-table.md): rows that live in a service, a page at a time as you scroll
 - [Placeholder](placeholder.md): the shape of content while it loads
 - [Progress](progress.md): how far a task has got
 - [Spinner](spinner.md): work going on
@@ -92,6 +93,7 @@ navbar
 nav-tabs
 list
 table
+data-table
 placeholder
 progress
 spinner

@@ -32,7 +32,7 @@ changed: ## Lint and test only the crates changed since main, quietly (the whole
 
 component: ## One component's lint, tests and docs pictures, in seconds (C=file_browser)
 	@test -n "$(C)" || { echo "make component C=NAME, NAME as in crates/i3tui-components/src/NAME.rs"; exit 2; }
-	@test -f crates/i3tui-components/src/$(C).rs || { echo "no crates/i3tui-components/src/$(C).rs"; exit 2; }
+	@test -f crates/i3tui-components/src/$(C).rs || test -f crates/i3tui-components/src/$(C)/mod.rs || { echo "no crates/i3tui-components/src/$(C).rs or $(C)/mod.rs"; exit 2; }
 	$(CARGO) clippy -q -p i3tui-components --all-targets --all-features -- -D warnings
 	$(CARGO) test -q -p i3tui-components --all-features --lib -- $(C)::
 	@if [ -f crates/i3tui-components/tests/$(C).rs ]; then \

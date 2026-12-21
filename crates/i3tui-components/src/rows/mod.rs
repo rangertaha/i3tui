@@ -7,7 +7,7 @@ mod actions;
 mod engine;
 mod feed;
 mod levels;
-mod marks;
+pub(crate) mod marks;
 mod menu;
 mod out;
 mod window;

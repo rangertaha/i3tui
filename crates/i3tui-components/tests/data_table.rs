@@ -1,0 +1,207 @@
+//! The data table: each bug found in it, or way it was asked to work,
+//! kept with its test. `make component C=data_table` runs these.
+
+#[path = "support/app.rs"]
+mod support;
+use support::{app, frames_until};
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use i3tui_components::{Column, DataSource, DataTable, Dir, MemorySource, Page, Query};
+use i3tui_kernel::KeyCode;
+use serde_json::{Map, Value, json};
+
+/// `n` rows, `key` and `n` from 0.
+fn numbers(n: usize) -> MemorySource {
+    MemorySource::new(
+        (0..n).map(|i| json!({"key": format!("k{i}"), "n": i, "name": format!("row {i}")})),
+    )
+}
+
+fn columns() -> [Column; 2] {
+    [Column::new("Name"), Column::number("N")]
+}
+
+/// A source that counts the rows it hands out.
+struct Counting {
+    inner: MemorySource,
+    rows: Arc<AtomicUsize>,
+}
+
+impl DataSource for Counting {
+    fn query(&self, query: &Query) -> Result<Page, String> {
+        let page = self.inner.query(query)?;
+        self.rows.fetch_add(page.rows.len(), Ordering::SeqCst);
+        Ok(page)
+    }
+    fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
+        self.inner.update(key, changes)
+    }
+    fn insert(&self, row: &Value) -> Result<Value, String> {
+        self.inner.insert(row)
+    }
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+}
+
+/// A source whose every query fails.
+struct Down;
+
+impl DataSource for Down {
+    fn query(&self, _: &Query) -> Result<Page, String> {
+        Err("the service is down".into())
+    }
+    fn update(&self, _: &str, _: &Map<String, Value>) -> Result<Value, String> {
+        Err("down".into())
+    }
+    fn insert(&self, _: &Value) -> Result<Value, String> {
+        Err("down".into())
+    }
+    fn delete(&self, _: &str) -> Result<(), String> {
+        Err("down".into())
+    }
+}
+
+/// A source that answers only once let go.
+struct Held {
+    inner: MemorySource,
+    gate: Arc<Mutex<()>>,
+}
+
+impl DataSource for Held {
+    fn query(&self, query: &Query) -> Result<Page, String> {
+        let _open = self.gate.lock().unwrap_or_else(PoisonError::into_inner);
+        self.inner.query(query)
+    }
+    fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
+        self.inner.update(key, changes)
+    }
+    fn insert(&self, row: &Value) -> Result<Value, String> {
+        self.inner.insert(row)
+    }
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+}
+
+/// The first rows show once their page is in, with where you are.
+#[test]
+fn the_first_rows_show_with_where_you_are() {
+    let mut t = app(DataTable::new(columns(), numbers(100_000)), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of 100,000"), "{}", t.screen());
+    let screen = t.screen();
+    assert!(
+        screen.contains("Name") && screen.contains("row 0") && screen.contains("row 5"),
+        "{screen}"
+    );
+}
+
+/// Going to the end of a hundred thousand rows fetches the pages there,
+/// not the ones on the way.
+#[test]
+fn the_end_of_a_long_table_fetches_only_the_pages_there() {
+    let rows = Arc::new(AtomicUsize::new(0));
+    let source = Counting {
+        inner: numbers(100_000),
+        rows: Arc::clone(&rows),
+    };
+    let mut t = app(DataTable::new(columns(), source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('G'));
+    assert!(frames_until(&mut t, "row 99999"), "{}", t.screen());
+    assert!(
+        t.screen().contains("row 100,000 of 100,000"),
+        "{}",
+        t.screen()
+    );
+    let fetched = rows.load(Ordering::SeqCst);
+    assert!(fetched <= 400, "fetched {fetched} rows");
+}
+
+/// Moving down past the view scrolls it, and the wheel moves three rows.
+#[test]
+fn the_cursor_scrolls_the_view() {
+    let mut t = app(DataTable::new(columns(), numbers(1_000)), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for _ in 0..10 {
+        t.press(KeyCode::Char('j'));
+    }
+    assert!(frames_until(&mut t, "row 11 of 1,000"), "{}", t.screen());
+    assert!(
+        t.screen().contains("row 10") && !t.screen().contains("row 2 "),
+        "{}",
+        t.screen()
+    );
+    t.press(KeyCode::PageUp);
+    assert!(frames_until(&mut t, "row 5 of 1,000"), "{}", t.screen());
+}
+
+/// The source sorts: the table shows the order it asked for.
+#[test]
+fn the_source_sorts_as_asked() {
+    let table = DataTable::new(columns(), numbers(500)).sorted_by("n", Dir::Desc);
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "row 499"), "{}", t.screen());
+    assert!(!t.screen().contains("row 0 "), "{}", t.screen());
+}
+
+/// Enter gives the row's key.
+#[test]
+fn enter_gives_the_rows_key() {
+    let picked = Rc::new(RefCell::new(String::new()));
+    let put = Rc::clone(&picked);
+    let table =
+        DataTable::new(columns(), numbers(50)).on_select(move |key| *put.borrow_mut() = key);
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Enter);
+    assert_eq!(*picked.borrow(), "k2");
+}
+
+/// A source that fails says why in place of the rows.
+#[test]
+fn a_failing_source_says_why() {
+    let mut t = app(DataTable::new(columns(), Down), 60, 6);
+    assert!(
+        frames_until(&mut t, "the service is down"),
+        "{}",
+        t.screen()
+    );
+}
+
+/// No rows says so.
+#[test]
+fn no_rows_says_so() {
+    let mut t = app(DataTable::new(columns(), numbers(0)), 50, 6);
+    assert!(frames_until(&mut t, "no rows"), "{}", t.screen());
+}
+
+/// Rows on their way show as `…`, then as themselves.
+#[test]
+fn rows_on_their_way_show_as_placeholders() {
+    let gate = Arc::new(Mutex::new(()));
+    let closed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    let source = Held {
+        inner: numbers(30),
+        gate: Arc::clone(&gate),
+    };
+    let mut t = app(DataTable::new(columns(), source), 50, 6);
+    t.frame();
+    assert!(
+        t.screen().contains('…') && t.screen().contains("fetching"),
+        "{}",
+        t.screen()
+    );
+    drop(closed);
+    assert!(frames_until(&mut t, "row 1 of 30"), "{}", t.screen());
+    assert!(!t.screen().contains('…'), "{}", t.screen());
+}
