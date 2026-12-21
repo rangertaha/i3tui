@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Fail when a component or form page has no picture: a drawing in
-img/components/, or a screenshot of its examples in img/examples/."""
+"""Fail when a component or form page has no picture: a mockup in
+img/components/, or a drawing by the code in img/shots/."""
 import re
 import sys
 from pathlib import Path
@@ -13,7 +13,7 @@ for d in ("components", "forms"):
             continue
         refs = re.findall(r"!\[[^\]]*\]\(([^)]+\.(?:svg|png))\)", page.read_text())
         ok = any(
-            ("img/components/" in r or "img/examples/" in r) and (page.parent / r).resolve().is_file() for r in refs
+            ("img/components/" in r or "img/shots/" in r) and (page.parent / r).resolve().is_file() for r in refs
         )
         if not ok:
             bad.append(str(page.relative_to(DOCS)))

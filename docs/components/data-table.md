@@ -18,6 +18,8 @@ DataTable::new(
 # .into();
 ```
 
+![Drawn by the code](../img/shots/component-data-table.svg)
+
 ## The source
 
 A source answers a `Query` with a `Page`, and takes the edits made in the table. Each call runs on the table's own thread, so it may block on a request or a database.
@@ -59,13 +61,9 @@ An error is a short message: the table shows it in place of the rows that page w
 
 ## Examples
 
-<!-- examples: made by make screenshots from the component's examples -->
-
 ### million
 
 `DataTable` over a million orders. Only the pages around the view are fetched, so `G` goes to the last row at once, and sorting, filtering and searching are the source's to do. The rows are made on the table's own thread the first time it asks, so the screen is up at once.
-
-![data_table million](../img/examples/data_table-million.png)
 
 `make preview C=data_table E=million`, or `make million` in `crates/i3tui-components/examples/data_table/`.
 
@@ -73,11 +71,7 @@ An error is a short message: the table shows it in place of the rows that page w
 
 `DataTable` over a slow service: each answer takes 400 ms, as over a bad network. Rows show as `…` until their page is in; hold `j` or `PgDn` to run ahead of it. Sort with `s` and the rows you had stay, dimmed, until the new order comes.
 
-![data_table slow](../img/examples/data_table-slow.png)
-
 `make preview C=data_table E=slow`, or `make slow` in `crates/i3tui-components/examples/data_table/`.
-
-<!-- /examples -->
 
 ## Options
 

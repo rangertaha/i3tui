@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `make screenshots` in an example folder saves its PNGs in `target/screenshots/` and no longer writes them into the docs; the docs pages list each example and how to run it, without pictures.
 - List: `ListItem::marked(places)` draws the characters at those places bold in the accent, the letters a search matched, as the finders mark them.
 - The question before closing a pane (`confirm_kill on`) is drawn and answered by components hosted on the command line: chrome components now take keys and answer tiling through an outbox.
 - The leader's keys, and a pane's keys pending, show in a Slider that slides up above the command line, drawn as components: tiling's chrome can now host components (`i3tui-tiles` depends on `i3tui-components`, which moves below it in the crate layers).

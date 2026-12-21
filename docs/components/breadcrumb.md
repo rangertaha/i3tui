@@ -55,13 +55,9 @@ The current item is drawn in the theme's text colour, the ones before it in `mut
 
 ## Examples
 
-<!-- examples: made by make screenshots from the component's examples -->
-
 ### folded
 
 Breadcrumb folding: the same ten-item path whole, with `.max_items(4)` and `.max_items(2)` (`…` counts as one), and in a narrow box, where it folds for room. Resize the terminal to watch the top one fold.
-
-![breadcrumb folded](../img/examples/breadcrumb-folded.png)
 
 `make preview C=breadcrumb E=folded`, or `make folded` in `crates/i3tui-components/examples/breadcrumb/`.
 
@@ -69,11 +65,7 @@ Breadcrumb folding: the same ten-item path whole, with `.max_items(4)` and `.max
 
 Breadcrumb over a folder path: `h` and `l` move along it, Enter or a click goes back up to that folder, and the line under it says where you are.
 
-![breadcrumb walk](../img/examples/breadcrumb-walk.png)
-
 `make preview C=breadcrumb E=walk`, or `make walk` in `crates/i3tui-components/examples/breadcrumb/`.
-
-<!-- /examples -->
 
 ## Options
 

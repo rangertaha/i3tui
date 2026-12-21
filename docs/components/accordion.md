@@ -92,13 +92,9 @@ With `.flush(true)`, the same as `.border(Border::None)`, the border goes and th
 
 ## Examples
 
-<!-- examples: made by make screenshots from the component's examples -->
-
 ### always open
 
 Accordion with `.always_open(true)`: sections stay open as others open, so only the one toggled is said.
-
-![accordion always_open](../img/examples/accordion-always_open.png)
 
 `make preview C=accordion E=always_open`, or `make always_open` in `crates/i3tui-components/examples/accordion/`.
 
@@ -106,19 +102,13 @@ Accordion with `.always_open(true)`: sections stay open as others open, so only 
 
 Accordion with `.flush(true)`: no lines around it, for a section of a page that has its own.
 
-![accordion flush](../img/examples/accordion-flush.png)
-
 `make preview C=accordion E=flush`, or `make flush` in `crates/i3tui-components/examples/accordion/`.
 
 ### one open
 
 Accordion, one section open at a time: opening one closes the other, and the line under it shows the last three toggles, the close too.
 
-![accordion one_open](../img/examples/accordion-one_open.png)
-
 `make preview C=accordion E=one_open`, or `make one_open` in `crates/i3tui-components/examples/accordion/`.
-
-<!-- /examples -->
 
 ## Options
 

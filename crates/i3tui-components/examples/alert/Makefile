@@ -50,5 +50,5 @@ check: ## Lint, test and check pictures for this component (make component)
 
 ##@ Docs
 
-screenshots: ## A real terminal's picture of each example, put in its docs page
+screenshots: ## A real terminal's picture of each example, in target/screenshots
 	cd $(ROOT) && python3 scripts/example-shots.py $(C)

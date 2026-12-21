@@ -60,13 +60,9 @@ With `NO_COLOR` set, the block goes and the letter and number stay, so `E:3` sti
 
 ## Examples
 
-<!-- examples: made by make screenshots from the component's examples -->
-
 ### counts
 
 Badge counts: a letter of your own, none at all, and counts climbing 7 a second past their max.
-
-![badge counts](../img/examples/badge-counts.png)
 
 `make preview C=badge E=counts`, or `make counts` in `crates/i3tui-components/examples/badge/`.
 
@@ -74,11 +70,7 @@ Badge counts: a letter of your own, none at all, and counts climbing 7 a second 
 
 Badge in each variant: a count, whose letter comes from the variant, and a text badge, which is only its words.
 
-![badge variants](../img/examples/badge-variants.png)
-
 `make preview C=badge E=variants`, or `make variants` in `crates/i3tui-components/examples/badge/`.
-
-<!-- /examples -->
 
 ## Options
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
-    Card, Chart, Check, Column, Date, DatePicker, Diff, Dir, Edge, Editor, Entry, Feed,
+    Card, Chart, Check, Column, DataTable, Date, DatePicker, Diff, Dir, Edge, Editor, Entry, Feed,
     FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind, Inspector, Kanban,
     Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Modal, ModalSize, Nav, Navbar,
     Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Select,
@@ -498,6 +498,14 @@ fn navigation() -> Vec<Picture> {
             64,
             9,
             Script::default(),
+        ),
+        shot(
+            "component-data-table",
+            "DataTable: hosts from a source, a page at a time, the cell you're on",
+            data_table(),
+            64,
+            10,
+            Script::keys(&[KeyCode::Down, KeyCode::Right]).wait(1),
         ),
         shot(
             "component-slider",
@@ -1523,6 +1531,28 @@ fn offcanvas() -> Element {
             .open(true)
             .into(),
     ])
+}
+
+fn data_table() -> Element {
+    const REGIONS: [&str; 3] = ["eu-west", "us-east", "ap-south"];
+    let rows = (0..200u32).map(|i| {
+        let ms = i.wrapping_mul(2_654_435_761) % 977;
+        serde_json::json!({
+            "key": format!("web-{i:03}"),
+            "region": REGIONS[usize::try_from(i).unwrap_or(0) % REGIONS.len()],
+            "ms": ms,
+        })
+    });
+    let table = DataTable::new(
+        [
+            Column::new("Host").key("key").width(9),
+            Column::new("Region").width(9),
+            Column::number("ms").width(6),
+        ],
+        i3tui_components::MemorySource::new(rows),
+    )
+    .autofocus(true);
+    Card::new().title("hosts").child(table).into()
 }
 
 fn slider() -> Element {
