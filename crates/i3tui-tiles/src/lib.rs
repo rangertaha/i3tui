@@ -49,7 +49,7 @@ pub mod metrics;
 pub use i3tui_content::paths;
 pub mod persist;
 mod render;
-pub use crate::git::branch_of;
+pub use crate::git::{branch_of, branch_seen};
 pub use crate::render::EDGE_FLASH;
 pub mod state;
 #[cfg(feature = "testing")]

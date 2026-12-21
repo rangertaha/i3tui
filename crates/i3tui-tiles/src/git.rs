@@ -192,9 +192,20 @@ fn look(dir: &Path) -> Option<Git> {
     })
 }
 
+/// The branch of the repository `dir` is in, as git last said it: asked
+/// on a thread of its own, so it's safe while a frame is drawn, and none
+/// until the first answer is in ([`branch_of`] reads it there and then).
+#[must_use]
+pub fn branch_seen(dir: &Path) -> Option<String> {
+    of(dir)
+        .map(|git| git.branch)
+        .filter(|branch| !branch.is_empty())
+}
+
 /// The branch of the repository `dir` is in (its commit, short, when
 /// none is checked out), as a pane's status line shows it: read from its
 /// `HEAD`, nothing run; a reftable repository's as git last named it.
+/// Reads files, so never while a frame is drawn: [`branch_seen`] there.
 #[must_use]
 pub fn branch_of(dir: &Path) -> Option<String> {
     let (_, git_dir) = repository(dir)?;
@@ -252,6 +263,22 @@ mod tests {
 
     /// Asked as a frame draws, it reads no file and runs no git there:
     /// that's on a thread, and the frame shows what it said last.
+    /// The branch seen is read on its thread: none in a frame at first,
+    /// what git said once it's in.
+    #[test]
+    fn the_branch_seen_comes_from_the_thread_and_never_reads_in_a_frame() {
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let frame = i3tui_text::render::Frame::enter();
+        let _ = branch_seen(&here);
+        drop(frame);
+        let end = Instant::now() + Duration::from_secs(10);
+        while branch_seen(&here).is_none() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // In a checkout, the branch git names; with no `.git`, none.
+        assert_eq!(branch_seen(&here), branch_of(&here));
+    }
+
     #[test]
     fn asked_in_a_frame_it_reads_nothing_there() {
         let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
