@@ -1,6 +1,8 @@
 //! Badge in each variant: a count, whose letter comes from the variant,
 //! and a text badge, which is only its words. `make preview C=badge
 //! E=variants`; `q` quits.
+//!
+//! shot: 44x10
 
 use i3tui_app::App;
 use i3tui_components::Badge;
@@ -24,10 +26,9 @@ fn demo() -> Element {
         row.child(
             Col::new(12).child(
                 Row::new()
-                    .child(Col::new(3).child(Text::new(*name)))
-                    .child(Col::auto().child(Badge::count(12).variant(*variant)))
-                    .child(Col::auto().child(Text::new(" ")))
-                    .child(Col::auto().child(Badge::new("v0.1.0").variant(*variant))),
+                    .child(Col::new(4).child(Text::new(*name)))
+                    .child(Col::new(3).child(Badge::count(12).variant(*variant)))
+                    .child(Col::new(5).child(Badge::new("v0.1.0").variant(*variant))),
             ),
         )
     });

@@ -2,6 +2,8 @@
 //! `.max_items(4)` and `.max_items(2)` (`…` counts as one), and in a
 //! narrow box, where it folds for room. Resize the terminal to watch the
 //! top one fold. `make folded` here; `q` quits.
+//!
+//! shot: 76x7
 
 use i3tui_app::App;
 use i3tui_components::Breadcrumb;

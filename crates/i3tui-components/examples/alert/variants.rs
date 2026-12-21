@@ -1,6 +1,8 @@
 //! Alert, one of each variant, with the notification centre's unread
 //! count of what they logged. `make preview C=alert E=variants`; `q`
 //! quits.
+//!
+//! shot: 80x10
 
 use i3tui_app::App;
 use i3tui_components::{Alert, Notifications};

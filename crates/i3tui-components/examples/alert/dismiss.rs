@@ -1,6 +1,8 @@
 //! Alert you can dismiss, with a button on its line: Tab to it, then
 //! `Esc` or `x` hides it, and the button under it brings it back.
 //! `make preview C=alert E=dismiss`; `q` quits.
+//!
+//! shot: 70x4
 
 use i3tui_app::App;
 use i3tui_components::{Alert, Button};

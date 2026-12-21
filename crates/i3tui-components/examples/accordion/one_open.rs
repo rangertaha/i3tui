@@ -1,6 +1,8 @@
 //! Accordion, one section open at a time: opening one closes the other,
 //! and the line under it shows the last three toggles, the close too.
 //! `make preview C=accordion E=one_open`; `q` quits.
+//!
+//! shot: 60x10 keys: Tab j Return
 
 use i3tui_app::App;
 use i3tui_components::{Accordion, Input};

@@ -16,6 +16,8 @@
 
 ### Changes
 
+- `make screenshots` in a component's example folder takes a real terminal's picture of each example and puts them in the component's docs page.
+- Alert's Light and Dark variants draw the mark, word and message in what reads on their ground; on Light they were light on light.
 - A folded Breadcrumb's `h` and `l` step over the items folded into `…`, so Enter no longer picks one you can't see.
 - An Accordion that opens one section at a time says the section it closes closed, before the one it opens, so `on_toggle` tells which are open.
 - Each component gets a folder of examples, `crates/i3tui-components/examples/NAME/`, with a Makefile to run them; `make preview C=NAME E=WHICH` runs one from the top. Accordion, Alert and Badge have theirs.

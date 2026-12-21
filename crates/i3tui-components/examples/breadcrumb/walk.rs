@@ -1,6 +1,8 @@
 //! Breadcrumb over a folder path: `h` and `l` move along it, Enter or a
 //! click goes back up to that folder, and the line under it says where
 //! you are. `make walk` here; `q` quits.
+//!
+//! shot: 72x4 keys: Tab h h
 
 use i3tui_app::App;
 use i3tui_components::Breadcrumb;

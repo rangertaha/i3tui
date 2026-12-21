@@ -1,5 +1,7 @@
 //! Accordion with `.flush(true)`: no lines around it, for a section of a
 //! page that has its own. `make preview C=accordion E=flush`; `q` quits.
+//!
+//! shot: 60x8 keys: Tab j j Return
 
 use i3tui_app::App;
 use i3tui_components::{Accordion, Input};

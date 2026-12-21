@@ -61,6 +61,28 @@ With `NO_COLOR` set, the word stays and the bar `┃` is drawn plain.
 
 Light and Dark only change the ground behind the line, so they have no picture of their own.
 
+## Examples
+
+<!-- examples: made by make screenshots from the component's examples -->
+
+### dismiss
+
+Alert you can dismiss, with a button on its line: Tab to it, then `Esc` or `x` hides it, and the button under it brings it back.
+
+![alert dismiss](../img/examples/alert-dismiss.png)
+
+`make preview C=alert E=dismiss`, or `make dismiss` in `crates/i3tui-components/examples/alert/`.
+
+### variants
+
+Alert, one of each variant, with the notification centre's unread count of what they logged.
+
+![alert variants](../img/examples/alert-variants.png)
+
+`make preview C=alert E=variants`, or `make variants` in `crates/i3tui-components/examples/alert/`.
+
+<!-- /examples -->
+
 ## Options
 
 | builder method | type | default | does |

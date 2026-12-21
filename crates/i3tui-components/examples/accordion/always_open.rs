@@ -1,6 +1,8 @@
 //! Accordion with `.always_open(true)`: sections stay open as others
 //! open, so only the one toggled is said. `make preview C=accordion
 //! E=always_open`; `q` quits.
+//!
+//! shot: 60x12 keys: Tab j Return
 
 use i3tui_app::App;
 use i3tui_components::{Accordion, Input};

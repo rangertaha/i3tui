@@ -1,5 +1,7 @@
 //! Badge counts: a letter of your own, none at all, and counts climbing
 //! 7 a second past their max. `make preview C=badge E=counts`; `q` quits.
+//!
+//! shot: 40x6
 
 use std::time::Duration;
 
@@ -14,7 +16,7 @@ fn line(name: &str, badge: Badge) -> Element {
     Col::new(12)
         .child(
             Row::new()
-                .child(Col::new(3).child(Text::new(name)))
+                .child(Col::new(5).child(Text::new(name)))
                 .child(Col::auto().child(badge)),
         )
         .into()
