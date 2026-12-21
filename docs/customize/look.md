@@ -124,7 +124,7 @@ Every component shares one look, after the grid of *Tron*: dark grounds and thin
 - **Selection glows.** The row you're on, in any list, table, menu or tree, is a dark cyan ground with a glowing edge and bright text. Its own colours stay.
 - **Toggles light their whole row.** On is a dark green row with a glowing green edge and green text; off a dark red row with a faint red edge and muted text. The words `on` and `off` stay at the right.
 - **Keys are cyan.** A shortcut at the right of a menu item, a group's `›`, the keys in a bar: Tron cyan. An item's own key letter is underlined.
-- **Chips are blocks of one colour.** A button, a badge, a mode, the open menu: dark text on its colour, no brackets.
+- **Chips are blocks of one colour.** A badge, a mode, the open menu: dark text on its colour, no brackets. A button is the same with brackets as its first and last cells, `[Save]`.
 - **Tiles have cut corners.** A folder tile in the file browser is the one place with a 45 degree corner, on both its layers.
 - **Fixed containers keep their lines.** A card, a pane or a table is drawn with thin lines blended into the ground, bright corners, and its name in its top line.
 
@@ -136,7 +136,7 @@ The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes
 |---|---|
 | Card | a top line with its name, the body under it; focused, the line and name chip turn `focused` |
 | Badge, chip | filled: dark text on the variant's colour, one space each side; a count is a letter and the number, ` E:3 ` |
-| Button | its label on a block of the variant's colour, no brackets; Secondary is a dark shade; focused, reversed; pressed, reversed for one frame |
+| Button | its label in brackets on a block of the variant's colour, `[Save]`; Secondary is a dark shade; focused, reversed; pressed, reversed for one frame |
 | Alert | one line: a line in the variant's colour on its left, one word in that colour (`DONE`, `ERROR`, `WARNING`, `INFO`, `NOTE`), then the text; at `Xs` the word shrinks to its letter |
 | Navbar, Tabs | uppercase names, the active one a chip, the rest `muted` on `tabs` |
 | Modal, Offcanvas | a Tron panel with a glowing edge, over a dimmed screen; drag it by its title or border |

@@ -97,7 +97,7 @@ fn face(skin: &Skin, props: &ButtonProps) -> (String, Style) {
         let text = if plain {
             format!("[ {} ] (off)", props.label)
         } else {
-            format!(" {} ", props.label)
+            format!("[{}]", props.label)
         };
         let style = if plain {
             Style::new()
@@ -106,10 +106,12 @@ fn face(skin: &Skin, props: &ButtonProps) -> (String, Style) {
         };
         return (text, style);
     }
+    // On a ground the brackets take the padding's place, as its first and
+    // last cells; plain, with no ground, they stand a space off the label.
     let text = if plain {
         format!("[ {} ]", props.label)
     } else {
-        format!(" {} ", props.label)
+        format!("[{}]", props.label)
     };
     let colour = match props.variant {
         Variant::Secondary if !props.outline => skin.shade(),
@@ -142,9 +144,12 @@ impl Component for Loading {
     fn render(&self, cx: &mut Cx, props: &LoadingProps) -> Element {
         let still = Skin::of(cx).look.still;
         let n = use_frame(cx, Duration::from_millis(80), still);
+        // The spinner inside the brackets, before the label.
+        let label = props.text.strip_prefix('[').unwrap_or(&props.text);
+        let label = label.strip_prefix(' ').unwrap_or(label);
         Strip::new()
-            .seg(format!(" {}", SpinnerStyle::Braille.frame(n)), props.style)
-            .seg(props.text.clone(), props.style)
+            .seg(format!("[{} ", SpinnerStyle::Braille.frame(n)), props.style)
+            .seg(label.to_owned(), props.style)
             .focus(focus_style())
             .into()
     }

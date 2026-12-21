@@ -55,7 +55,7 @@ Every variant takes its colour from the theme's palette. Each one also has a wor
 | `Variant::Light` | none | a quiet surface on a dark theme |
 | `Variant::Dark` | none | a strong surface on a light theme |
 
-A button is its label on a block of colour, with no brackets. Primary is Tron cyan, Secondary a dark shade, and the others take their variant's colour. An outline button is its label in the colour, with no block.
+A button is its label in brackets on a block of colour, `[Save]`: the brackets are its first and last cells, over the colour. With `plain` on, where there's no colour, it's `[ Save ]`. Primary is Tron cyan, Secondary a dark shade, and the others take their variant's colour. An outline button is its label in the colour, with no block.
 
 ![buttons variants](../img/components/buttons-variants.svg)
 
