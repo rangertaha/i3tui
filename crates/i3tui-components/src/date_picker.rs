@@ -522,6 +522,13 @@ mod imp {
             let from = use_follow(cx, &p.from);
             let to = use_follow(cx, &p.to);
             let cursor = cx.use_state(|| p.to.unwrap_or(p.from));
+            // A new date from code takes the cursor to it, as the field
+            // shows it.
+            let cursor_for = cx.use_ref(|| (p.from, p.to));
+            if *cursor_for.borrow() != (p.from, p.to) {
+                *cursor_for.borrow_mut() = (p.from, p.to);
+                cursor.set(p.to.unwrap_or(p.from));
+            }
             let face = cx.use_state(|| Face::Days);
             let anchor = cx.use_state(|| None::<Date>);
             let time = cx.use_state(|| NaiveTime::from_hms_opt(12, 0, 0).unwrap_or_default());

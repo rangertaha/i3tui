@@ -240,6 +240,15 @@ mod imp {
             let n = steps.len();
             let at_state = use_follow(cx, &p.current);
             let reached = cx.use_state(|| p.current);
+            // Code moving `current` on reaches the steps before it too, as
+            // finishing them would.
+            let reached_for = cx.use_ref(|| p.current);
+            if *reached_for.borrow() != p.current {
+                *reached_for.borrow_mut() = p.current;
+                if p.current > reached.get() {
+                    reached.set(p.current);
+                }
+            }
             let errors: State<Vec<usize>> = cx.use_state(Vec::new);
             let message = cx.use_state(|| None::<String>);
             let registry = cx.use_ref(Registry::default).borrow().clone();

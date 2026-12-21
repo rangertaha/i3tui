@@ -428,6 +428,11 @@ mod imp {
             let n = p.options.len();
             let chosen = use_follow(cx, &p.selected);
             let picks = use_follow(cx, &p.chosen);
+            // Picks past the end of fewer options go with them, so none
+            // comes back if the options grow again.
+            if picks.get().iter().any(|i| *i >= n) {
+                picks.set(picks.get().into_iter().filter(|i| *i < n).collect());
+            }
             let open = cx.use_state(|| false);
             let cursor = cx.use_state(|| 0usize);
             let query = cx.use_ref(|| Editor::line(""));

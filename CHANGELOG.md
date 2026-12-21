@@ -16,6 +16,9 @@
 
 ### Changes
 
+- A Stepper moved on by code marks the steps before it done, and a linear one lets you go back to them.
+- A DatePicker given a new date by code opens its calendar on that date's month.
+- A multi Select given fewer options drops the picks past them, so the count is right and none comes back when the options grow.
 - A countdown reaching zero starts its flash in the frame it gets there, so a frame drawn again at that moment (a resize, say) no longer hides the digits.
 - A `timezone` setting: `local` (the default), `UTC`, an offset such as `+05:30`, or a named zone such as `America/New_York`. Times sent with their offset, or as epoch milliseconds, show as the clock reads them there, and so do the bar clock and what counts as today. Times with no offset, and dates alone, show as sent. Components hosted outside tiling take a `Zone` from a `Provider`.
 - The crates came over from ctm in imux as i3tui-core, i3tui-tiles, i3tui-widgets, i3tui-data and i3tui-app. The widgets have since given way to components.
