@@ -16,6 +16,7 @@
 
 ### Changes
 
+- A countdown reaching zero starts its flash in the frame it gets there, so a frame drawn again at that moment (a resize, say) no longer hides the digits.
 - A `timezone` setting: `local` (the default), `UTC`, an offset such as `+05:30`, or a named zone such as `America/New_York`. Times sent with their offset, or as epoch milliseconds, show as the clock reads them there, and so do the bar clock and what counts as today. Times with no offset, and dates alone, show as sent. Components hosted outside tiling take a `Zone` from a `Provider`.
 - The crates came over from ctm in imux as i3tui-core, i3tui-tiles, i3tui-widgets, i3tui-data and i3tui-app. The widgets have since given way to components.
 - The design docs: kernel, layout, components, forms, FDC3, Rune, and seven example apps.

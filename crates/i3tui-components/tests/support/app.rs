@@ -23,6 +23,8 @@ pub(crate) fn app(root: impl Into<Element>, width: u16, height: u16) -> TestApp 
 
 /// Draws frames until the screen holds `text`, for what a feed's thread
 /// brings. False when it never does.
+// Not every file of tests waits on a feed.
+#[allow(dead_code)]
 pub(crate) fn frames_until(t: &mut TestApp, text: &str) -> bool {
     let start = std::time::Instant::now();
     while start.elapsed() < Duration::from_secs(10) {

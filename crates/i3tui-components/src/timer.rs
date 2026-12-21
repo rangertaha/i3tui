@@ -320,6 +320,19 @@ mod imp {
                     shown: characters(st.count.shown(now), p.tenths, st.count.counts_down()),
                 });
             }
+            // Ticked first: reaching zero starts the flash, which this
+            // frame then shows as any later one at this moment would.
+            for signal in st.count.tick(now) {
+                match signal {
+                    Signal::Zero => emit.emit(TimerZero {
+                        caption: caption.clone(),
+                    }),
+                    Signal::Mark(mark) => emit.emit(TimerMark {
+                        mark,
+                        caption: caption.clone(),
+                    }),
+                }
+            }
             let flashing = st.count.flashing(now);
             let running = st.count.running();
             let down = st.count.counts_down();
@@ -349,17 +362,6 @@ mod imp {
                 Duration::from_nanos(u64::try_from(to_next).unwrap_or(u64::MAX))
             };
             let _ = cx.use_tick_when(period, running || flashing.is_some());
-            for signal in st.count.tick(now) {
-                match signal {
-                    Signal::Zero => emit.emit(TimerZero {
-                        caption: caption.clone(),
-                    }),
-                    Signal::Mark(mark) => emit.emit(TimerMark {
-                        mark,
-                        caption: caption.clone(),
-                    }),
-                }
-            }
             let shown = st.count.shown(now);
             let text = characters(shown, p.tenths, down);
             let timer_state = st.state(now);

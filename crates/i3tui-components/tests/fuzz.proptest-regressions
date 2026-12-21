@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9e3daa9b13d2f8637f652acb58e7f22116267320d3db312191af23e9624b72ac # shrinks to secs = 0, up = false, caption = "", s = (0, 0, [Resize(37, 20), Click(0, 0), Type("tab\there\u{1b}[31mred\r\n"), Advance(250ms)])
