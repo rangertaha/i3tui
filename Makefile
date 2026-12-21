@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: help build test component preview fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
+.PHONY: changed help build test component preview fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -18,6 +18,17 @@ build: ## Build every crate
 test: ## Run every test
 	$(CARGO) test --workspace --all-features
 	$(CARGO) test -p i3tui-kernel --no-default-features
+
+changed: SHELL := /bin/bash
+changed: ## Lint and test only the crates changed since main, quietly (the whole run is make test)
+	@crates=$$( { git diff --name-only main...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } \
+		| sed -n 's|^crates/\([^/]*\)/.*|\1|p' | sort -u ); \
+	if [ -z "$$crates" ]; then echo "nothing changed since main"; exit 0; fi; \
+	echo "changed: $$crates"; \
+	args=$$(for c in $$crates; do printf -- '-p %s ' $$c; done); \
+	$(CARGO) clippy -q $$args --all-targets --all-features -- -D warnings && \
+	$(CARGO) test -q $$args --all-features 2>&1 | grep -E '^test result: FAILED|panicked at|^error|^failures:|^    [a-z_:]+$$' ; \
+	status=$${PIPESTATUS[0]}; [ $$status -eq 0 ] && echo "all passed"; exit $$status
 
 component: ## One component's lint, tests and docs pictures, in seconds (C=file_browser)
 	@test -n "$(C)" || { echo "make component C=NAME, NAME as in crates/i3tui-components/src/NAME.rs"; exit 2; }

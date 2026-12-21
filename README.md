@@ -184,6 +184,7 @@ Or just run the tests:
 
 ```
 make component C=file_browser # one component: lint, its tests, its docs pictures, seconds
+make changed                  # lint and test only the crates changed since main, failures only
 make test                     # everything, before a merge
 make fuzz                     # the random tests at 2000 cases each, a few minutes
 ```
