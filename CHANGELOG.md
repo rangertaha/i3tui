@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Accordion: the title you're on is drawn as the row you're on in any list, on the cursor's ground, not reversed (reversed on the terminal's own colours it filled the row with white).
 - Every component has `id`, `autofocus`, `disabled`, `on_event` and `events_to` from the shared options. Its id is the one given, else its path in the tree. Disabled, it's dimmed and takes no keys or clicks, Tab still passing; Button keeps its own look for it. `on_event` gives one `ComponentEvent` (`{id, event, value}`) for every component, and `events_to` writes them as JSON lines; Accordion, Alert, Breadcrumb, Button and ButtonGroup send theirs, the rest listed until their pass.
 - `KeyHelp`, `Name::KEYS` and `keys_of(name)`: the keys a component takes, found by the name the focused path has, for help. Accordion, Alert, Breadcrumb, Button and ButtonGroup list theirs.
 - The contract adds values (`.value` or `.selected` beside `on_change`), focus and keys, and the event stream; `contract!` also checks that disabled a component takes nothing and that `autofocus` gives it the focus.

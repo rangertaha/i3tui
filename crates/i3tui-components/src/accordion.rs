@@ -138,9 +138,7 @@ mod imp {
     use i3tui_kernel::{Component, Cx, Element, Handled, KeyEvent, Scroll};
 
     use super::Props;
-    use crate::base::{
-        Column, Flow, Grow, Skin, Strip, bold, clicked, fire, focus_style, is_press, line_step,
-    };
+    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, clicked, fire, is_press, line_step};
     use crate::card::Card;
 
     pub(super) struct Accordion;
@@ -216,7 +214,7 @@ mod imp {
                     .fit(title.clone(), style)
                     .ground(shade);
                 if i == at {
-                    strip = strip.focus(focus_style());
+                    strip = strip.focus(skin.cursor());
                 }
                 let toggle = toggle.clone();
                 rows.push(clicked(strip.into(), move || toggle(i)));
