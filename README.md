@@ -189,7 +189,7 @@ make test                     # everything, before a merge
 make fuzz                     # the random tests at 2000 cases each, a few minutes
 ```
 
-`C` is the component's file name in `crates/i3tui-components/src`. `make component` runs that module's unit tests, `crates/i3tui-components/tests/C.rs`, and checks the docs pictures with its name in theirs. A component's tests go in that file, so they run with it.
+`C` is the component's file name in `crates/i3tui-components/src`. Each component is worked on alone, with three files of its own: the source, its tests in `crates/i3tui-components/tests/C.rs`, and an example in `crates/i3tui-components/examples/C.rs` that runs it full screen with nothing around it. `make preview C=...` runs the example. `make component C=...` runs clippy, the module's unit tests, its test file, builds its example, and checks the docs pictures with its name in theirs.
 
 A random test that fails writes its case to a `.proptest-regressions` file beside it. Commit that file, and the case is tried first on every run after.
 

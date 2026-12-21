@@ -38,10 +38,15 @@ component: ## One component's lint, tests and docs pictures, in seconds (C=file_
 	@if [ -f crates/i3tui-components/tests/$(C).rs ]; then \
 		$(CARGO) test -q -p i3tui-components --all-features --test $(C); \
 	else echo "no crates/i3tui-components/tests/$(C).rs yet"; fi
+	@if [ -f crates/i3tui-components/examples/$(C).rs ]; then \
+		$(CARGO) build -q -p i3tui-components --example $(C); \
+	else echo "no crates/i3tui-components/examples/$(C).rs yet"; fi
 	$(CARGO) run -q -p i3tui-app --example docshots -- --check $(subst _,-,$(C)) > /dev/null
 
-preview: ## One component alone, live, to try by hand (C=file_browser; no C lists them)
-	$(CARGO) run -q -p i3tui-app --example preview -- $(C)
+preview: ## One component alone, live, to try by hand: its own example if it has one (C=accordion; no C lists them)
+	@if [ -n "$(C)" ] && [ -f crates/i3tui-components/examples/$(C).rs ]; then \
+		$(CARGO) run -q -p i3tui-components --example $(C); \
+	else $(CARGO) run -q -p i3tui-app --example preview -- $(C); fi
 
 fuzz: ## The random tests at 2000 cases each, a longer hunt than make test's (local only)
 	PROPTEST_CASES=2000 $(CARGO) test --all-features -p i3tui-components --test fuzz --test fuzz_forms --test fuzz_files

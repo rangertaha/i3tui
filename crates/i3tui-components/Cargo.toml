@@ -69,6 +69,8 @@ i3tui-kernel = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 # Files made for the file components' tests.
 tempfile.workspace = true
+# Runs a component's example on its own, full screen, with no tiling.
+i3tui-app.workspace = true
 
 [lints]
 workspace = true
