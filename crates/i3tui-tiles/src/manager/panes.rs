@@ -62,6 +62,11 @@ impl<A: App> Default for Panes<A> {
     reason = "the map's own signatures kept: every lookup reads as it did on the BTreeMap"
 )]
 impl<A: App> Panes<A> {
+    /// Whether `id` is open: a pane of its own, or a place showing one.
+    pub(crate) fn is_open(&self, id: PaneId) -> bool {
+        self.contains_key(&id) || self.places.contains_key(&id)
+    }
+
     /// The pane `id` shows: its own id, or a place's pane.
     pub(crate) fn pane_of(&self, id: PaneId) -> PaneId {
         self.places.get(&id).copied().unwrap_or(id)

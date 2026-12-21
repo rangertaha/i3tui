@@ -340,6 +340,13 @@ impl<A: App> Manager<A> {
         self.left_view(&left);
     }
 
+    /// Whether `id` is open: a pane of the pool, or a place showing one
+    /// ([`Self::all_panes`] has the panes only).
+    #[must_use]
+    pub fn is_open(&self, id: PaneId) -> bool {
+        self.panes.is_open(id)
+    }
+
     /// Every pane open, whichever views show it: the pool.
     #[must_use]
     pub fn all_panes(&self) -> Vec<PaneId> {

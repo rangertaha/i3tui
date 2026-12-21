@@ -316,6 +316,10 @@ impl<A: App> Overlay<A> for Chooser<A> {
         "chooser"
     }
 
+    fn chooses(&self) -> Option<String> {
+        Some(self.source.key())
+    }
+
     fn pane(&self) -> Option<crate::tree::PaneId> {
         None
     }

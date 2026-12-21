@@ -126,3 +126,16 @@ fn a_dropped_down_chooser_says_nothing_matches_once_and_offers_no_row() {
         i3tui_tiles::Theme::default().selected.colour()
     );
 }
+
+/// The host closes its chooser by its list's key, and only that one.
+#[test]
+fn a_host_closes_its_chooser_by_key() {
+    let mut m = Manager::new(i3_config(), Box::new(Host));
+    m.choose(Box::new(Words));
+    assert!(m.overlay_open());
+    assert!(!m.close_chooser("another list"), "not that one");
+    assert!(m.overlay_open());
+    assert!(m.close_chooser("Choose a word"), "its key is its title");
+    assert!(!m.overlay_open());
+    assert!(!m.close_chooser("Choose a word"), "closed already");
+}

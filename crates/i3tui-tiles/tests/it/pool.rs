@@ -393,3 +393,14 @@ fn a_cursor_past_the_screen_is_none_in_a_place_drawn_cropped_too() {
     assert!(m.focus_pane(m.shown_pane(place)));
     assert_eq!(m.render(area, &mut buf), None);
 }
+
+/// A pane and the place showing it are both open until each goes.
+#[test]
+fn a_pane_and_its_place_are_open_until_they_go() {
+    let mut m = plain_manager();
+    let (pane, place) = pane_and_place(&mut m);
+    assert!(m.is_open(pane) && m.is_open(place));
+    assert!(!m.all_panes().contains(&place), "the pool has panes only");
+    assert!(m.hide_pane(place));
+    assert!(m.is_open(pane) && !m.is_open(place));
+}

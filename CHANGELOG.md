@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `Manager::is_open`, `Manager::close_chooser` and `Manager::view_stale`, for a host with several views of one session (imux): whether a pane or place is open, closing the chooser over a host's own list by its key, and whether a swapped-out view has something new to draw.
 - A button's first and last cells are `[` and `]` over its colour, `[Save]`, so it reads as a button on any ground.
 - A config binding on `Ctrl+3` is refused with what to bind instead: a terminal without the kitty protocol sends it as Escape, so it never fired.
 - `Table` is now `StreamTable`: rows streamed in from scripts, services, plug-ins, stdin or channels. `Table` still names it, deprecated, until the next release.

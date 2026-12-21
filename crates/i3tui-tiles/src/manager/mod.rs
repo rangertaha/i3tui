@@ -1146,6 +1146,33 @@ impl<A: App> Manager<A> {
         self.open_overlay(Box::new(crate::chrome::chooser::Chooser::new(source)));
     }
 
+    /// Closes the chooser over the host's list `key`
+    /// ([`crate::ChooserSource::key`]) when it's the overlay open, as when
+    /// what it asks is no longer asked. Whether it was.
+    pub fn close_chooser(&mut self, key: &str) -> bool {
+        if self
+            .overlay
+            .as_ref()
+            .is_none_or(|open| open.chooses().as_deref() != Some(key))
+        {
+            return false;
+        }
+        if let Some(mut open) = self.overlay.take() {
+            open.closed(self);
+        }
+        true
+    }
+
+    /// Whether `view`, swapped out, has something new to draw: its
+    /// overlay (an answer it waited for came), or a pane. The panes are
+    /// the session's, so a pane another view changed is as much this
+    /// one's to draw.
+    #[must_use]
+    pub fn view_stale(&self, view: &View<A>) -> bool {
+        view.overlay.as_ref().is_some_and(|overlay| overlay.stale())
+            || self.panes.values().any(|pane| pane.instance.stale())
+    }
+
     /// The debug metrics.
     #[must_use]
     pub const fn metrics(&self) -> &crate::metrics::Book {

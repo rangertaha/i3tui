@@ -131,6 +131,12 @@ pub(crate) trait Overlay<A: App> {
         self.key(Chord::plain(key), manager)
     }
 
+    /// The key of the host's list it chooses from
+    /// ([`crate::ChooserSource::key`]): a chooser's only.
+    fn chooses(&self) -> Option<String> {
+        None
+    }
+
     /// Whether it would draw differently now with no key (an answer it
     /// waited for came): the loop draws again.
     fn stale(&self) -> bool {
