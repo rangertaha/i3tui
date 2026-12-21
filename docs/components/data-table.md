@@ -53,7 +53,7 @@ impl DataSource for Orders {
 | `Page.rows` | those rows, each an object with its key field |
 | `Page.total` | how many rows match in all, so the table knows the end |
 
-An error is a short message: the table shows it in place of the rows that page would have held. `MemorySource` keeps rows in memory and answers as a service would, for tests, examples and sets small enough to hold.
+An error is a short message: the table shows it in place of the rows that page would have held. `MemorySource` keeps rows in memory and answers as a service would, for tests, examples and sets small enough to hold. It orders only as far as the pages asked for: the first screen of a new sort costs about one pass over the rows, and `G` one more, not a sort of them all.
 
 ## Examples
 
@@ -107,7 +107,7 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `F` | drop the search and every filter |
 | `Enter` | `on_select` with the row's key |
 
-The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered.
+The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
 
 ## Mouse
 

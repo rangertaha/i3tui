@@ -4,6 +4,7 @@
 //! small sets.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Map, Value};
@@ -100,9 +101,9 @@ pub struct MemorySource {
     key: String,
     rows: Mutex<Vec<Value>>,
     next: Mutex<u64>,
-    /// The rows the last query found, in its order, so the pages after
-    /// its first are a slice of it. Dropped when the rows change.
-    found: Mutex<Option<(Query, Vec<usize>)>>,
+    /// The rows the last query found, ordered only as far as the pages
+    /// asked for so far. Dropped when the rows change.
+    found: Mutex<Option<Found>>,
 }
 
 impl MemorySource {
@@ -198,13 +199,93 @@ pub(crate) fn matches(row: &Value, query: &Query) -> bool {
     filtered && found
 }
 
+/// The rows a query found, each its sort key and its place in the
+/// source, ordered no further than asked: between two neighbouring
+/// `bounds` sit the rows of those ranks, in any order unless the bucket
+/// starts in `sorted`. A page then costs a partition or two, about one
+/// pass over the rows, not a sort of them all.
+#[derive(Debug)]
+struct Found {
+    query: Query,
+    rows: Vec<(SortKey, usize)>,
+    bounds: BTreeSet<usize>,
+    sorted: BTreeSet<usize>,
+}
+
+impl Found {
+    fn new(query: Query, rows: Vec<(SortKey, usize)>) -> Self {
+        let n = rows.len();
+        let mut found = Self {
+            query,
+            rows,
+            bounds: BTreeSet::from([0, n]),
+            sorted: BTreeSet::new(),
+        };
+        if found.query.sort.is_none() {
+            // The source's own order is already theirs.
+            found.sorted.insert(0);
+        }
+        found
+    }
+
+    /// How row `a` orders before row `b`: by key, then by place, so equal
+    /// keys keep the source's order and every run gives the same.
+    fn cmp(&self, a: &(SortKey, usize), b: &(SortKey, usize)) -> Ordering {
+        let dir = self.query.sort.as_ref().map_or(Dir::Asc, |(_, d)| *d);
+        a.0.order(&b.0, dir).then(a.1.cmp(&b.1))
+    }
+
+    /// Makes `at` a bound: the bucket it falls in partitioned there.
+    fn split(&mut self, at: usize) {
+        if self.bounds.contains(&at) {
+            return;
+        }
+        let from = self.bounds.range(..at).next_back().copied().unwrap_or(0);
+        if self.sorted.contains(&from) {
+            // A sorted bucket split stays sorted both sides.
+            self.sorted.insert(at);
+        } else {
+            let mut bucket = std::mem::take(&mut self.rows);
+            let cmp = |a: &(SortKey, usize), b: &(SortKey, usize)| self.cmp(a, b);
+            let to = self
+                .bounds
+                .range(at..)
+                .next()
+                .copied()
+                .unwrap_or(bucket.len());
+            bucket[from..to].select_nth_unstable_by(at - from, cmp);
+            self.rows = bucket;
+        }
+        self.bounds.insert(at);
+    }
+
+    /// Rows `from..to` in order.
+    fn window(&mut self, from: usize, to: usize) -> &[(SortKey, usize)] {
+        let n = self.rows.len();
+        let (from, to) = (from.min(n), to.min(n));
+        if from < to {
+            self.split(from);
+            self.split(to);
+            let starts: Vec<usize> = self.bounds.range(from..to).copied().collect();
+            for start in starts {
+                if self.sorted.insert(start) {
+                    let end = self.bounds.range(start + 1..).next().copied().unwrap_or(n);
+                    let mut rows = std::mem::take(&mut self.rows);
+                    rows[start..end].sort_unstable_by(|a, b| self.cmp(a, b));
+                    self.rows = rows;
+                }
+            }
+        }
+        &self.rows[from..to]
+    }
+}
+
 impl DataSource for MemorySource {
     fn query(&self, query: &Query) -> Result<Page, String> {
         let rows = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
         let mut kept = self.found.lock().unwrap_or_else(PoisonError::into_inner);
-        let same = kept.as_ref().is_some_and(|(q, _)| q.same_rows(query));
-        if !same {
-            let mut found: Vec<(SortKey, usize)> = rows
+        if !kept.as_ref().is_some_and(|f| f.query.same_rows(query)) {
+            let found: Vec<(SortKey, usize)> = rows
                 .iter()
                 .enumerate()
                 .filter(|(_, row)| matches(row, query))
@@ -216,26 +297,19 @@ impl DataSource for MemorySource {
                     (key, i)
                 })
                 .collect();
-            if let Some((_, dir)) = &query.sort {
-                // Stable, so equal rows keep the source's order.
-                found.sort_by(|(a, _), (b, _)| a.order(b, *dir));
-            }
-            *kept = Some((
-                query.window(0, 0),
-                found.into_iter().map(|(_, i)| i).collect(),
-            ));
+            *kept = Some(Found::new(query.window(0, 0), found));
         }
-        let order = kept.as_ref().map_or(&[][..], |(_, order)| order.as_slice());
-        let page = order
+        let Some(found) = kept.as_mut() else {
+            return Ok(Page::default());
+        };
+        let total = found.rows.len();
+        let end = query.offset.saturating_add(query.limit);
+        let page = found
+            .window(query.offset, end)
             .iter()
-            .skip(query.offset)
-            .take(query.limit)
-            .filter_map(|i| rows.get(*i).cloned())
+            .filter_map(|(_, i)| rows.get(*i).cloned())
             .collect();
-        Ok(Page {
-            rows: page,
-            total: order.len(),
-        })
+        Ok(Page { rows: page, total })
     }
 
     fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
@@ -388,5 +462,45 @@ mod tests {
         assert_eq!(names(&source, &by_born), ["Grace", "alan", "Ada", "Edsger"]);
         let _ = source.delete("3");
         assert_eq!(names(&source, &by_born), ["alan", "Ada", "Edsger"]);
+    }
+
+    proptest::proptest! {
+        /// Whatever pages are asked for, in whatever order, each is the
+        /// slice a full sort would give: ties by place, missing last.
+        #[test]
+        fn pages_are_slices_of_the_full_order(
+            values in proptest::collection::vec(proptest::option::of(0u8..6), 0..300),
+            desc in proptest::bool::ANY,
+            windows in proptest::collection::vec((0usize..320, 1usize..40), 1..12),
+        ) {
+            let rows: Vec<serde_json::Value> = values
+                .iter()
+                .enumerate()
+                .map(|(i, v)| json!({"key": i.to_string(), "v": v}))
+                .collect();
+            let source = MemorySource::new(rows);
+            let dir = if desc { Dir::Desc } else { Dir::Asc };
+            // The order a full, stable sort gives.
+            let mut full: Vec<usize> = (0..values.len()).collect();
+            full.sort_by(|a, b| match (values[*a], values[*b]) {
+                (None, None) => std::cmp::Ordering::Equal,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (Some(x), Some(y)) if desc => y.cmp(&x),
+                (Some(x), Some(y)) => x.cmp(&y),
+            });
+            let sorted = Query { sort: Some(("v".into(), dir)), ..Query::default() };
+            for (offset, limit) in windows {
+                let page = source.query(&sorted.window(offset, limit)).unwrap_or_default();
+                let got: Vec<usize> = page
+                    .rows
+                    .iter()
+                    .filter_map(|r| r["key"].as_str()?.parse().ok())
+                    .collect();
+                let want: Vec<usize> = full.iter().skip(offset).take(limit).copied().collect();
+                proptest::prop_assert_eq!(page.total, values.len());
+                proptest::prop_assert_eq!(got, want, "rows {}..{}", offset, offset + limit);
+            }
+        }
     }
 }

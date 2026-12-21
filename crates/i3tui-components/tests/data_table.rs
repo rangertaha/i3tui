@@ -260,3 +260,29 @@ fn a_click_on_a_heading_sorts_by_it() {
     t.apply(i3tui_kernel::testing::Step::Click(45, 0));
     assert!(frames_until(&mut t, "row 299"), "{}", t.screen());
 }
+
+/// While the source works out a new order, the rows shown stay, and the
+/// line under them says the new order is on its way.
+#[test]
+fn the_old_rows_stay_while_a_new_order_is_asked_for() {
+    let gate = Arc::new(Mutex::new(()));
+    let source = Held {
+        inner: numbers(300),
+        gate: Arc::clone(&gate),
+    };
+    let mut t = app(DataTable::new(columns(), source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of 300"), "{}", t.screen());
+    let closed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Char('s'));
+    t.press(KeyCode::Char('s'));
+    t.frame();
+    let screen = t.screen();
+    let placeholders = screen.lines().skip(1).take(6).any(|l| l.contains('…'));
+    assert!(screen.contains("row 3") && !placeholders, "{screen}");
+    assert!(screen.contains("asking for the new order"), "{screen}");
+    drop(closed);
+    assert!(frames_until(&mut t, "row 299"), "{}", t.screen());
+    assert!(!t.screen().contains("asking"), "{}", t.screen());
+}

@@ -355,6 +355,13 @@ fn grid_lines(
                     style,
                 )
             }
+            Row::Stale(row) => {
+                loading = true;
+                (
+                    p.columns.iter().map(|c| cell(c, row, zone)).collect(),
+                    skin.muted(),
+                )
+            }
             Row::Loading => {
                 loading = true;
                 (
@@ -381,9 +388,10 @@ fn status(
     view: &View,
     columns: &[Column],
     total: Option<usize>,
-    at: usize,
     loading: bool,
+    stale: bool,
 ) -> String {
+    let at = view.row;
     let name = |n: usize| columns.get(n).map_or("", |c| c.name.as_str());
     match &view.prompt {
         Some(Prompt::Search(text)) => return format!("/{text}▏  Enter searches, Esc leaves it"),
@@ -410,7 +418,9 @@ fn status(
     if !view.search.is_empty() || !view.filters.is_empty() {
         status.push_str("  (F clears)");
     }
-    if loading && total.is_some() {
+    if stale {
+        status.push_str("  asking for the new order…");
+    } else if loading && total.is_some() {
         status.push_str("  fetching…");
     }
     status
@@ -465,11 +475,51 @@ fn key_of(cache: &Cache, at: usize, field: &str) -> Option<String> {
     }
 }
 
+/// What the mouse does: the wheel moves three rows, a click on a heading
+/// sorts by it, a click on a row puts the cursor on that cell.
+fn on_mouse(
+    view: State<View>,
+    last: Option<usize>,
+    height: usize,
+    area: Rect,
+    widths: Vec<u16>,
+    keys: Vec<String>,
+) -> impl Fn(&MouseEvent) -> Handled + 'static {
+    move |mouse: &MouseEvent| {
+        let mut now = view.get();
+        let clamp = |to: usize| last.map_or(to, |last| to.min(last));
+        match mouse.kind {
+            MouseKind::ScrollDown => now.row = clamp(now.row + 3),
+            MouseKind::ScrollUp => now.row = now.row.saturating_sub(3),
+            MouseKind::Down => {
+                let y = mouse.y.saturating_sub(area.y);
+                let col = column_at(&widths, mouse.x.saturating_sub(area.x));
+                if y == 0 {
+                    let Some(key) = col.and_then(|n| keys.get(n)) else {
+                        return Handled::No;
+                    };
+                    now.sort_by(key);
+                    now.row = 0;
+                    now.top = 0;
+                } else if usize::from(y) <= height {
+                    now.row = clamp(now.top + usize::from(y) - 1);
+                    now.col = col.unwrap_or(now.col);
+                } else {
+                    return Handled::No;
+                }
+            }
+            _ => return Handled::No,
+        }
+        view.set(now);
+        Handled::Yes
+    }
+}
+
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Did, Element, Facts, Grid, Handled, KeyEvent, MouseEvent,
-        MouseKind, Props, Skin, View, Worker, column_at, fire, first_shown, grid_lines, heading,
-        key_of, leaf, status, use_zone, widths,
+        Arrived, Cache, Component, Cx, Did, Element, Facts, Grid, Handled, KeyEvent, Props, Skin,
+        View, Worker, fire, first_shown, grid_lines, heading, key_of, leaf, on_mouse, status,
+        use_zone, widths,
     };
 
     pub(super) struct DataTable;
@@ -523,6 +573,7 @@ mod imp {
             let rows = v.top..v.top + height;
             let (lines, loading) = grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
             let selected = key_of(&cache_now, v.row, &p.key);
+            let said = status(&v, &p.columns, total, loading, cache_now.is_stale());
             drop(cache_now);
             let widths = widths(&p.columns, area.width);
             let grid = Grid {
@@ -530,10 +581,11 @@ mod imp {
                 right: p.columns.iter().map(|c| c.kind == "number").collect(),
                 heading: heading(&p.columns, &v, &skin),
                 lines,
-                status: (status(&v, &p.columns, total, v.row, loading), skin.muted()),
+                status: (said, skin.muted()),
             };
 
             let keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();
+            let keys_for_mouse = keys.clone();
             let pick = p.on_select.clone();
             let on_key = move |key: &KeyEvent| {
                 let mut now = view.get();
@@ -553,39 +605,11 @@ mod imp {
                 }
                 Handled::Yes
             };
-            let sort_keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();
-            let on_mouse = move |mouse: &MouseEvent| {
-                let mut now = view.get();
-                let clamp = |to: usize| last.map_or(to, |last| to.min(last));
-                match mouse.kind {
-                    MouseKind::ScrollDown => now.row = clamp(now.row + 3),
-                    MouseKind::ScrollUp => now.row = now.row.saturating_sub(3),
-                    MouseKind::Down => {
-                        let y = mouse.y.saturating_sub(area.y);
-                        let col = column_at(&widths, mouse.x.saturating_sub(area.x));
-                        if y == 0 {
-                            // A heading: sort by it.
-                            let Some(key) = col.and_then(|n| sort_keys.get(n)) else {
-                                return Handled::No;
-                            };
-                            now.sort_by(key);
-                            now.row = 0;
-                            now.top = 0;
-                        } else if usize::from(y) <= height {
-                            now.row = clamp(now.top + usize::from(y) - 1);
-                            now.col = col.unwrap_or(now.col);
-                        } else {
-                            return Handled::No;
-                        }
-                    }
-                    _ => return Handled::No,
-                }
-                view.set(now);
-                Handled::Yes
-            };
-            leaf(grid).focusable(true).on_key(on_key).on_mouse(on_mouse)
+            let mouse = on_mouse(view, last, height, area, widths, keys_for_mouse);
+            leaf(grid).focusable(true).on_key(on_key).on_mouse(mouse)
         }
     }
 }
 
-use i3tui_kernel::{Component, Cx};
+use i3tui_kernel::{Component, Cx, State};
+use ratatui_core::layout::Rect;

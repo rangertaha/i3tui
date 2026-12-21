@@ -22,6 +22,9 @@ enum Slot {
 pub(crate) enum Row<'a> {
     /// Here.
     Loaded(&'a Value),
+    /// The row there in the order asked for before, shown until the new
+    /// order's first page is in.
+    Stale(&'a Value),
     /// On its way, or not asked for yet.
     Loading,
     /// Its page failed, with why.
@@ -43,6 +46,9 @@ pub(crate) struct Cache {
     query: Query,
     pages: BTreeMap<usize, Slot>,
     total: Option<usize>,
+    /// The last order's loaded pages and total, while the new one has no
+    /// page in yet.
+    stale: Option<(BTreeMap<usize, Slot>, Option<usize>)>,
 }
 
 impl Cache {
@@ -54,6 +60,7 @@ impl Cache {
             query,
             pages: BTreeMap::new(),
             total: None,
+            stale: None,
         }
     }
 
@@ -61,8 +68,17 @@ impl Cache {
         self.generation
     }
 
-    pub(crate) const fn total(&self) -> Option<usize> {
+    /// How many rows there are, or were in the last order while the new
+    /// one's are on their way.
+    pub(crate) fn total(&self) -> Option<usize> {
         self.total
+            .or_else(|| self.stale.as_ref().and_then(|(_, total)| *total))
+    }
+
+    /// Whether the rows shown are the last order's, the new one's on
+    /// their way.
+    pub(crate) const fn is_stale(&self) -> bool {
+        self.stale.is_some()
     }
 
     /// Asks for other rows: another sort, filter or search drops every
@@ -72,7 +88,21 @@ impl Cache {
             return false;
         }
         self.query = query;
+        // What's shown stays, dimmed, until the new order has a page in.
+        let loaded: BTreeMap<usize, Slot> = std::mem::take(&mut self.pages)
+            .into_iter()
+            .filter(|(_, slot)| matches!(slot, Slot::Loaded(_)))
+            .collect();
+        let total = self.total();
+        // Asked again before the last new order had a page in: the rows
+        // shown are still the ones before that, and they stay.
+        let shown = self.stale.take();
         self.forget();
+        self.stale = if loaded.is_empty() {
+            shown
+        } else {
+            Some((loaded, total))
+        };
         true
     }
 
@@ -82,6 +112,7 @@ impl Cache {
         self.generation += 1;
         self.pages.clear();
         self.total = None;
+        self.stale = None;
     }
 
     /// The pages to fetch for `height` rows from `top`, half a page either
@@ -140,6 +171,7 @@ impl Cache {
         let slot = match page {
             Ok(page) => {
                 self.total = Some(page.total);
+                self.stale = None;
                 Slot::Loaded(page.rows)
             }
             Err(why) => Slot::Failed(why),
@@ -149,6 +181,17 @@ impl Cache {
 
     /// Row `i`.
     pub(crate) fn row(&self, i: usize) -> Row<'_> {
+        if let Some((pages, total)) = &self.stale {
+            if total.is_some_and(|total| i >= total) {
+                return Row::Past;
+            }
+            return match pages.get(&(i / self.page)) {
+                Some(Slot::Loaded(rows)) => {
+                    rows.get(i % self.page).map_or(Row::Loading, Row::Stale)
+                }
+                _ => Row::Loading,
+            };
+        }
         if self.total.is_some_and(|total| i >= total) {
             return Row::Past;
         }
@@ -261,5 +304,27 @@ mod tests {
         cache.arrived(cache.generation(), 0, Ok(Page::default()));
         assert_eq!(cache.row(0), Row::Past);
         assert_eq!(cache.wanted(0, 5), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_new_order_shows_the_old_rows_until_its_first_page_is_in() {
+        let source = numbers(300);
+        let mut cache = Cache::new(100, 10, Query::default());
+        fill(&mut cache, &source, 0, 20);
+        let sorted = Query {
+            sort: Some(("n".into(), Dir::Desc)),
+            ..Query::default()
+        };
+        assert!(cache.set_query(sorted));
+        assert!(cache.is_stale());
+        assert_eq!(cache.row(3), Row::Stale(&json!({"key": "3", "n": 3})));
+        assert_eq!(cache.total(), Some(300));
+        assert_eq!(cache.row(150), Row::Loading, "not held before either");
+        fill(&mut cache, &source, 0, 20);
+        assert!(!cache.is_stale());
+        assert_eq!(cache.row(0), Row::Loaded(&json!({"key": "299", "n": 299})));
+        // A new source shows nothing of the old one.
+        cache.forget();
+        assert_eq!(cache.row(0), Row::Loading);
     }
 }
