@@ -321,7 +321,7 @@ Some Ctrl keys send the same byte as another key. A terminal without the kitty k
 | `Ctrl+space` | `Ctrl+at`, `Ctrl+2` | 0x00 |
 | `Tab` | `Ctrl+i` | 0x09 |
 | `Return` | `Ctrl+m` | 0x0D |
-| `Escape` | `Ctrl+bracketleft` | 0x1B |
+| `Escape` | `Ctrl+bracketleft`, `Ctrl+3` | 0x1B |
 | `Ctrl+backslash` | `Ctrl+4` | 0x1C |
 | `Ctrl+bracketright` | `Ctrl+5` | 0x1D |
 | `Ctrl+asciicircum` | `Ctrl+6` | 0x1E |

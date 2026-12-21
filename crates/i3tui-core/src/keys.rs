@@ -246,7 +246,7 @@ pub const LEGACY_CONTROLS: &[LegacyControl] = &[
         byte: 0x1B,
         key: Key::Esc,
         ctrl: false,
-        aliases: &['['],
+        aliases: &['[', '3'],
     },
     LegacyControl {
         byte: 0x1C,
@@ -741,6 +741,7 @@ mod tests {
             ("Ctrl+m", "Return"),
             ("Ctrl+i", "Tab"),
             ("Ctrl+bracketleft", "Escape"),
+            ("Ctrl+3", "Escape"),
             ("Ctrl+5", "Ctrl+bracketright"),
             ("Ctrl+4", "Ctrl+backslash"),
             ("Ctrl+6", "Ctrl+asciicircum"),
@@ -765,7 +766,6 @@ mod tests {
         assert_ne!(normal("Shift+Tab"), normal("Tab"));
         assert_ne!(normal("Ctrl+Shift+m"), normal("Return"));
         assert_ne!(normal("Ctrl+h"), normal("BackSpace"));
-        assert_ne!(normal("Ctrl+3"), normal("Escape"));
     }
 
     #[test]
