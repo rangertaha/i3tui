@@ -22,6 +22,7 @@ Every component is a container. You build one with plain Rust builders, nest it 
 - [Toast](toast.md): a notice that goes away by itself
 - [Modal](modal.md): a dialog that waits for an answer
 - [Offcanvas](offcanvas.md): a panel that slides in from an edge
+- [Slider](slider.md): a panel that slides in over its own area, by a share of it
 
 Form controls have their own section: [Forms](../forms/index.md).
 
@@ -100,6 +101,7 @@ spinner
 toast
 modal
 offcanvas
+slider
 chart
 sparks
 candles

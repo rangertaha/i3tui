@@ -1,0 +1,341 @@
+//! The slider: each bug found in it, or way it was asked to work, kept
+//! with its test. `make component C=slider` runs these.
+
+#[path = "support/app.rs"]
+mod support;
+use support::app;
+
+#[path = "support/contract.rs"]
+#[allow(dead_code)]
+mod contract;
+use contract::contract;
+
+contract!(
+    "slider",
+    Slider::new(Text::new("panel"))
+        .over(Text::new("under"))
+        .open(true)
+);
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use i3tui_components::{Button, ComponentEvent, Edge, Look, Slider};
+use i3tui_kernel::testing::TestApp;
+use i3tui_kernel::{Cx, Element, KeyCode, Provider, Stack, Text, component};
+use i3tui_theme::Theme;
+
+/// What's under it: a word in each corner, and a button at the top left
+/// that counts its presses.
+fn under(pressed: &Rc<RefCell<u32>>) -> Element {
+    let pressed = Rc::clone(pressed);
+    Stack::new()
+        .child(Button::new("Under").on_press(move || *pressed.borrow_mut() += 1))
+        .into()
+}
+
+/// What a test keeps of the app: the closes counted, the presses on the
+/// content's button, and the slider's open state once rendered.
+#[derive(Clone, Default)]
+struct Kept {
+    closes: Rc<RefCell<u32>>,
+    pressed: Rc<RefCell<u32>>,
+    open: Rc<RefCell<Option<i3tui_kernel::State<bool>>>>,
+}
+
+impl PartialEq for Kept {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.closes, &other.closes)
+    }
+}
+
+#[derive(Clone, PartialEq)]
+struct Demo {
+    edge: Edge,
+    share: u16,
+    title: Option<&'static str>,
+    kept: Kept,
+}
+
+/// A slider kept open in the app's state, each close counted, and the
+/// content's button presses counted too.
+fn shown(cx: &mut Cx, p: &Demo) -> Element {
+    let open = cx.use_state(|| true);
+    *p.kept.open.borrow_mut() = Some(open);
+    let closes = Rc::clone(&p.kept.closes);
+    let mut slider = Slider::new(Text::new("PANEL"))
+        .over(under(&p.kept.pressed))
+        .edge(p.edge)
+        .share(p.share)
+        .open(open.get())
+        .on_close(move || {
+            *closes.borrow_mut() += 1;
+            open.set(false);
+        });
+    if let Some(title) = p.title {
+        slider = slider.title(title);
+    }
+    slider.into()
+}
+
+fn demo(p: Demo) -> Element {
+    component(shown, p)
+}
+
+fn right(share: u16, kept: &Kept) -> Demo {
+    Demo {
+        edge: Edge::Right,
+        share,
+        title: None,
+        kept: kept.clone(),
+    }
+}
+
+/// The column the text `word` starts at on row `y`, if it's there.
+fn column_of(t: &TestApp, y: u16, word: &str) -> Option<u16> {
+    let buf = t.buffer();
+    let line: String = (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
+    let at = line.find(word)?;
+    // Each cell is one character here.
+    u16::try_from(line[..at].chars().count()).ok()
+}
+
+/// The rows holding `word`.
+fn rows_with(t: &TestApp, word: &str) -> Vec<u16> {
+    let buf = t.buffer();
+    (0..buf.area.height)
+        .filter(|&y| {
+            let line: String = (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
+            line.contains(word)
+        })
+        .collect()
+}
+
+#[test]
+fn open_it_covers_its_share_on_its_edge_and_the_rest_shows() {
+    let kept = Kept::default();
+    let root = demo(right(50, &kept));
+    let mut t = app(root, 40, 6);
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("Under"), "{screen}");
+    assert!(screen.contains("PANEL"), "{screen}");
+    let Some(row) = rows_with(&t, "PANEL").first().copied() else {
+        panic!("{screen}")
+    };
+    // Its frame starts at the middle; the panel's text inside it.
+    let Some(x) = column_of(&t, row, "PANEL") else {
+        panic!("{screen}")
+    };
+    assert!((20..24).contains(&x), "PANEL at {x}:\n{screen}");
+}
+
+#[test]
+fn each_edge_puts_it_on_that_side() {
+    let kept = Kept::default();
+    for (edge, check) in [
+        (Edge::Left, "left"),
+        (Edge::Top, "top"),
+        (Edge::Bottom, "bottom"),
+    ] {
+        let root = demo(Demo {
+            edge,
+            ..right(50, &kept)
+        });
+        let mut t = app(root, 40, 10);
+        t.frame();
+        let screen = t.screen();
+        let rows = rows_with(&t, "PANEL");
+        let Some(&row) = rows.first() else {
+            panic!("{check}: no panel\n{screen}")
+        };
+        let x = column_of(&t, row, "PANEL").unwrap_or(u16::MAX);
+        match check {
+            "left" => assert!(x < 4, "{check}: at {x}\n{screen}"),
+            "top" => assert!(row < 4, "{check}: row {row}\n{screen}"),
+            _ => assert!(row >= 5, "{check}: row {row}\n{screen}"),
+        }
+    }
+}
+
+#[test]
+fn its_title_is_its_first_row() {
+    let kept = Kept::default();
+    let root = demo(Demo {
+        title: Some("Details"),
+        ..right(60, &kept)
+    });
+    let mut t = app(root, 40, 6);
+    t.frame();
+    let title = rows_with(&t, "Details");
+    let body = rows_with(&t, "PANEL");
+    assert!(
+        matches!((title.first(), body.first()), (Some(a), Some(b)) if a < b),
+        "{}",
+        t.screen()
+    );
+}
+
+#[test]
+fn esc_slides_it_away() {
+    let kept = Kept::default();
+    let root = demo(right(50, &kept));
+    let mut t = app(root, 40, 6);
+    t.frame();
+    t.frame();
+    t.press(KeyCode::Esc);
+    t.frame();
+    assert_eq!(*kept.closes.borrow(), 1);
+    assert!(!t.screen().contains("PANEL"), "{}", t.screen());
+}
+
+/// A click outside it slides it away, and goes no further: the button
+/// under it isn't pressed.
+#[test]
+fn a_click_outside_slides_it_away_and_reaches_nothing_under() {
+    let kept = Kept::default();
+    let root = demo(right(50, &kept));
+    let mut t = app(root, 40, 6);
+    t.frame();
+    let Some(x) = column_of(&t, 0, "Under").or_else(|| column_of(&t, 1, "Under")) else {
+        panic!("{}", t.screen())
+    };
+    let y = u16::from(column_of(&t, 0, "Under").is_none());
+    t.click(x + 1, y);
+    t.frame();
+    assert_eq!(*kept.closes.borrow(), 1, "{}", t.screen());
+    assert_eq!(*kept.pressed.borrow(), 0, "the click went under it");
+    assert!(!t.screen().contains("PANEL"));
+    // Closed, a click under reaches the button.
+    t.click(x + 1, y);
+    t.frame();
+    assert_eq!(*kept.pressed.borrow(), 1);
+}
+
+#[test]
+fn a_click_inside_keeps_it() {
+    let kept = Kept::default();
+    let root = demo(right(50, &kept));
+    let mut t = app(root, 40, 6);
+    t.frame();
+    let Some(&row) = rows_with(&t, "PANEL").first() else {
+        panic!("{}", t.screen())
+    };
+    let x = column_of(&t, row, "PANEL").unwrap_or(0);
+    t.click(x, row);
+    t.frame();
+    assert_eq!(*kept.closes.borrow(), 0);
+    assert!(t.screen().contains("PANEL"));
+}
+
+/// It takes the focus as it opens, and the focus leaving it (Tab to the
+/// button under it) slides it away.
+#[test]
+fn the_focus_leaving_slides_it_away() {
+    let kept = Kept::default();
+    let root = demo(right(50, &kept));
+    let mut t = app(root, 40, 6);
+    t.frame();
+    t.frame();
+    assert_eq!(*kept.closes.borrow(), 0, "it closed as it took the focus");
+    t.press(KeyCode::Tab);
+    t.frame();
+    t.frame();
+    assert_eq!(*kept.closes.borrow(), 1, "{}", t.screen());
+}
+
+#[test]
+fn opened_again_it_shows_again() {
+    let kept = Kept::default();
+    let root = demo(right(50, &kept));
+    let mut t = app(root, 40, 6);
+    t.frame();
+    t.press(KeyCode::Esc);
+    t.frame();
+    assert!(!t.screen().contains("PANEL"));
+    let Some(open) = *kept.open.borrow() else {
+        panic!("rendered")
+    };
+    open.set(true);
+    t.frame();
+    t.frame();
+    assert!(t.screen().contains("PANEL"), "{}", t.screen());
+}
+
+#[test]
+fn its_close_is_an_event_too() {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&heard);
+    let slider = Slider::new(Text::new("PANEL"))
+        .over(Text::new("under"))
+        .open(true)
+        .id("details")
+        .on_event(move |e: &ComponentEvent| log.borrow_mut().push((e.id.clone(), e.event)));
+    let mut t = app(slider, 40, 6);
+    t.frame();
+    t.frame();
+    t.press(KeyCode::Esc);
+    t.frame();
+    assert_eq!(*heard.borrow(), vec![("details".to_owned(), "close")]);
+}
+
+/// Moving, it slides: part of the way in after a few frames, all the way
+/// after the slide's time, and straight there when motion is reduced.
+#[test]
+fn it_slides_in_unless_motion_is_reduced() {
+    for still in [false, true] {
+        let root = component(
+            |cx: &mut Cx, (): &()| {
+                let open = cx.use_state(|| false);
+                let slider = Slider::new(Text::new("PANEL"))
+                    .over(Text::new("under"))
+                    .share(100)
+                    .open(open.get());
+                let toggle = Button::new("open").on_press(move || open.set(true));
+                Stack::new().child(slider).child(toggle).into()
+            },
+            (),
+        );
+        let root: Element = Provider::new(Theme::default())
+            .child(
+                Provider::new(Look {
+                    plain: false,
+                    still,
+                })
+                .child(root),
+            )
+            .into();
+        let mut t = TestApp::new(root).size(40, 4);
+        t.frame();
+        let Some(x) = column_of(&t, 0, "open") else {
+            panic!("{}", t.screen())
+        };
+        t.click(x, 0);
+        t.frame();
+        let width_now = |t: &TestApp| {
+            let buf = t.buffer();
+            // The panel's fill: what's under it has none.
+            let filled = (0..buf.area.width)
+                .filter(|&x| buf[(x, 2)].bg != ratatui_core::style::Color::Reset)
+                .count();
+            u16::try_from(filled).unwrap_or(u16::MAX)
+        };
+        let first = width_now(&t);
+        t.advance(Duration::from_millis(50));
+        t.frame();
+        let partway = width_now(&t);
+        t.advance(Duration::from_millis(200));
+        t.frame();
+        let done = width_now(&t);
+        if still {
+            assert_eq!((first, partway, done), (40, 40, 40), "reduced motion");
+        } else {
+            assert!(
+                first < 40 && partway > first && partway < 40,
+                "{first} {partway}"
+            );
+            assert_eq!(done, 40, "after the slide");
+        }
+    }
+}

@@ -1,7 +1,7 @@
 //! The keys each component takes, as help lists them: what `?` and the
 //! leader's panel show for the component that has the focus.
 
-use crate::{Accordion, Alert, Breadcrumb, Button, ButtonGroup};
+use crate::{Accordion, Alert, Breadcrumb, Button, ButtonGroup, Slider};
 
 /// A key a component takes, and what it does there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +31,7 @@ pub fn keys_of(name: &str) -> &'static [KeyHelp] {
         "Breadcrumb" => Breadcrumb::KEYS,
         "Button" => Button::KEYS,
         "ButtonGroup" => ButtonGroup::KEYS,
+        "Slider" => Slider::KEYS,
         _ => &[],
     }
 }

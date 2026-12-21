@@ -1,0 +1,364 @@
+//! Slider: a panel that slides in from an edge of its parent, over what's
+//! there. See docs/components/slider.md.
+
+use i3tui_kernel::{Callback, Element, element};
+
+use crate::base::{Common, Reporter, Slot, common_options};
+use crate::keys::KeyHelp;
+use crate::layer::Edge;
+
+/// A panel that slides in from one edge of its own area, over the
+/// content under it, by a share of that area. A click outside it, the
+/// focus leaving it or `Esc` slides it away again.
+#[derive(Clone)]
+pub struct Slider {
+    props: Props,
+    common: Common,
+}
+
+#[derive(Clone, PartialEq)]
+struct Props {
+    panel: Slot,
+    over: Slot,
+    title: Option<String>,
+    edge: Edge,
+    share: u16,
+    open: bool,
+    on_close: Option<Callback<()>>,
+    report: Reporter,
+}
+
+impl Slider {
+    /// The keys it takes, for help.
+    pub const KEYS: &'static [KeyHelp] = &[
+        KeyHelp::new("Esc", "slide it away"),
+        KeyHelp::new(
+            "Tab",
+            "the next focusable inside; leaving it slides it away",
+        ),
+    ];
+
+    /// A closed slider holding `panel`, over nothing yet.
+    #[must_use]
+    pub fn new(panel: impl Into<Element>) -> Self {
+        Self {
+            props: Props {
+                panel: Slot::new(vec![panel.into()]),
+                over: Slot::new(Vec::new()),
+                title: None,
+                edge: Edge::Right,
+                share: 40,
+                open: false,
+                on_close: None,
+                report: Reporter::default(),
+            },
+            common: Common::default(),
+        }
+    }
+
+    /// What it slides over: the content of its area, drawn whole and
+    /// covered in part while it's open.
+    #[must_use]
+    pub fn over(mut self, content: impl Into<Element>) -> Self {
+        self.props.over = Slot::new(vec![content.into()]);
+        self
+    }
+
+    /// Its first row, bold.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.props.title = Some(title.into());
+        self
+    }
+
+    /// The edge it slides in from: `Right` unless set.
+    #[must_use]
+    pub fn edge(mut self, edge: Edge) -> Self {
+        self.props.edge = edge;
+        self
+    }
+
+    /// How much of its area it covers open, in percent of the width (from
+    /// the left or right) or height (from the top or bottom), 1 to 100:
+    /// 40 unless set.
+    #[must_use]
+    pub fn share(mut self, percent: u16) -> Self {
+        self.props.share = percent.clamp(1, 100);
+        self
+    }
+
+    /// Slid in or not. It slides as this changes.
+    #[must_use]
+    pub fn open(mut self, open: bool) -> Self {
+        self.props.open = open;
+        self
+    }
+
+    /// Called on `Esc`, a click outside it, or the focus leaving it, while
+    /// it's open. Set `open(false)` here to slide it away.
+    #[must_use]
+    pub fn on_close(mut self, f: impl Fn() + 'static) -> Self {
+        self.props.on_close = Some(Callback::new(move |()| f()));
+        self
+    }
+
+    common_options!();
+}
+
+impl From<Slider> for Element {
+    fn from(mut slider: Slider) -> Self {
+        slider.props.report = slider.common.reporter();
+        slider.common.apply(element(imp::Slider, slider.props))
+    }
+}
+
+/// The cells `share` percent of `cells` is, at least one of any.
+fn share_of(cells: u16, share: u16) -> u16 {
+    let full = (u32::from(cells) * u32::from(share)).div_ceil(100);
+    u16::try_from(full).unwrap_or(u16::MAX).min(cells)
+}
+
+/// The cells of `full` shown `age` into a slide in, or out: a List's
+/// levels slide the same.
+fn shown(open: bool, full: u16, age: std::time::Duration) -> u16 {
+    if open {
+        full - crate::rows::slide_in(age, full)
+    } else {
+        full - crate::rows::slide_out(age, full)
+    }
+}
+
+mod imp {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    use i3tui_kernel::{
+        Children, Component, Cx, Element, Handled, KeyCode, KeyEvent, Layout, Limits, Size, Stack,
+        element,
+    };
+    use ratatui_core::layout::Rect;
+
+    use super::{Props, share_of, shown};
+    use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
+    use crate::layer::{Edge, panel};
+
+    use crate::rows::SLIDE;
+
+    /// A frame while it slides.
+    const FRAME: Duration = Duration::from_millis(16);
+
+    pub(super) struct Slider;
+
+    /// Which way it was last set, and since when it's been sliding there.
+    struct Motion {
+        open: bool,
+        since: Option<Duration>,
+    }
+
+    impl Component for Slider {
+        type Props = Props;
+
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            let skin = Skin::of(cx);
+            let area = cx.use_area();
+            let now = cx.now();
+            let motion = cx.use_ref(|| Motion {
+                open: p.open,
+                since: None,
+            });
+            let (open, since) = {
+                let mut m = motion.borrow_mut();
+                if m.open != p.open {
+                    m.open = p.open;
+                    m.since = (!skin.look.still).then_some(now);
+                }
+                if m.since
+                    .is_some_and(|since| now.saturating_sub(since) >= SLIDE)
+                {
+                    m.since = None;
+                }
+                (m.open, m.since)
+            };
+            cx.use_tick_when(FRAME, since.is_some());
+            let along = match p.edge {
+                Edge::Left | Edge::Right => area.width,
+                Edge::Top | Edge::Bottom => area.height,
+            };
+            let full = share_of(along, p.share);
+            let cells = match since {
+                Some(since) => shown(open, full, now.saturating_sub(since)),
+                None if open => full,
+                None => 0,
+            };
+
+            let on_close = p.on_close.clone();
+            let sender = p.report.sender(cx);
+            let heard = on_close.is_some() || sender.listening();
+            let close: Rc<dyn Fn()> = Rc::new(move || {
+                fire(on_close.as_ref(), ());
+                sender.send("close", ());
+            });
+
+            let mut under = Stack::new();
+            for child in p.over.iter() {
+                under = under.child(child);
+            }
+            // Over the content while it's open: a click there slides it
+            // away, and reaches nothing under it.
+            let away = Rc::clone(&close);
+            let cover: Element = Element::from(Stack::new()).on_click(move |_| {
+                if heard {
+                    away();
+                }
+                Handled::Yes
+            });
+            let held = element(
+                Panel,
+                PanelProps {
+                    body: p.panel.clone(),
+                    title: p.title.clone(),
+                    open: p.open,
+                    close: Closer(Rc::clone(&close)),
+                    heard,
+                    report: p.report.clone(),
+                },
+            );
+            let framed = panel(&skin, skin.glow(), held);
+            Element::from(Stack::new().child(under).child(cover).child(framed)).layout(Edges {
+                edge: p.edge,
+                cells,
+                covered: p.open,
+            })
+        }
+    }
+
+    /// The panel's place: the content gets the whole area, the cover too
+    /// while it's open, and the panel its `cells` on its edge.
+    #[derive(Clone, Copy, PartialEq)]
+    struct Edges {
+        edge: Edge,
+        cells: u16,
+        covered: bool,
+    }
+
+    impl Layout for Edges {
+        fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+            let mut size = Size::default();
+            if !children.is_empty() {
+                size = children.measure(0, limits);
+            }
+            limits.clamp(size)
+        }
+
+        fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+            let n = self.cells;
+            let panel = match self.edge {
+                Edge::Left => Rect::new(area.x, area.y, n.min(area.width), area.height),
+                Edge::Right => {
+                    let w = n.min(area.width);
+                    Rect::new(area.right() - w, area.y, w, area.height)
+                }
+                Edge::Top => Rect::new(area.x, area.y, area.width, n.min(area.height)),
+                Edge::Bottom => {
+                    let h = n.min(area.height);
+                    Rect::new(area.x, area.bottom() - h, area.width, h)
+                }
+            };
+            let cover = if self.covered { area } else { Rect::default() };
+            out.extend([area, cover, panel]);
+        }
+    }
+
+    /// A close, compared by the closure it holds.
+    #[derive(Clone)]
+    struct Closer(Rc<dyn Fn()>);
+
+    impl PartialEq for Closer {
+        fn eq(&self, other: &Self) -> bool {
+            Rc::ptr_eq(&self.0, &other.0)
+        }
+    }
+
+    /// What's inside the panel: it takes the focus as it opens, gives
+    /// `Esc` to the close, and closes when the focus leaves it.
+    struct Panel;
+
+    #[derive(Clone, PartialEq)]
+    struct PanelProps {
+        body: Slot,
+        title: Option<String>,
+        open: bool,
+        close: Closer,
+        heard: bool,
+        report: Reporter,
+    }
+
+    impl Component for Panel {
+        type Props = PanelProps;
+
+        fn render(&self, cx: &mut Cx, p: &PanelProps) -> Element {
+            let skin = Skin::of(cx);
+            let has = cx.use_focus_holds();
+            let focus = cx.use_focus();
+            cx.use_effect(p.open, move |open: &bool| {
+                if *open {
+                    focus.request();
+                }
+            });
+            // The focus was in it and went elsewhere, while it's open.
+            let had = cx.use_ref(|| Rc::new(Cell::new(false)));
+            let had = Rc::clone(&had.borrow());
+            let close = p.close.clone();
+            let (open, heard) = (p.open, p.heard);
+            cx.use_effect(has, move |has: &bool| {
+                let left = had.replace(*has) && !*has;
+                if left && open && heard {
+                    (close.0)();
+                }
+            });
+
+            let mut rows: Vec<Element> = Vec::new();
+            if let Some(title) = &p.title {
+                let style = skin.ink(skin.glow()).patch(bold());
+                rows.push(Strip::new().fit(title.clone(), style).into());
+            }
+            rows.extend(p.body.iter().map(|el| el.hint(Grow)));
+            let close = p.close.clone();
+            Column::of(rows)
+                .focusable(true)
+                .on_key(move |key: &KeyEvent| {
+                    if key.code == KeyCode::Esc && open && heard {
+                        (close.0)();
+                        Handled::Yes
+                    } else {
+                        Handled::No
+                    }
+                })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{share_of, shown};
+
+    #[test]
+    fn a_slide_starts_where_it_was_and_ends_where_it_goes() {
+        assert_eq!(shown(true, 30, Duration::ZERO), 0);
+        assert_eq!(shown(true, 30, Duration::from_secs(1)), 30);
+        assert_eq!(shown(false, 30, Duration::ZERO), 30);
+        assert_eq!(shown(false, 30, Duration::from_secs(1)), 0);
+    }
+
+    #[test]
+    fn the_share_is_of_the_cells_there_and_never_more() {
+        assert_eq!(share_of(80, 40), 32);
+        assert_eq!(share_of(3, 100), 3);
+        assert_eq!(share_of(0, 40), 0);
+        // A share of a cell still shows.
+        assert_eq!(share_of(1, 1), 1);
+    }
+}

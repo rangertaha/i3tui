@@ -1,0 +1,71 @@
+# Slider
+
+A panel that slides in from an edge of its own area, over what's there, for details, help or settings you look at and put away.
+
+## Example
+
+```rust
+# use i3tui::components::{Slider, Edge};
+# use i3tui::kernel::{Cx, Element, Text};
+# fn hosts() -> Element { Text::new("web-1").into() }
+# fn details() -> Element { Text::new("address  10.0.0.21").into() }
+# fn page(cx: &mut Cx, _: &()) -> Element {
+let open = cx.use_state(|| false);
+
+Slider::new(details())
+    .title("db-1")
+    .over(hosts())
+    .edge(Edge::Right)
+    .share(50)
+    .open(open.get())
+    .on_close(move || open.set(false))
+#     .into()
+# }
+```
+
+![Drawn by the code](../img/shots/component-slider.svg)
+
+It covers its share of its own area, not the screen: put it where the content it slides over is, a pane, a card or a column, and the rest of the app stays as it is. To cover the whole screen, put it at the top, or use [Offcanvas](offcanvas.md), which floats over everything and keeps the focus.
+
+## How it opens and closes
+
+- `.open(true)` slides it in, `.open(false)` slides it away. It slides for 150 ms, as a List's levels do, and with reduced motion it's there or gone at once.
+- Open, it takes the focus, so its keys work at once.
+- A click outside it, the focus leaving it (Tab past its last field, a click on a focusable outside) or `Esc` calls `on_close`. Set `open(false)` there. A click outside goes no further: it doesn't press what's under it.
+- Closed, what's inside it keeps its state, so it opens again where you left it.
+
+## Options
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `.over(e)` | `impl Into<Element>` | nothing | what it slides over, drawn whole under it |
+| `.title(s)` | `impl Into<String>` | none | its first row, bold |
+| `.edge(e)` | `Edge` | `Right` | `Left`, `Right`, `Top`, `Bottom` |
+| `.share(n)` | `u16` | `40` | how much of its area it covers, in percent of the width (left, right) or height (top, bottom), 1 to 100 |
+| `.open(b)` | `bool` | `false` | slid in or not |
+| `.on_close(f)` | `impl Fn()` | none | `Esc`, a click outside it, or the focus leaving it |
+
+Plus the [common options](../extend/contract.md#options-every-component-has).
+
+## Keys
+
+| keys | does |
+|---|---|
+| `Esc` | slide it away |
+| `Tab` | the next focusable inside; past the last, the focus leaves and it slides away |
+
+## Events
+
+| callback | gets | when |
+|---|---|---|
+| `on_close` | nothing | `Esc`, a click outside it, or the focus leaving it, while it's open |
+
+Its `on_event` stream has `close` for the same.
+
+## Accessibility
+
+It's drawn as a Tron panel, a dark fill with a thin glowing edge, and with `NO_COLOR` keeps its edge and layout. Reduced motion (`I3TUI_REDUCED_MOTION`) turns the slide off.
+
+## Made from
+
+New in i3tui, from a List's levels, which slide in over the rows the same way.

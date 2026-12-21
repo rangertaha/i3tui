@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Slider: a panel that slides in from an edge of its own area, over the content there, by a share of it (`.share(40)`). It takes the focus as it opens; a click outside it, the focus leaving it or `Esc` calls `on_close`, and it slides as a List's levels do, not at all with reduced motion. Examples in `examples/slider/`.
 - Accordion: the title you're on is drawn as the row you're on in any list, on the cursor's ground, not reversed (reversed on the terminal's own colours it filled the row with white).
 - Every component has `id`, `autofocus`, `disabled`, `on_event` and `events_to` from the shared options. Its id is the one given, else its path in the tree. Disabled, it's dimmed and takes no keys or clicks, Tab still passing; Button keeps its own look for it. `on_event` gives one `ComponentEvent` (`{id, event, value}`) for every component, and `events_to` writes them as JSON lines; Accordion, Alert, Breadcrumb, Button and ButtonGroup send theirs, the rest listed until their pass.
 - `KeyHelp`, `Name::KEYS` and `keys_of(name)`: the keys a component takes, found by the name the focused path has, for help. Accordion, Alert, Breadcrumb, Button and ButtonGroup list theirs.

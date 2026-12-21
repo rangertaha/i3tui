@@ -13,9 +13,9 @@ use i3tui_components::{
     FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind, Inspector, Kanban,
     Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Modal, ModalSize, Nav, Navbar,
     Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Select,
-    Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, StreamTable, Switch, TabStyle,
-    Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Toast, Toasts, Tooltip, Tree,
-    Treemap, UseForm, WithTooltip, use_toasts, validate,
+    Series, Slider, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, StreamTable, Switch,
+    TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Toast, Toasts,
+    Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -495,6 +495,14 @@ fn navigation() -> Vec<Picture> {
             "component-offcanvas",
             "Offcanvas: conversations slid in from the left",
             offcanvas(),
+            64,
+            9,
+            Script::default(),
+        ),
+        shot(
+            "component-slider",
+            "Slider: a host's details slid in over the list, half its width",
+            slider(),
             64,
             9,
             Script::default(),
@@ -1515,6 +1523,26 @@ fn offcanvas() -> Element {
             .open(true)
             .into(),
     ])
+}
+
+fn slider() -> Element {
+    let hosts = Card::new()
+        .title("hosts")
+        .child(Text::new("web-1    10.0.0.11   up"))
+        .child(Text::new("web-2    10.0.0.12   up"))
+        .child(Text::new("db-1     10.0.0.21   up"))
+        .child(Text::new("cache    10.0.0.31   restarting"));
+    let details = stack([
+        Text::new("address  10.0.0.21").into(),
+        Text::new("state    up 9 days").into(),
+        muted("load     1.20"),
+    ]);
+    Slider::new(details)
+        .title("db-1")
+        .over(hosts)
+        .share(50)
+        .open(true)
+        .into()
 }
 
 /// A page that pushes two toasts once.

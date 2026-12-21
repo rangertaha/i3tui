@@ -119,6 +119,14 @@ path = "examples/breadcrumb/folded.rs"
 name = "breadcrumb-walk"
 path = "examples/breadcrumb/walk.rs"
 
+[[example]]
+name = "slider-details"
+path = "examples/slider/details.rs"
+
+[[example]]
+name = "slider-edges"
+path = "examples/slider/edges.rs"
+
 [lints]
 workspace = true
 

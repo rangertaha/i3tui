@@ -21,8 +21,8 @@ pub(crate) use feed::{Fed, LineRead, use_feed};
 pub use feed::{Feed, FeedSource, SourceFeed};
 pub(crate) use levels::{Levels, Took, own_field, render_levels};
 pub(crate) use marks::{
-    FLASH, Times, alert_tone, cell_text, field_text, flash, sign_tone, slide_in, text_tone,
-    time_text, trend_tone,
+    FLASH, SLIDE, Times, alert_tone, cell_text, field_text, flash, sign_tone, slide_in, slide_out,
+    text_tone, time_text, trend_tone,
 };
 pub(crate) use menu::{Tab, fields, name_of, next_new_for, next_numbers, numbers_word};
 pub use out::{Changes, Format, ListEvent, TableEvent, export};
