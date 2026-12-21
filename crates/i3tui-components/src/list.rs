@@ -25,6 +25,7 @@ pub struct ListItem {
     badge: Option<u64>,
     variant: Option<Variant>,
     key: Option<Key>,
+    marks: Vec<usize>,
 }
 
 impl ListItem {
@@ -36,7 +37,17 @@ impl ListItem {
             badge: None,
             variant: None,
             key: None,
+            marks: Vec::new(),
         }
+    }
+
+    /// The characters of its text at these places (counted from 0, in
+    /// characters) drawn in the accent, bold: the letters a search
+    /// matched, as every finder marks them.
+    #[must_use]
+    pub fn marked(mut self, places: impl IntoIterator<Item = usize>) -> Self {
+        self.marks = places.into_iter().collect();
+        self
     }
 
     /// A count at the right. 0 shows none.
@@ -75,6 +86,9 @@ impl ListItem {
         if let Some(v) = self.variant {
             row["variant"] = json!(v.name());
         }
+        if !self.marks.is_empty() {
+            row["marks"] = json!(self.marks);
+        }
         row
     }
 }
@@ -85,6 +99,7 @@ fn item_schema() -> Value {
         { "key": "text", "display": true },
         { "key": "badge", "type": "number" },
         { "key": "variant" },
+        { "key": "marks" },
     ] })
 }
 
@@ -343,6 +358,8 @@ struct Line {
     text: String,
     /// The text's colour.
     style: Style,
+    /// The characters of the text marked, by their place.
+    marks: Vec<usize>,
     /// Across the whole row: a tone's ground, a flash or the cursor's.
     ground: Option<Style>,
     badge: String,
@@ -374,6 +391,8 @@ struct Looks {
     thumb: Style,
     band: Style,
     muted: Style,
+    /// A marked character's.
+    mark: Style,
 }
 
 /// Everything a List draws, laid out in one leaf.
@@ -471,6 +490,28 @@ impl Body {
             write(c, (x, y), &line.text, room, line.style);
         } else {
             write_fit(c, (x, y), &line.text, room, Shrink::End, line.style);
+        }
+        self.mark(c, line, (x, y), room);
+    }
+
+    /// The text's marked characters, over what was written from `at` in
+    /// `room` cells: none past the room, nor under a `…` that cut it.
+    fn mark(&self, c: &mut Canvas<'_>, line: &Line, (x, y): (u16, u16), room: u16) {
+        if line.marks.is_empty() {
+            return;
+        }
+        let cut = width(&line.text).get() > room;
+        let last = if cut { room.saturating_sub(1) } else { room };
+        let mut at = 0u16;
+        for (i, ch) in line.text.chars().enumerate() {
+            let wide = width(ch.encode_utf8(&mut [0; 4])).get();
+            if at.saturating_add(wide) > last {
+                break;
+            }
+            if line.marks.contains(&i) {
+                c.style(Rect::new(x + at, y, wide, 1), self.looks.mark);
+            }
+            at += wide;
         }
     }
 }
@@ -1236,6 +1277,18 @@ mod imp {
                     checked: p.multi.then(|| st.checked.contains(&row.key)),
                     text: path_text(row, &path, &times, ""),
                     style,
+                    marks: row
+                        .cells
+                        .get("marks")
+                        .and_then(Value::as_array)
+                        .map(|places| {
+                            places
+                                .iter()
+                                .filter_map(Value::as_u64)
+                                .filter_map(|n| usize::try_from(n).ok())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
                     ground,
                     badge,
                     badge_style: skin.block(badge_colour),
@@ -1367,6 +1420,7 @@ mod imp {
                         skin.ground(skin.band())
                     },
                     muted: skin.muted(),
+                    mark: skin.ink(skin.glow()).patch(crate::base::bold()),
                 },
                 size,
             };
