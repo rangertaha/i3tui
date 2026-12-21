@@ -32,16 +32,16 @@ A count badge is a letter, a colon and the number, on a block of the variant's c
 
 ## Variants
 
-Every variant takes its colour from the theme's palette. Each one also has a word, so it reads the same with no colour.
+Every variant takes its colour from the theme's palette. A count also has a letter, so it reads the same with no colour; a text badge is only its words.
 
-| variant | word | use it for |
+| variant | letter before a count | use it for |
 |---|---|---|
 | `Variant::Primary` | none, bold | the main thing on the screen |
 | `Variant::Secondary` | none | something that matters less |
-| `Variant::Success` | `DONE` | done, saved, healthy |
-| `Variant::Danger` | `ERROR` | failed, removed, can't undo |
-| `Variant::Warning` | `WARNING` | needs a look |
-| `Variant::Info` | `INFO` | for your information |
+| `Variant::Success` | `S` | done, saved, healthy |
+| `Variant::Danger` | `E` | failed, removed, can't undo |
+| `Variant::Warning` | `W` | needs a look |
+| `Variant::Info` | `I` | for your information |
 | `Variant::Light` | none | a quiet surface on a dark theme |
 | `Variant::Dark` | none | a strong surface on a light theme |
 
@@ -63,7 +63,7 @@ With `NO_COLOR` set, the block goes and the letter and number stay, so `E:3` sti
 | builder method | type | default | does |
 |---|---|---|---|
 | `Badge::new(s)` | `impl Into<String>` |  | a text badge |
-| `Badge::count(n)` | `u64` |  | a count, `I:12`, and `99+` past 99 |
+| `Badge::count(n)` | `u64` |  | a count, `12` (`I:12` as Info), and `99+` past 99 |
 | `.variant(v)` | `Variant` | `Secondary` | colour and glyph |
 | `.letter(c)` | `char` | the variant's | the letter before a count, `None` for just the number |
 | `.max(n)` | `u64` | `99` | the number past which it shows `n+` |
