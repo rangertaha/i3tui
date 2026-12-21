@@ -13,11 +13,12 @@ it adds before Options the first time.
 
 An example's shot line, optional:
 
-    //! shot: 80x12 wait: 4 keys: Tab j Return
+    //! shot: 80x12 wait: 4 then: 3 keys: Tab j Return
 
 the terminal's columns and rows (80x16 if none), the seconds to let it
-start before the keys (1.5 if none), and the keys pressed before the
-picture, by their xdotool names.
+start before the keys (1.5 if none), the seconds to let what the keys
+started finish before the picture (0.6 if none), and the keys pressed
+before the picture, by their xdotool names.
 
 Needs Xvfb, qterminal, xdotool and ImageMagick's import.
 """
@@ -55,18 +56,20 @@ def free_display():
 
 
 def shot_line(source):
-    """The columns, rows, wait and keys an example's shot line asks for."""
-    cols, rows, wait, keys = 80, 16, 1.5, []
+    """The columns, rows, waits and keys an example's shot line asks for."""
+    cols, rows, wait, then, keys = 80, 16, 1.5, 0.6, []
     for line in source.splitlines():
         m = re.match(
-            r"//!\s*shot:\s*(\d+)x(\d+)(?:\s+wait:\s*([\d.]+))?(?:\s+keys:\s*(.*))?$",
+            r"//!\s*shot:\s*(\d+)x(\d+)(?:\s+wait:\s*([\d.]+))?(?:\s+then:\s*([\d.]+))?"
+            r"(?:\s+keys:\s*(.*))?$",
             line.strip(),
         )
         if m:
             cols, rows = int(m[1]), int(m[2])
             wait = float(m[3]) if m[3] else wait
-            keys = (m[4] or "").split()
-    return cols, rows, wait, keys
+            then = float(m[4]) if m[4] else then
+            keys = (m[5] or "").split()
+    return cols, rows, wait, then, keys
 
 
 def about(source):
@@ -161,7 +164,7 @@ class Screen:
         rows, cols = map(int, out.read_text().split())
         return 1000 / cols, 1000 / rows
 
-    def shoot(self, binary, cols, rows, wait, keys, picture):
+    def shoot(self, binary, cols, rows, wait, then, keys, picture):
         cw, ch = self.cell
         size = (int(cols * cw) + 1, int(rows * ch) + 1)
         proc, window = self.open(str(binary), size)
@@ -169,7 +172,7 @@ class Screen:
         for key in keys:
             self.xdo("key", "--window", window, key)
             time.sleep(0.15)
-        time.sleep(0.6)
+        time.sleep(then)
         subprocess.run(["import", "-window", window, str(picture)], env=self.env, check=True)
         proc.kill()
         proc.wait()
@@ -231,9 +234,11 @@ def main():
     try:
         for source, example in zip(sources, examples):
             code = source.read_text()
-            cols, rows, wait, keys = shot_line(code)
+            cols, rows, wait, then, keys = shot_line(code)
             picture = PICTURES / f"{example}.png"
-            screen.shoot(ROOT / "target/debug/examples" / example, cols, rows, wait, keys, picture)
+            screen.shoot(
+                ROOT / "target/debug/examples" / example, cols, rows, wait, then, keys, picture
+            )
             print(picture.relative_to(ROOT))
             shots.append((source.stem, about(code), picture))
     finally:

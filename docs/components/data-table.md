@@ -63,7 +63,7 @@ An error is a short message: the table shows it in place of the rows that page w
 
 ### million
 
-`DataTable` over a million rows: only the pages around the view are fetched, as you scroll, so G goes to the last row at once. j k move, `PgUp` `PgDn` a screenful, g G the ends, the wheel three rows.
+`DataTable` over a million orders. Only the pages around the view are fetched, so `G` goes to the last row at once, and sorting, filtering and searching are the source's to do. The rows are made on the table's own thread the first time it asks, so the screen is up at once.
 
 ![data_table million](../img/examples/data_table-million.png)
 
@@ -71,7 +71,7 @@ An error is a short message: the table shows it in place of the rows that page w
 
 ### slow
 
-`DataTable` over a slow service: each page takes 300 ms, so rows show as `…` until theirs is in, and the status line says it's fetching. Hold `j` or `PgDn` to run ahead of it.
+`DataTable` over a slow service: each answer takes 400 ms, as over a bad network. Rows show as `…` until their page is in; hold `j` or `PgDn` to run ahead of it. Sort with `s` and the rows you had stay, dimmed, until the new order comes.
 
 ![data_table slow](../img/examples/data_table-slow.png)
 

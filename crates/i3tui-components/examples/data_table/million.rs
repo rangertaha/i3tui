@@ -4,7 +4,7 @@
 //! table's own thread the first time it asks, so the screen is up at
 //! once. `make million` here; `q` quits.
 //!
-//! shot: 100x20 wait: 5 keys: l l l s s
+//! shot: 100x20 wait: 5 then: 6 keys: l l l s s
 
 use std::sync::{Arc, OnceLock};
 
