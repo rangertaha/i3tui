@@ -98,3 +98,33 @@ fn the_word_is_the_first_of_the_title() {
     t.apply(i3tui_kernel::testing::Step::Resize(20, 3));
     assert!(t.screen().contains("C build"), "{}", t.screen());
 }
+
+/// On Light and Dark, whose ground is their colour, the mark, the word
+/// and the message are drawn in what reads on it, not in their own
+/// colours, which on Light are light on light.
+#[test]
+fn light_and_dark_text_reads_on_its_ground() {
+    for variant in [Variant::Light, Variant::Dark] {
+        let mut t = app(
+            Alert::new("a note on its own ground")
+                .title("note")
+                .variant(variant),
+            60,
+            1,
+        );
+        t.frame();
+        let buffer = t.buffer();
+        for x in 0..buffer.area.width {
+            let cell = &buffer[(x, 0)];
+            if cell.symbol().trim().is_empty() {
+                continue;
+            }
+            assert_ne!(
+                cell.fg,
+                cell.bg,
+                "{variant:?}: {:?} at {x} can't be read",
+                cell.symbol()
+            );
+        }
+    }
+}

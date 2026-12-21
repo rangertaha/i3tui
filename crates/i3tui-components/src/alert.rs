@@ -145,17 +145,25 @@ mod imp {
             let colour = skin.variant(props.variant);
             let surface = skin.surface(props.variant);
             let muted = props.variant == Variant::Secondary;
-            let mark = if muted {
+            let mut mark = if muted {
                 skin.muted()
             } else {
                 skin.ink(colour)
             };
+            let mut text = skin.text();
+            // Light and Dark have their colour as the ground: the mark,
+            // word and message take what reads on it, else Light is
+            // light on light.
+            if let Some(ground) = surface {
+                mark = mark.patch(ground);
+                text = text.patch(ground);
+            }
             let mut line = Strip::new().seg("┃ ", mark);
             if let Some(word) = props.word(skin.bp < Breakpoint::Sm) {
                 let space = if skin.bp < Breakpoint::Sm { " " } else { "  " };
-                line = line.seg(word, mark.patch(bold())).seg(space, skin.text());
+                line = line.seg(word, mark.patch(bold())).seg(space, text);
             }
-            line = line.fit(props.message.clone(), skin.text());
+            line = line.fit(props.message.clone(), text);
             if let Some(ground) = surface {
                 line = line.ground(ground);
             }
