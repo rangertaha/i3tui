@@ -153,7 +153,7 @@ mod tests {
             0x00 => vec![ctrl(' '), ctrl('@'), ctrl_shift('2')],
             0x09 => vec![(KeyCode::Tab, NONE), ctrl('i')],
             0x0D => vec![(KeyCode::Enter, NONE), ctrl('m')],
-            0x1B => vec![(KeyCode::Esc, NONE), ctrl('[')],
+            0x1B => vec![(KeyCode::Esc, NONE), ctrl('['), ctrl('3')],
             0x1C => vec![ctrl('\\'), ctrl('4')],
             0x1D => vec![ctrl(']'), ctrl('5')],
             0x1E => vec![ctrl('^'), ctrl_shift('6'), ctrl('6')],
