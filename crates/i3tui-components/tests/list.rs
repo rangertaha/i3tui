@@ -5,7 +5,7 @@
 mod support;
 use support::{app, frames_until};
 
-use i3tui_components::{Feed, List};
+use i3tui_components::{Border, Feed, List, ListItem};
 use serde_json::json;
 
 /// A feed of a schema, then `n` rows one line each, `row-000` first.
@@ -261,4 +261,30 @@ fn a_chip_sits_before_the_text_and_the_texts_line_up() {
     );
     let buf = t.buffer();
     assert_ne!(buf[(run_x, y)].bg, buf[(web_x, y)].bg, "on its colour");
+}
+
+/// A detail shorter than three cells shows when it fits whole: a key
+/// like `w` beside its command.
+#[test]
+fn a_short_detail_that_fits_whole_shows() {
+    let list = List::new([ListItem::new("layout tabbed").detail("w")]).border(Border::None);
+    let t = app(list, 30, 2);
+    assert!(
+        t.screen()
+            .lines()
+            .next()
+            .is_some_and(|row| row.trim_end().ends_with(" w")),
+        "{}",
+        t.screen()
+    );
+}
+
+/// Unlit, no row is marked, though the cursor keeps its place.
+#[test]
+fn unlit_marks_no_row() {
+    let items = || [ListItem::new("one"), ListItem::new("two")];
+    let t = app(List::new(items()).border(Border::None).unlit(true), 20, 3);
+    assert!(!t.screen().contains('▌'), "{}", t.screen());
+    let t = app(List::new(items()).border(Border::None), 20, 3);
+    assert!(t.screen().contains('▌'), "{}", t.screen());
 }

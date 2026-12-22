@@ -175,6 +175,7 @@ struct Props {
     numbers: Numbers,
     new_for: Duration,
     selected: Option<usize>,
+    unlit: bool,
     from_bottom: bool,
     multi: bool,
     border: Border,
@@ -234,6 +235,7 @@ impl List {
                 numbers: Numbers::Off,
                 new_for: Duration::from_secs(4),
                 selected: None,
+                unlit: false,
                 from_bottom: false,
                 multi: false,
                 border: Border::Auto,
@@ -321,6 +323,14 @@ impl List {
     #[must_use]
     pub fn selected(mut self, i: usize) -> Self {
         self.props.selected = Some(i);
+        self
+    }
+
+    /// Lights no row: the cursor's place is kept, but not shown, as a
+    /// command line's completions before one is moved onto.
+    #[must_use]
+    pub const fn unlit(mut self, on: bool) -> Self {
+        self.props.unlit = on;
         self
     }
 
@@ -587,9 +597,10 @@ impl Body {
             write(c, (at, y), &line.badge, bw, line.badge_style);
         }
         // Half the row at most, cut short past that, so the text keeps
-        // room of its own; none where even three cells won't fit.
-        let dw = width(&line.detail).get().min(end.saturating_sub(x) / 2);
-        if dw >= 3 {
+        // room of its own; none where it's cut to under three cells.
+        let whole = width(&line.detail).get();
+        let dw = whole.min(end.saturating_sub(x) / 2);
+        if dw > 0 && (dw == whole || dw >= 3) {
             end = end.saturating_sub(dw + 1);
             let at = end.saturating_add(slide);
             // On the cursor's row, in its colours: muted wouldn't read there.
@@ -1339,7 +1350,7 @@ mod imp {
                     lines.push(None);
                     continue;
                 };
-                let cursor = r == view.cursor;
+                let cursor = r == view.cursor && !p.unlit;
                 let variant = row
                     .cells
                     .get("variant")

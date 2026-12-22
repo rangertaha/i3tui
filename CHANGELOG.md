@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- List: `.unlit(true)` lights no row; a detail under three cells (a key like `w`) shows when it fits whole, where it was dropped.
 - The screen's and each pane's status line drawn with the StatusLine component, as they read before; the underline marking where the next pane opens stays.
 - StatusLine: one row of segments, as nvim's lualine draws its own, the right giving way first when they don't fit, the left's first always shown; on the bar's ground or the terminal's own. Its own tests, example and docs page.
 - The bar drawn as a Navbar: MENU its brand, each workspace a link, the one showing lit, one with errors in the danger colour and one with matches in the info one, the notices, the time and the mode at its right, each whole or not at all.
