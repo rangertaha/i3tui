@@ -13,9 +13,10 @@ use i3tui_components::{
     Entry, Feed, FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind,
     Inspector, Kanban, Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Menu, MenuItem,
     Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress,
-    Qr, Radio, Range, Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper,
-    StreamTable, Switch, TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer,
-    Toast, Toasts, Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
+    Qr, Radio, Range, Segment, Select, Series, Span, Sparks, Spinner, SpinnerStyle, StatusLine,
+    Step, Stepper, StreamTable, Switch, TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape,
+    Timeline, Timer, Tint, Toast, Toasts, Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts,
+    validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -506,6 +507,14 @@ fn navigation() -> Vec<Picture> {
             64,
             10,
             Script::keys(&[KeyCode::Down, KeyCode::Right]).wait(1),
+        ),
+        shot(
+            "component-status-line",
+            "Status line: the mode, the branch and its changes at the left, the program and the place at the right",
+            status_line(),
+            64,
+            1,
+            Script::default(),
         ),
         shot(
             "component-menu",
@@ -1561,6 +1570,20 @@ fn data_table() -> Element {
     )
     .autofocus(true);
     Card::new().title("hosts").child(table).into()
+}
+
+fn status_line() -> Element {
+    StatusLine::new()
+        .left(Segment::text("Command", Tint::Block(Variant::Primary)))
+        .left(
+            Segment::new()
+                .add("  main ", Tint::Text)
+                .add("+3 ", Tint::Ink(Variant::Success))
+                .add("~1 ", Tint::Ink(Variant::Warning)),
+        )
+        .right(Segment::text("table", Tint::Plain))
+        .right(Segment::text("12:40 50%", Tint::Block(Variant::Primary)))
+        .into()
 }
 
 fn menu() -> Element {

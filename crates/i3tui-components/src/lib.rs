@@ -82,6 +82,7 @@ mod select;
 mod sourced;
 mod sparks;
 mod spinner;
+mod status_line;
 mod stepper;
 mod table;
 mod tabs;
@@ -158,6 +159,7 @@ pub use runtime_ui::{QuitAsk, RuntimeUi};
 pub use select::{Matcher, Select, SelectValue};
 pub use sparks::Sparks;
 pub use spinner::{Spinner, SpinnerStyle};
+pub use status_line::{Ground, Segment, StatusLine, Tint};
 pub use stepper::{Step, StepBlocked, StepChanged, Stepper, StepperCancelled, StepperDone};
 pub use table::{Action, Case, Colours, Column, Headings, Resort, StreamTable};
 /// The stream table's old name.

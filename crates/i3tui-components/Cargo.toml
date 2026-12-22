@@ -147,6 +147,10 @@ path = "examples/menu/nested.rs"
 name = "navbar-workspaces"
 path = "examples/navbar/workspaces.rs"
 
+[[example]]
+name = "status_line-editor"
+path = "examples/status_line/editor.rs"
+
 [lints]
 workspace = true
 

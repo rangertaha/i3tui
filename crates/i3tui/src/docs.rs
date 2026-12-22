@@ -61,6 +61,7 @@ pages! {
     components_source_badge => "components/source-badge.md",
     components_sparks => "components/sparks.md",
     components_spinner => "components/spinner.md",
+    components_status_line => "components/status-line.md",
     components_table => "components/table.md",
     components_data_table => "components/data-table.md",
     components_terminal => "components/terminal.md",

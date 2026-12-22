@@ -24,6 +24,7 @@ Every component is a container. You build one with plain Rust builders, nest it 
 - [Offcanvas](offcanvas.md): a panel that slides in from an edge
 - [Drawer](drawer.md): a panel that slides in over its own area, by a share of it
 - [Menu](menu.md): things to do, each with its key, one opening another
+- [Status line](status-line.md): a row of segments, as nvim's lualine
 
 Form controls have their own section: [Forms](../forms/index.md).
 
@@ -104,6 +105,7 @@ modal
 offcanvas
 drawer
 menu
+status-line
 chart
 sparks
 candles
