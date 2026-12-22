@@ -569,7 +569,7 @@ impl Kernel {
     /// Where a key or paste starts in `view`, and the last container it
     /// may reach: an open modal gets them all, and they stop at it.
     /// Gives the trail from where it starts up through the view's root.
-    fn typing_target(&self, view: ViewId) -> Option<(Vec<NodeId>, Option<NodeId>)> {
+    pub(crate) fn typing_target(&self, view: ViewId) -> Option<(Vec<NodeId>, Option<NodeId>)> {
         let from = self.key_target(view)?;
         let root = Some(self.views.get(view)?.root);
         let modal = self.top_modal(view);
@@ -631,8 +631,16 @@ impl Kernel {
         let handlers = self
             .tree
             .handlers(&trail[..end], None, |node| node.on_key_capture());
+        let heard = self.heard_keys(&trail[..end], key);
         for (id, handler) in handlers.iter().rev() {
-            if self.run_handler(*id, || handler(key)) == Handled::Yes {
+            let key = match &heard {
+                None => Some(*key),
+                Some(heard) => trail.iter().position(|t| t == id).and_then(|at| heard[at]),
+            };
+            let Some(key) = key else {
+                continue;
+            };
+            if self.run_handler(*id, || handler(&key)) == Handled::Yes {
                 return Handled::Yes;
             }
         }

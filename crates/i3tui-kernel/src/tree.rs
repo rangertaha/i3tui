@@ -103,6 +103,8 @@ pub(crate) struct Node {
     pub(crate) parts_seen: Vec<(crate::PartId, Rect)>,
     /// Adds no segment to paths, its path is its parent's.
     pub(crate) transparent: bool,
+    /// The id a keymap knows it by.
+    pub(crate) keys_id: Option<Rc<str>>,
     /// The root the app gave its view.
     pub(crate) user_root: bool,
     /// Its offset and rows when it scrolls.
@@ -173,6 +175,7 @@ impl Node {
             part: None,
             parts_seen: Vec::new(),
             transparent: false,
+            keys_id: None,
             user_root: false,
             scroll: None,
             row: 0,
@@ -221,6 +224,7 @@ impl Node {
         self.overlay = attrs.overlay;
         self.part = attrs.part;
         self.transparent = attrs.transparent;
+        self.keys_id = attrs.keys_id.take();
         self.user_root = attrs.user_root;
         self.pause_when_hidden = attrs.pause_when_hidden;
         self.keep_alive = attrs.keep_alive;

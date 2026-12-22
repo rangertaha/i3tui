@@ -37,6 +37,7 @@ mod height_index;
 mod hooks;
 mod instrument;
 mod kernel;
+mod keymap;
 mod layout;
 mod module;
 mod parts;
@@ -78,6 +79,7 @@ pub use instrument::{
     Timing, Why,
 };
 pub use kernel::Kernel;
+pub use keymap::{BadKey, KeyAction, KeyHint, Keymap};
 pub use layout::{Children, Layout, Limits, Size};
 pub use module::{Module, ModuleError, Registry, registered};
 pub use parts::{Hit, PartId};

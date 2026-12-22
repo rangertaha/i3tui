@@ -78,6 +78,9 @@ pub struct Kernel {
     /// What the last Tab did that the checks need to know.
     #[cfg(feature = "testing")]
     pub(crate) last_tab: crate::focus::TabNotes,
+    /// The keys a person gave components' actions, see
+    /// [`Kernel::set_keymap`].
+    pub(crate) keymap: crate::Keymap,
 }
 
 impl Default for Kernel {
@@ -109,6 +112,7 @@ impl Default for Kernel {
             last_down: None,
             #[cfg(feature = "testing")]
             last_tab: crate::focus::TabNotes::default(),
+            keymap: crate::Keymap::new(),
         }
     }
 }

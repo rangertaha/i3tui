@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Kernel: a `Keymap` gives components' actions other keys, for every component of a kind or one by its id (`Element::keys_id`). A component names its actions and keys in `Component::KEYS`; the kernel translates a key before the component's handlers hear it, and a key a remap took away goes on to what's around. `Kernel::focused_keys` lists the focused component's keys as remapped.
 - `List::from_bottom(true)`: its rows run up from the bottom, the first on the last line, Up going to the next, as a finder lists its matches over its prompt.
 - A host sets the value of every component that has one, not only `Input`: `Textarea`, `Range`, `Check`, `Switch`, `Radio`, `Select`, `Tabs`, `ButtonGroup` and `List`, each showing whichever changed last, its own value or the host's.
 - A linked app tells its host the keys of the component with the focus, and the host lists them in the pane's help. New `PaneNotes`, where components in a tiling pane tell it their keys, and `Kernel::focused` is public.

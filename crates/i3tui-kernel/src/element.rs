@@ -97,6 +97,8 @@ pub(crate) struct Attrs {
     pub(crate) part: Option<crate::PartId>,
     /// Adds no segment to paths, see [`Element::transparent`].
     pub(crate) transparent: bool,
+    /// The id a [`crate::Keymap`] knows it by, see [`Element::keys_id`].
+    pub(crate) keys_id: Option<Rc<str>>,
     /// The name a transparent wrapper is named by among its siblings,
     /// see [`Element::wrapping`].
     pub(crate) wraps: Option<Rc<str>>,
@@ -207,6 +209,14 @@ impl Element {
     #[must_use]
     pub fn part(mut self, id: crate::PartId) -> Self {
         self.attrs.part = Some(id);
+        self
+    }
+
+    /// The id a [`crate::Keymap`] knows this component by, for remaps
+    /// of its keys given to it alone rather than to its kind.
+    #[must_use]
+    pub fn keys_id(mut self, id: impl Into<Rc<str>>) -> Self {
+        self.attrs.keys_id = Some(id.into());
         self
     }
 

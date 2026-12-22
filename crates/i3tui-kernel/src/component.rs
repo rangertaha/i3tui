@@ -13,6 +13,10 @@ pub trait Component: 'static {
     /// What the parent gives it. Equal props skip the render.
     type Props: Clone + PartialEq + 'static;
 
+    /// What it does from the keyboard and with which keys: what help
+    /// lists for it and what a [`crate::Keymap`] remaps. None by default.
+    const KEYS: &'static [crate::KeyAction] = &[];
+
     /// What it shows for `props`.
     fn render(&self, cx: &mut Cx, props: &Self::Props) -> Element;
 }
@@ -33,6 +37,10 @@ pub(crate) trait AnyComponent: 'static {
     }
     fn as_any(&self) -> &dyn Any;
     fn render(&self, cx: &mut Cx, props: &dyn Any) -> Element;
+    /// Its keys, see [`Component::KEYS`].
+    fn keys(&self) -> &'static [crate::KeyAction] {
+        &[]
+    }
 }
 
 /// A function component. `F` is the function item's own type, so its
@@ -108,6 +116,10 @@ impl<C: Component> AnyComponent for TypeComponent<C> {
 
     fn name(&self) -> &str {
         short_name(std::any::type_name::<C>())
+    }
+
+    fn keys(&self) -> &'static [crate::KeyAction] {
+        C::KEYS
     }
 
     fn same(&self, other: &dyn AnyComponent) -> bool {

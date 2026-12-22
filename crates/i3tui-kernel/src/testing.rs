@@ -323,6 +323,17 @@ impl TestApp {
         self.kernel.focused(self.view).map(str::to_owned)
     }
 
+    /// The kernel running the app, to read what tests ask it.
+    #[must_use]
+    pub fn kernel(&self) -> &Kernel {
+        &self.kernel
+    }
+
+    /// The kernel running the app, to change it between frames.
+    pub fn kernel_mut(&mut self) -> &mut Kernel {
+        &mut self.kernel
+    }
+
     /// Where the container at `path` was last laid out.
     ///
     /// # Panics

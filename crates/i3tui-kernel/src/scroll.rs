@@ -1232,9 +1232,17 @@ impl Kernel {
                 }
             }
         }
-        for id in trail {
+        let heard = self.heard_keys(trail, key);
+        for (at, id) in trail.iter().enumerate() {
             let Some(node) = self.tree.get(*id) else {
                 break;
+            };
+            // A key a remap took from the component around it goes on up.
+            let Some(key) = heard.as_ref().map_or(Some(key), |h| h[at].as_ref()) else {
+                if Some(*id) == last {
+                    break;
+                }
+                continue;
             };
             if let Some(handler) = node.on_key().cloned()
                 && self.run_handler(*id, || handler(key)) == Handled::Yes
