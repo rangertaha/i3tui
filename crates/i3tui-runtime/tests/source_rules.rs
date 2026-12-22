@@ -127,7 +127,10 @@ fn nothing_hands_a_line_to_a_shell() {
     // i3tui-menu's `-c` is dmenu's flag for centred, and i3tui-status's
     // the config file's, not a shell's.
     for needle in ["\"-c\"", "\"/C\""] {
-        let hits = found(needle, &["i3tui-menu/src/args.rs", "i3tui-status/src/args.rs"]);
+        let hits = found(
+            needle,
+            &["i3tui-menu/src/args.rs", "i3tui-status/src/args.rs"],
+        );
         assert!(hits.is_empty(), "a line for a shell:\n{}", hits.join("\n"));
     }
 }
