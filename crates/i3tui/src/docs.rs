@@ -30,6 +30,7 @@ pages! {
     components_chrome => "components/chrome.md",
     components_diff => "components/diff.md",
     components_divider => "components/divider.md",
+    components_transitions => "components/transitions.md",
     components_editor => "components/editor.md",
     components_failed_units => "components/failed-units.md",
     components_file_browser => "components/file-browser.md",

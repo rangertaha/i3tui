@@ -147,6 +147,27 @@ impl<'f> Canvas<'f> {
         self.buf.set_style(area, style);
     }
 
+    /// Gives each cell of local `area` the text and ground colours `f`
+    /// makes of the ones it has, for what fades or tints what's drawn
+    /// under it.
+    pub fn recolour(
+        &mut self,
+        area: Rect,
+        f: impl Fn(
+            ratatui_core::style::Color,
+            ratatui_core::style::Color,
+        ) -> (ratatui_core::style::Color, ratatui_core::style::Color),
+    ) {
+        let Some(area) = self.screen_rect(area) else {
+            return;
+        };
+        for at in area.positions() {
+            let cell = &mut self.buf[at];
+            let (fg, bg) = f(cell.fg, cell.bg);
+            cell.set_fg(fg).set_bg(bg);
+        }
+    }
+
     /// Writes `symbol` in local cell `at`, in `style`. A symbol wider
     /// than a cell is written only when it fits whole.
     pub fn cell(&mut self, at: (u16, u16), symbol: &str, style: Style) {

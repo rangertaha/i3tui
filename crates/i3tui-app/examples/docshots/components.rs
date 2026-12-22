@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
-    Card, Chart, Check, Column, DataTable, Date, DatePicker, Dialog, DialogSize, Diff, Dir,
-    Divider, Drawer, Edge, Editor, Entry, Feed, FileBrowser, FileViewer, Footer, Form, Graph,
+    Card, Chart, Check, Collapse, Column, DataTable, Date, DatePicker, Dialog, DialogSize, Diff,
+    Dir, Divider, Drawer, Edge, Editor, Entry, Feed, FileBrowser, FileViewer, Footer, Form, Graph,
     Heatmap, History, Input, InputKind, Inspector, Kanban, Kbd, Kind, Ladder, Layers, Link, List,
     LogView, Look, Markdown, Menu, MenuItem, Modal, Nav, Navbar, Offcanvas, Ohlc, OrderTicket,
     Pagination, Placeholder, Progress, Qr, Radio, Range, Segment, Select, Series, Span, Sparks,
@@ -464,6 +464,13 @@ fn lines_and_links() -> Vec<Picture> {
         buffer: trim(&run(root, &theme, width, height, 0), &theme),
     };
     vec![
+        one(
+            "component-transitions",
+            "Transitions: a Collapse holding a settings card's advanced part, open",
+            transitions(),
+            44,
+            8,
+        ),
         one(
             "component-modal",
             "Modal: a card of your own floated over the files",
@@ -1694,6 +1701,20 @@ fn dialog() -> Element {
             .open(true)
             .into(),
     ])
+}
+
+fn transitions() -> Element {
+    Card::new()
+        .title("Settings")
+        .child(Text::new("Name    web-01"))
+        .child(Text::new("Region  eu-west"))
+        .child(Text::new("▾ Advanced"))
+        .child(Collapse::new(
+            Row::new()
+                .child(Col::new(12).child(Text::new("  Timeout  30 s")))
+                .child(Col::new(12).child(Text::new("  Retries  3"))),
+        ))
+        .into()
 }
 
 fn modal() -> Element {

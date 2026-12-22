@@ -50,6 +50,7 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Kanban board](kanban.md): columns of cards you move between, with limits
 - [Notification centre](notifications.md): every toast and alert kept, grouped by source
 - [Tooltip and popover](tooltip.md): a hint next to what you point at, and a panel you open
+- [Transitions](transitions.md): Fade, Slide, Collapse and Grow, to bring things in and out
 - [QR code](qr-code.md): a code to scan, drawn with half blocks
 - [Image](image.md): a picture drawn with half blocks, from a file or pixels
 - [Key cap](kbd.md): keys drawn as small key shapes, for help and hints
@@ -138,6 +139,7 @@ calendar
 kanban
 notifications
 tooltip
+transitions
 qr-code
 image
 kbd
