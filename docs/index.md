@@ -60,6 +60,7 @@ kernel/index
 layout/index
 customize/index
 components/index
+charts/index
 forms/index
 fdc3/index
 rune/index

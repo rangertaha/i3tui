@@ -46,3 +46,11 @@ pub use marker::{Marker, Position, PriceLine};
 pub use pane::Pane;
 pub use scale::{Anchor, PriceScale, SPACINGS, TimeScale};
 pub use series::{Kind, MOST_BARS, Series, Updated, point};
+
+/// The docs' charts pages, so `cargo test --doc` compiles their Rust
+/// blocks.
+#[cfg(doctest)]
+mod docs {
+    #[doc = include_str!("../../../docs/charts/finance-chart.md")]
+    mod finance_chart {}
+}
