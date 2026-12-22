@@ -2,6 +2,13 @@
 //! /proc and /sys by hand, scripts run through the runtime, and i3's
 //! come from its IPC socket.
 
+pub mod battery;
+pub mod cpu;
+pub mod disk;
+pub mod load;
+pub mod memory;
+pub mod network;
+pub mod temperature;
 pub mod time;
 
 use std::path::PathBuf;
@@ -147,9 +154,16 @@ fn every(polled: impl Polled + 'static, config: &BlockConfig) -> Box<dyn Block> 
 ///
 /// Its kind isn't built in.
 pub fn block(config: &BlockConfig, env: &Env) -> Result<Box<dyn Block>, String> {
-    let _ = &env.sys;
+    let sys = env.sys.clone();
     Ok(match config.kind {
         Kind::Time => every(time::Time::new(config), config),
+        Kind::Cpu => every(cpu::Cpu::new(config, sys), config),
+        Kind::Memory => every(memory::Memory::new(config, sys), config),
+        Kind::Disk => every(disk::Disk::new(config), config),
+        Kind::Load => every(load::Load::new(config, sys), config),
+        Kind::Network => every(network::Network::new(config, sys), config),
+        Kind::Battery => every(battery::Battery::new(config, sys), config),
+        Kind::Temperature => every(temperature::Temperature::new(config, sys), config),
         other => return Err(format!("no {} block yet", other.as_str())),
     })
 }
