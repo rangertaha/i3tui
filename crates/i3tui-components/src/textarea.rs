@@ -310,6 +310,10 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let area = cx.use_ref(|| model(&p.text, p.vim));
+            // Set from outside, by a host: each new set shows.
+            if let Some(text) = crate::base::use_remote_text(cx) {
+                area.borrow_mut().replace_text(&text);
+            }
             let seen = cx.use_ref(|| p.text.clone());
             if *seen.borrow() != p.text {
                 p.text.clone_into(&mut seen.borrow_mut());

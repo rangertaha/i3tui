@@ -185,7 +185,7 @@ mod imp {
     use i3tui_theme::Variant;
 
     use super::{Finite, Props, Track, num, number};
-    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, fire, step, use_follow};
+    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, fire, step};
     use crate::field::use_field;
 
     pub(super) struct Range;
@@ -196,7 +196,7 @@ mod imp {
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
-            let value = use_follow(cx, &p.value);
+            let value = crate::base::use_follow_remote(cx, &p.value, i3tui_rows::number_of);
             let focused = cx.use_focus().shown();
             let v = value.get().clamp_to(p.least, p.most);
             let shown = number(v, p.step);

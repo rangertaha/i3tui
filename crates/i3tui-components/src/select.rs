@@ -426,7 +426,7 @@ mod imp {
             let skin = Skin::of(cx);
             let layer = use_layer(cx);
             let n = p.options.len();
-            let chosen = use_follow(cx, &p.selected);
+            let chosen = crate::base::use_follow_remote(cx, &p.selected, crate::base::remote_index);
             let picks = use_follow(cx, &p.chosen);
             // Picks past the end of fewer options go with them, so none
             // comes back if the options grow again.

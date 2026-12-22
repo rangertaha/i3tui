@@ -1055,6 +1055,11 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let zone = skin.zone;
+            // The row a host set, or the app's.
+            let selected = crate::base::use_follow_remote(cx, &p.selected, |v| {
+                crate::base::remote_index(v).map(Some)
+            })
+            .get();
             let wiring = Wiring {
                 feed: &p.feed,
                 id: p.id.as_deref(),
@@ -1129,7 +1134,7 @@ mod imp {
             let height = usize::from(area.height.saturating_sub(edge * 2 + band));
             let header = focused && height >= 2;
 
-            let (view, n, moved) = settle(st, model, p.selected, height, usize::from(header));
+            let (view, n, moved) = settle(st, model, selected, height, usize::from(header));
             let scroll = u16::from(n > height && height > 0);
             let inside = Rect::new(
                 area.x + edge,

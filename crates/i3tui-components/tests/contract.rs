@@ -226,3 +226,79 @@ fn a_remote_sets_a_value_moves_the_focus_and_hides_by_id() {
     t.frame();
     assert!(!t.screen().contains("first"), "a hidden: {}", t.screen());
 }
+
+/// Every component with a value takes the host's: a range's number, a
+/// check's tick, a switch, a radio's and a select's choice, a tab, a
+/// group's button and a text area's text.
+#[test]
+fn a_remote_sets_every_kind_of_value() {
+    use i3tui_components::{
+        ButtonGroup, Check, Radio, Range, Remote, Select, Switch, Tabs, Textarea,
+    };
+    use i3tui_kernel::Text;
+    use i3tui_layout::{Col, Row};
+    use serde_json::json;
+
+    let row = |el: Element| Col::new(12).child(el);
+    let form: Element = Row::new()
+        .child(row(Range::new(0.0..=10.0).value(3.0).id("range").into()))
+        .child(row(Check::new("Hedge", false).id("check").into()))
+        .child(row(Switch::new("Live", false).id("switch").into()))
+        .child(row(Radio::new(["alpha", "beta"]).id("radio").into()))
+        .child(row(Select::new(["apple", "pear"]).id("select").into()))
+        .child(row(Tabs::new()
+            .tab("One", Text::new("first page"))
+            .tab("Two", Text::new("second page"))
+            .id("tabs")
+            .into()))
+        .child(row(ButtonGroup::new(["Buy", "Sell"]).id("group").into()))
+        .child(row(Textarea::new("old note").id("note").into()))
+        .into();
+    let (root, hand) = remote::under(form);
+    let mut t = app(root, 40, 30);
+    t.frame();
+    let before = t.screen();
+    for word in [
+        "[ ] Hedge",
+        "off",
+        "(•) alpha",
+        "apple",
+        "first page",
+        "old note",
+    ] {
+        assert!(before.contains(word), "{word} before:\n{before}");
+    }
+    let sets = [
+        ("range", json!(7.0)),
+        ("check", json!(true)),
+        ("switch", json!(true)),
+        ("radio", json!(1)),
+        ("select", json!(1)),
+        ("tabs", json!(1)),
+        ("group", json!(1)),
+        ("note", json!("new note")),
+    ]
+    .into_iter()
+    .fold(Remote::default(), |r, (id, v)| {
+        r.set(id, Some(v), None, None)
+    });
+    remote::send(&hand, sets);
+    t.frame();
+    t.frame();
+    let after = t.screen();
+    for word in [
+        "7",
+        "Hedge",
+        "on",
+        "(•) beta",
+        "pear",
+        "second page",
+        "new note",
+    ] {
+        assert!(after.contains(word), "{word} after:\n{after}");
+    }
+    for gone in ["[ ] Hedge", "(•) alpha", "first page", "old note"] {
+        assert!(!after.contains(gone), "{gone} still:\n{after}");
+    }
+    assert_ne!(before, after);
+}

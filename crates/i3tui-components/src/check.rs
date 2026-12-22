@@ -214,7 +214,7 @@ mod imp {
     use super::{CheckProps, RadioProps};
     use crate::base::{
         ByWidth, Column, Flow, Skin, Strip, bold, clicked, fire, focus_style, is_char, line_step,
-        step, use_follow,
+        step,
     };
     use crate::field::use_field;
     use i3tui_text::cells::width;
@@ -226,7 +226,7 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, p: &CheckProps) -> Element {
             let skin = Skin::of(cx);
-            let on = use_follow(cx, &p.on);
+            let on = crate::base::use_follow_remote(cx, &p.on, serde_json::Value::as_bool);
             let state = if on.get() { "on" } else { "off" };
             let _ = use_field(cx, Some(&p.label), state, None);
             let mark = skin.ink(skin.variant(p.variant)).patch(bold());
@@ -283,7 +283,7 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &RadioProps) -> Element {
             let skin = Skin::of(cx);
             let n = p.labels.len();
-            let chosen = use_follow(cx, &p.selected);
+            let chosen = crate::base::use_follow_remote(cx, &p.selected, crate::base::remote_index);
             let cursor = cx.use_state(|| p.selected);
             let at = cursor.get().min(n.saturating_sub(1));
             let picked = chosen.get();

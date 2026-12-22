@@ -319,7 +319,7 @@ mod imp {
     use super::{NavProps, Part, RowLayout, RowProps, TabStyle, TabsProps};
     use crate::base::{
         Column, Fill, Flow, Grow, Skin, Strip, VLine, bold, clicked, fire, focus_style, is_char,
-        step, use_follow,
+        step,
     };
 
     /// The tab row, two rows tall: the tabs, then the line under the
@@ -491,7 +491,7 @@ mod imp {
 
     /// The selected tab, the state behind it and how a tab is picked.
     fn picker(cx: &mut Cx, n: usize, p: &RowProps) -> (usize, Callback<usize>) {
-        let state = use_follow(cx, &p.selected);
+        let state = crate::base::use_follow_remote(cx, &p.selected, crate::base::remote_index);
         let at = state.get().min(n.saturating_sub(1));
         let change = p.on_change.clone();
         let pick = Callback::new(move |i: usize| {

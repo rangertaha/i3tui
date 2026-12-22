@@ -97,8 +97,11 @@ restore and keep in step any component's value, and a component's own
 state never hides it.
 
 A component with an `.id(..)` can also be set from outside, by id, through
-a [`Remote`](../components/index.md) provided above it: its value (for one
-that has a value; `Input` so far), the focus, or hiding it. A linked app's
+a [`Remote`](../components/index.md) provided above it: its value (an input's or
+text area's text, a range's number, a check's or switch's state, the
+choice of a radio, select, tabs, button group or list), the focus, or hiding
+it. The component shows whichever changed last, its own `.value(..)` or the
+host's. A linked app's
 host does this with its `set` messages.
 
 ## Focus and keys

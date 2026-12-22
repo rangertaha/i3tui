@@ -288,9 +288,12 @@ mod imp {
             let skin = Skin::of(cx);
             // Where the keys are, when the group doesn't say what's chosen.
             let cursor = cx.use_state(|| 0usize);
+            let selected = crate::base::use_follow_remote(cx, &props.selected, |v| {
+                crate::base::remote_index(v).map(Some)
+            });
             let len = props.labels.len();
-            let at = props
-                .selected
+            let at = selected
+                .get()
                 .unwrap_or_else(|| cursor.get())
                 .min(len.saturating_sub(1));
             let chosen = skin.block(skin.variant(props.variant));

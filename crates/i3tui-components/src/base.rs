@@ -1473,6 +1473,46 @@ pub(crate) fn use_follow<T: Clone + PartialEq + 'static>(cx: &mut Cx, prop: &T) 
     state
 }
 
+/// [`use_follow`], and what a host sets of the component through a
+/// [`Remote`] too, read with `read`: the state follows whichever changed
+/// last, the prop or the host's value.
+pub(crate) fn use_follow_remote<T: Clone + PartialEq + 'static>(
+    cx: &mut Cx,
+    prop: &T,
+    read: impl Fn(&serde_json::Value) -> Option<T>,
+) -> State<T> {
+    let state = use_follow(cx, prop);
+    let remote = cx.use_lent::<RemoteValue>();
+    let seen = cx.use_ref(|| 0u64);
+    if let Some(remote) = remote
+        && remote.seq != *seen.borrow()
+    {
+        *seen.borrow_mut() = remote.seq;
+        if let Some(value) = read(&remote.value) {
+            state.set(value);
+        }
+    }
+    state
+}
+
+/// Text a host set, the first render after each set: for a component
+/// with an editor of its own. A hook: call it at the top of a render.
+pub(crate) fn use_remote_text(cx: &mut Cx) -> Option<String> {
+    let remote = cx.use_lent::<RemoteValue>();
+    let seen = cx.use_ref(|| 0u64);
+    let remote = remote.filter(|r| r.seq != *seen.borrow())?;
+    *seen.borrow_mut() = remote.seq;
+    Some(match &remote.value {
+        serde_json::Value::String(text) => text.clone(),
+        other => other.to_string(),
+    })
+}
+
+/// A host's value as a place in a list: a whole number.
+pub(crate) fn remote_index(value: &serde_json::Value) -> Option<usize> {
+    value.as_u64().and_then(|n| usize::try_from(n).ok())
+}
+
 /// Children one under another, each as tall as it measures and as wide
 /// as the column. A child marked [`Grow`] takes the rows the others
 /// leave, and gives them back first when the column is short.
