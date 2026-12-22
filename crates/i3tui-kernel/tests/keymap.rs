@@ -131,3 +131,71 @@ fn help_lists_the_focused_components_keys_after_the_remap() -> Result<(), BadKey
     );
     Ok(())
 }
+
+/// A search box that moves on `j` unless it's being typed into.
+struct Search;
+
+#[derive(Clone)]
+struct SearchProps(Log, bool);
+
+impl PartialEq for SearchProps {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0) && self.1 == other.1
+    }
+}
+
+impl Component for Search {
+    type Props = SearchProps;
+
+    const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j"], "the next match"),
+        KeyAction::new("done", &["Enter"], "done"),
+    ];
+
+    fn render(&self, _cx: &mut Cx, p: &SearchProps) -> Element {
+        let seen = Rc::clone(&p.0);
+        Element::from(Text::new("search"))
+            .focusable(true)
+            .typing(p.1)
+            .on_key(move |key: &KeyEvent| {
+                seen.borrow_mut().push(format!("{:?}", key.code));
+                Handled::Yes
+            })
+    }
+}
+
+fn heard_typing(typing: bool) -> Result<Vec<String>, BadKey> {
+    let mut map = Keymap::new();
+    map.kind("Search", "next", ["n"])?;
+    map.kind("Search", "done", ["Ctrl-s"])?;
+    let log: Log = Rc::default();
+    let root = element(Search, SearchProps(Rc::clone(&log), typing));
+    let mut kernel = i3tui_kernel::Kernel::new();
+    kernel.set_keymap(map);
+    let mut t = TestApp::from_kernel(kernel, root).size(20, 3);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.frame();
+    t.press(KeyCode::Char('n'));
+    t.press_with(KeyCode::Char('s'), Mods::CTRL);
+    let heard = log.borrow().clone();
+    Ok(heard)
+}
+
+/// Typing into it, a component hears the letters as typed: a letter a
+/// remap took is still the letter in a search. Its other keys are
+/// remapped as ever.
+#[test]
+fn typing_hears_keys_as_pressed() -> Result<(), BadKey> {
+    assert_eq!(
+        heard_typing(false)?,
+        ["Char('j')", "Enter"],
+        "remapped, not typing"
+    );
+    assert_eq!(
+        heard_typing(true)?,
+        ["Char('n')", "Enter"],
+        "the letter as typed, Ctrl-s still remapped"
+    );
+    Ok(())
+}

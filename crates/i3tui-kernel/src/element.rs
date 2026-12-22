@@ -99,6 +99,8 @@ pub(crate) struct Attrs {
     pub(crate) transparent: bool,
     /// The id a [`crate::Keymap`] knows it by, see [`Element::keys_id`].
     pub(crate) keys_id: Option<Rc<str>>,
+    /// Hears keys as pressed, see [`Element::typing`].
+    pub(crate) typing: bool,
     /// The name a transparent wrapper is named by among its siblings,
     /// see [`Element::wrapping`].
     pub(crate) wraps: Option<Rc<str>>,
@@ -217,6 +219,16 @@ impl Element {
     #[must_use]
     pub fn keys_id(mut self, id: impl Into<Rc<str>>) -> Self {
         self.attrs.keys_id = Some(id.into());
+        self
+    }
+
+    /// While `on`, this element and what's inside it hear the characters
+    /// typed as they were typed, with no [`crate::Keymap`] remap: for a
+    /// search or a field typed into, where a remapped letter is still the
+    /// letter. Its other keys, Enter or Ctrl ones, are remapped as ever.
+    #[must_use]
+    pub fn typing(mut self, on: bool) -> Self {
+        self.attrs.typing = on;
         self
     }
 

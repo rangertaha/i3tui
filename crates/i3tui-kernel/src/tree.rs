@@ -105,6 +105,8 @@ pub(crate) struct Node {
     pub(crate) transparent: bool,
     /// The id a keymap knows it by.
     pub(crate) keys_id: Option<Rc<str>>,
+    /// Hears keys as pressed, no remap.
+    pub(crate) typing: bool,
     /// The root the app gave its view.
     pub(crate) user_root: bool,
     /// Its offset and rows when it scrolls.
@@ -176,6 +178,7 @@ impl Node {
             parts_seen: Vec::new(),
             transparent: false,
             keys_id: None,
+            typing: false,
             user_root: false,
             scroll: None,
             row: 0,
@@ -225,6 +228,7 @@ impl Node {
         self.part = attrs.part;
         self.transparent = attrs.transparent;
         self.keys_id = attrs.keys_id.take();
+        self.typing = attrs.typing;
         self.user_root = attrs.user_root;
         self.pause_when_hidden = attrs.pause_when_hidden;
         self.keep_alive = attrs.keep_alive;

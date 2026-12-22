@@ -317,10 +317,18 @@ impl crate::Kernel {
         }
         let mut heard = vec![Some(*key); trail.len()];
         let mut now = Some(*key);
+        // A character as typed: Shift is in the character.
+        let typed = matches!(key.code, KeyCode::Char(_))
+            && (key.mods.is_empty() || key.mods == Mods::SHIFT);
         for (at, id) in trail.iter().enumerate().rev() {
-            if let Some(node) = self.tree.get(*id)
-                && let Some((name, keys)) = component_keys(node)
-            {
+            let Some(node) = self.tree.get(*id) else {
+                continue;
+            };
+            // A character typed into it is the character, here and below.
+            if node.typing && typed {
+                break;
+            }
+            if let Some((name, keys)) = component_keys(node) {
                 now = self
                     .keymap
                     .translate(name, node.keys_id.as_deref(), keys, key);
