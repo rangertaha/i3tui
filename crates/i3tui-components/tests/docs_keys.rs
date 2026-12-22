@@ -9,10 +9,10 @@
 use i3tui_components::{
     Accordion, Alert, Breadcrumb, Button, ButtonGroup, Calendar, Candles, Card, Chart, Check,
     DataTable, DatePicker, Diff, Drawer, Editor, FailedUnits, FileBrowser, FileViewer, Form, Graph,
-    Heatmap, History, Input, Inspector, Kanban, Ladder, List, LogView, Markdown, Menu, Nav, Navbar,
-    OrderTicket, Pagination, Popover, Qr, Radio, Range, Select, SourceBadge, Stepper, StreamTable,
-    Switch, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tooltip, Tree,
-    Treemap,
+    Heatmap, History, Input, Inspector, Kanban, Ladder, Link, List, LogView, Markdown, Menu, Nav,
+    Navbar, OrderTicket, Pagination, Popover, Qr, Radio, Range, Select, SourceBadge, Stepper,
+    StreamTable, Switch, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tooltip,
+    Tree, Treemap,
 };
 use std::fmt::Write as _;
 
@@ -96,6 +96,7 @@ const COMPONENTS: &[Entry] = &[
     ("components/kanban.md", "Kanban", "kanban", Kanban::KEYS),
     ("components/ladder.md", "Ladder", "ladder", Ladder::KEYS),
     ("components/list.md", "List", "list", List::KEYS),
+    ("components/link.md", "Link", "link", Link::KEYS),
     (
         "components/log-view.md",
         "LogView",

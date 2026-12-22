@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Divider, Footer and Link, after MUI's. Divider: a line across or down, muted or strong, inset or full, with words at its start, centre or end. Footer: the Navbar's counterpart at the bottom, text and links at the left, centre and right, key hints, a small line under it; the right gives way first, then the centre. Link: underlined text that Enter or a click follows, its URL in a tooltip while focused. Each with its tests, example and docs page.
 - Kernel: `Browser`, a context a component puts a URL in for the system's browser, given by apps and tiling panes as `Clipboard` is: an app's run loop opens it, a pane hands it on as `Outcome::Browse`. Link opens through it. The test `Terminal` keeps what was opened (`browsed()`).
 - DataTable: Shift and the arrows select a block of cells: `y` copies it as tab-separated lines, a paste starts at its top left, `Ctrl+D` fills it down and Delete empties it, each one undo step.
 - DataTable: `o` adds a row and `D` or Delete deletes one, asked first; both are fetched again and taken back by `Ctrl+Z`. A note under the rows now sits beside where you are, not in its place.

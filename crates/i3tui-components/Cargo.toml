@@ -140,6 +140,18 @@ name = "drawer-push"
 path = "examples/drawer/push.rs"
 
 [[example]]
+name = "divider-kinds"
+path = "examples/divider/kinds.rs"
+
+[[example]]
+name = "footer-site"
+path = "examples/footer/site.rs"
+
+[[example]]
+name = "link-links"
+path = "examples/link/links.rs"
+
+[[example]]
 name = "menu-file"
 path = "examples/menu/file.rs"
 
