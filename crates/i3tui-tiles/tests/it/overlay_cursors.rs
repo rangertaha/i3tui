@@ -33,15 +33,23 @@ fn the_picker_stays_on_its_pane_when_one_above_it_closes() {
 #[test]
 fn a_click_on_a_picker_row_picks_the_pane_drawn_there() {
     let (mut m, panes) = picker_on_the_third();
-    // Where the second pane's row was drawn.
-    let row = m
-        .hit_areas()
-        .into_iter()
-        .find(|hit| hit.target == "Overlay(Row(1))")
-        .map(|hit| hit.area);
-    let Some(row) = row else {
-        panic!("the picker's second row drawn");
+    // Where the second pane's row was drawn: the rows run up from the
+    // prompt, past the frames between, so the second is four lines up.
+    let shown = screen(&mut m, 80, 24);
+    let lines: Vec<&str> = shown.lines().collect();
+    let Some(prompt) = lines.iter().position(|line| line.contains("│> ")) else {
+        panic!("the picker's prompt drawn: {shown}");
     };
+    let y = prompt - 4;
+    let Some(x) = lines[y].chars().position(|c| c == '│') else {
+        panic!("the picker's second row drawn: {shown}");
+    };
+    let row = ratatui::layout::Rect::new(
+        u16::try_from(x).unwrap_or_default(),
+        u16::try_from(y).unwrap_or_default(),
+        1,
+        1,
+    );
     // The first pane goes before the click lands: no draw between.
     assert!(m.kill_pane(panes[0]));
     let click = |kind| ratatui::crossterm::event::MouseEvent {

@@ -21,7 +21,7 @@ use super::hosted::Outbox;
 use super::telescope::{Order, PREVIEW_WIDE};
 
 /// What a finder shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FinderView {
     /// What is searched: the prompt's title.
     pub(crate) title: String,
@@ -37,8 +37,8 @@ pub(crate) struct FinderView {
     pub(crate) total: usize,
     pub(crate) tabs: Vec<String>,
     pub(crate) tab: usize,
-    /// The row on's preview: its title and lines.
-    pub(crate) preview: Option<(String, Vec<String>)>,
+    /// The row on's preview.
+    pub(crate) preview: Option<Preview>,
     pub(crate) order: Order,
     /// A line under it all.
     pub(crate) foot: Option<String>,
@@ -52,6 +52,15 @@ pub(crate) struct FinderRow {
     pub(crate) hits: Vec<usize>,
     /// Muted at the right.
     pub(crate) detail: String,
+}
+
+/// What the row on looks like, beside the results.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Preview {
+    /// Lines under a title.
+    Lines(String, Vec<String>),
+    /// A pane as it last drew itself, under its name.
+    Shot(String, ratatui::buffer::Buffer),
 }
 
 /// What the view answers.
@@ -110,7 +119,16 @@ fn finder(cx: &mut Cx, (view, out): &(FinderView, Outbox<Said>)) -> Element {
                 moved.send(Said::On(i));
             }
         });
-    let results = Card::new().title("Results").padding(0, 0).child(list);
+    let results = Card::new().title("Results").padding(0, 0);
+    let results = if view.rows.is_empty() {
+        results.child(leaf(Nothing {
+            up: view.order == Order::Up,
+            muted,
+        }))
+    } else {
+        // The whole box: the rows from the bottom sit by the prompt.
+        results.child(Element::from(Stack::new().child(list)).layout(Fill))
+    };
     let count = format!(" {} / {} ", view.rows.len(), view.total);
     let prompt = Card::new()
         .title(&view.title)
@@ -132,10 +150,19 @@ fn finder(cx: &mut Cx, (view, out): &(FinderView, Outbox<Said>)) -> Element {
             .into()
     };
     let preview: Element = match &view.preview {
-        Some((title, lines)) => Card::new()
+        Some(Preview::Lines(title, lines)) => Card::new()
             .title(title)
             .padding(0, 0)
-            .child(leaf(Lines(lines.clone(), text)))
+            .child(leaf(Lines {
+                rows: lines.clone(),
+                text,
+                marked: text.bg(theme.colour(Role::Tabs)),
+            }))
+            .into(),
+        Some(Preview::Shot(title, shot)) => Card::new()
+            .title(title)
+            .padding(0, 0)
+            .child(leaf(Shot(shot.clone())))
             .into(),
         None => none(),
     };
@@ -226,6 +253,19 @@ impl Layout for Boxes {
     }
 }
 
+/// Its one child given all the room there is.
+struct Fill;
+
+impl Layout for Fill {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.clamp(limits.max)
+    }
+
+    fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(area);
+    }
+}
+
 /// The typed line: `> `, the query or its hint, the count at the right.
 #[derive(Clone, PartialEq)]
 struct Prompt {
@@ -261,15 +301,27 @@ impl Draw for Prompt {
     }
 }
 
-/// The preview's lines, one a row.
+/// The preview's lines, one a row: one starting `▶ ` is the row's own,
+/// marked across; `  ` before the rest is left off.
 #[derive(Clone, PartialEq)]
-struct Lines(Vec<String>, Style);
+struct Lines {
+    rows: Vec<String>,
+    text: Style,
+    marked: Style,
+}
 
 impl Draw for Lines {
     fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
-        let style = self.1;
-        let room = usize::from(c.area().width);
-        for (y, line) in (0..c.area().height).zip(&self.0) {
+        let area = c.area();
+        let room = usize::from(area.width);
+        for (y, line) in (0..area.height).zip(&self.rows) {
+            let (line, style) = match line.strip_prefix("▶ ") {
+                Some(line) => {
+                    c.style(Rect::new(0, y, area.width, 1), self.marked);
+                    (line, self.marked)
+                }
+                None => (line.strip_prefix("  ").unwrap_or(line), self.text),
+            };
             let fit = CellStr::new(line).fit(room).to_string();
             c.text((0, y), &CellStr::new(&fit), style);
         }
@@ -287,5 +339,41 @@ impl Draw for Foot {
             .fit(usize::from(c.area().width))
             .to_string();
         c.text((0, 0), &CellStr::new(&fit), style);
+    }
+}
+
+/// A pane as it last drew itself: its rows from the top, cut to fit.
+#[derive(Clone, PartialEq)]
+struct Shot(ratatui::buffer::Buffer);
+
+impl Draw for Shot {
+    fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
+        let area = c.area();
+        let mut drawn = ratatui::buffer::Buffer::empty(Rect::new(0, 0, area.width, area.height));
+        super::telescope::draw_shot(&self.0, drawn.area, &mut drawn);
+        c.copy((0, 0), &drawn);
+    }
+}
+
+/// What the results say when nothing matches: by the prompt.
+#[derive(Clone, PartialEq)]
+struct Nothing {
+    /// The rows run up from the prompt below them.
+    up: bool,
+    muted: Style,
+}
+
+impl Draw for Nothing {
+    fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
+        let area = c.area();
+        let y = if self.up {
+            area.height.saturating_sub(1)
+        } else {
+            0
+        };
+        let fit = CellStr::new(" nothing matches")
+            .fit(usize::from(area.width))
+            .to_string();
+        c.text((0, y), &CellStr::new(&fit), self.muted);
     }
 }

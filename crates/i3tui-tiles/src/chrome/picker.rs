@@ -7,11 +7,11 @@
 //! showing changes to the first that has a match.
 
 use super::Canvas;
-use crate::manager::Spot;
-use ratatui::layout::Position;
+use ratatui::layout::{Position, Rect};
 
-use super::list::Row;
-use super::telescope::{self, Listed, Look, Order, Preview};
+use super::finder::{FinderRow, FinderView, Preview, Said};
+use super::hosted::Hosted;
+use super::telescope::{self, Order};
 use super::{Flow, Overlay, Query, fuzzy};
 use crate::app::App;
 use crate::command::{Command, PickerTab};
@@ -269,7 +269,10 @@ pub(crate) struct Picker {
     /// The entry on, by what it does: entries come and go as panes do.
     on: Selection<Does>,
     /// Where its rows were drawn: what a click picks.
-    listed: Option<Listed>,
+    /// How many rows its results showed when last drawn: what a page is.
+    page: usize,
+    /// It drawn as components, made at its first draw.
+    hosted: Option<Hosted<FinderView, Said>>,
     /// What each row drawn does, in order: a click picks the entry it
     /// was on, whatever came or went since.
     drawn: Vec<Does>,
@@ -300,7 +303,8 @@ impl Picker {
             query: Query::new("picker"),
             tab,
             on: Selection::new(),
-            listed: None,
+            page: usize::from(Self::ROWS),
+            hosted: None,
             drawn: Vec::new(),
             pane_on: None,
         };
@@ -423,9 +427,7 @@ impl Picker {
         self.tab = showing;
         // The navigation typing leaves free; any other key, Ctrl+u among
         // them, is the query's.
-        let page = self
-            .listed
-            .map_or(usize::from(Self::ROWS), |listed| listed.page());
+        let page = self.page;
         if let Some(on) = telescope::nav(chord, Order::Up)
             .and_then(|nav| nav.moved(at.unwrap_or(0), shown.len(), page))
         {
@@ -470,18 +472,48 @@ impl<A: App> Overlay<A> for Picker {
         self.pane_on
     }
 
-    /// A click on a row picks it, as Enter on it; one outside closes.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(spot) {
-            telescope::Click::Row(row) => {
-                if let Some(does) = self.drawn.get(row) {
-                    self.on.select_key(does.clone(), row);
+    /// The mouse goes to its components: a click on a row picks it, as
+    /// Enter on it, the wheel moves the row on, a click on a tab shows
+    /// it. A click off it closes it.
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        let said = self.hosted.as_mut().and_then(|hosted| hosted.mouse(mouse));
+        let Some(said) = said else {
+            return Some(match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) => {
+                    self.key(Chord::plain(Key::Esc), manager)
                 }
-                self.key(Chord::plain(Key::Enter), manager)
+                _ => Flow::Stay,
+            });
+        };
+        for said in said {
+            match said {
+                Said::Pick(row) => {
+                    if let Some(does) = self.drawn.get(row) {
+                        self.on.select_key(does.clone(), row);
+                    }
+                    return Some(self.key(Chord::plain(Key::Enter), manager));
+                }
+                Said::On(row) => {
+                    if let Some(does) = self.drawn.get(row) {
+                        self.on.select_key(does.clone(), row);
+                    }
+                    self.pane_on = self.pane_now(manager);
+                }
+                Said::Tab(at) => {
+                    let View { counts, .. } = self.view(manager);
+                    if let Some((tab, ..)) = counts.get(at) {
+                        self.tab = tab.clone();
+                        self.on.clear();
+                    }
+                }
             }
-            telescope::Click::Inside => Flow::Stay,
-            telescope::Click::Outside => self.key(Chord::plain(Key::Esc), manager),
         }
+        Some(Flow::Stay)
     }
 
     fn draw(
@@ -501,14 +533,12 @@ impl<A: App> Overlay<A> for Picker {
         let on = self.resolve(&shown).unwrap_or(0);
         self.drawn = shown.iter().map(|(item, _)| item.does.clone()).collect();
         let shown_items: Vec<Item> = shown.iter().map(|(item, _)| item.clone()).collect();
-        let rows: Vec<Row> = shown
+        let rows: Vec<FinderRow> = shown
             .into_iter()
-            .map(|(item, hits)| Row {
-                label: item.label,
+            .map(|(item, hits)| FinderRow {
+                text: item.label,
                 hits,
-                note: item.note,
-                tone: crate::component::Tone::Plain,
-                chip: String::new(),
+                detail: item.note,
             })
             .collect();
         let item_on = shown_items.get(on);
@@ -518,7 +548,7 @@ impl<A: App> Overlay<A> for Picker {
         };
         let preview = match (item_on, &manager.shot) {
             (Some(item), Some(shot)) if self.pane_on.is_some() => {
-                Preview::Shot(item.label.clone(), shot)
+                Some(Preview::Shot(item.label.clone(), shot.clone()))
             }
             (Some(item), _) => {
                 let does = match &item.does {
@@ -530,9 +560,9 @@ impl<A: App> Overlay<A> for Picker {
                     lines.push(format!("  {}", item.note));
                 }
                 lines.push(format!("  runs  {does}"));
-                Preview::Lines(item.tab.word().to_owned(), lines)
+                Some(Preview::Lines(item.tab.word().to_owned(), lines))
             }
-            (None, _) => Preview::None,
+            (None, _) => None,
         };
         let tab = counts
             .iter()
@@ -546,22 +576,36 @@ impl<A: App> Overlay<A> for Picker {
             .into_iter()
             .map(|(_, title, count)| format!("{title} {count}"))
             .collect();
-        let look = Look {
-            top: self.listed.map_or(0, |listed| listed.start()),
-            title: &title,
-            rows: &rows,
+        let view = FinderView {
+            title,
+            hint: "type to find in every tab · ← → or Tab switch tabs".to_owned(),
+            query: self.query.text().to_owned(),
+            cursor: self.query.split().0.chars().count(),
+            rows,
             on,
-            query: &self.query,
-            hint: "type to find in every tab · ← → or Tab switch tabs",
             total,
-            tabs: &tabs,
+            tabs,
             tab,
             preview,
             order: Order::Up,
             foot: None,
         };
-        let (cursor, listed) = telescope::draw(&look, screen, theme, buf);
-        self.listed = listed;
+        let area = buf.place(crate::layout::floating(screen.whole()));
+        // The results' rows: less the prompt, the tabs and their frames.
+        self.page = usize::from(area.height.saturating_sub(3 + 2 + 2)).max(1);
+        let smooth = manager.smooth();
+        let hosted = match &mut self.hosted {
+            Some(hosted) => {
+                hosted.set(view);
+                hosted
+            }
+            None => self
+                .hosted
+                .insert(Hosted::new(FinderView::tree, view).opaque()),
+        };
+        hosted.draw(area, theme, smooth, buf);
+        let cursor = hosted.cursor()?;
+        buf.typing(Rect::new(area.x, cursor.y, area.width, 1));
         Some(cursor)
     }
 }

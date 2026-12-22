@@ -9,7 +9,7 @@
 use super::Canvas;
 use ratatui::layout::{Position, Rect};
 
-use super::finder::{FinderRow, FinderView, Said};
+use super::finder::{FinderRow, FinderView, Preview, Said};
 use super::hosted::Hosted;
 use super::telescope::{self, Order};
 use super::{Flow, Overlay, Query};
@@ -472,7 +472,7 @@ impl<A: App> Overlay<A> for Help {
                 format!("  action  {}", row.action),
                 format!("  where   {}", row.place),
             ];
-            (row.tab.title().to_owned(), lines)
+            Preview::Lines(row.tab.title().to_owned(), lines)
         });
         // Out of the rows of the tab shown.
         let scope = self.found(manager).1;

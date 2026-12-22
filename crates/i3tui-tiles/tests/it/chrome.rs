@@ -735,7 +735,7 @@ fn what_was_picked_in_a_finder_comes_first_next_time() {
     let mut m = manager();
     press(&mut m, "$mod+d");
     assert!(
-        screen(&mut m, 80, 24).contains(">Table"),
+        screen(&mut m, 80, 24).contains("▌Table"),
         "Table first at the start"
     );
     type_in(&mut m, "chart");
@@ -743,7 +743,7 @@ fn what_was_picked_in_a_finder_comes_first_next_time() {
     assert!(!m.overlay_open());
     press(&mut m, "$mod+d");
     let shown = screen(&mut m, 80, 24);
-    assert!(shown.contains(">Chart"), "picked, so first: {shown}");
+    assert!(shown.contains("▌Chart"), "picked, so first: {shown}");
     // What was typed comes back with Ctrl+Up.
     press(&mut m, "Ctrl+Up");
     assert!(

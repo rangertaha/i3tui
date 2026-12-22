@@ -205,3 +205,29 @@ fn on_the_cursor_row_the_detail_takes_the_rows_colours() {
     assert_eq!(buf[(here, y1)].fg, buf[(one, y1)].fg, "on the cursor's row");
     assert_ne!(buf[(there, y2)].fg, buf[(two, y2)].fg, "muted off it");
 }
+
+/// From the bottom, a click picks the row drawn where it lands.
+#[test]
+fn from_the_bottom_a_click_picks_the_row_drawn_there() {
+    use i3tui_components::ListItem;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let picked = Rc::new(RefCell::new(Vec::<String>::new()));
+    let seen = Rc::clone(&picked);
+    let list = List::new([
+        ListItem::new("one").key("0"),
+        ListItem::new("two").key("1"),
+        ListItem::new("three").key("2"),
+    ])
+    .from_bottom(true)
+    .border(i3tui_components::Border::None)
+    .on_pick(move |key| seen.borrow_mut().push(key.to_owned()));
+    let mut t = app(list, 20, 8);
+    t.frame();
+    let Some((x, y)) = find_on_screen(&t, "two") else {
+        panic!("{}", t.screen())
+    };
+    t.click(x, y);
+    t.frame();
+    assert_eq!(*picked.borrow(), ["1"], "{}", t.screen());
+}

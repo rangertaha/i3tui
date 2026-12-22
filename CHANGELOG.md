@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- The picker is drawn as components, as help is: its rows by the prompt, a pane's last screen or the row's lines beside them; a click picks a row or a tab, the wheel moves the row on.
 - Help is drawn as components: a Card for its prompt, a List for its rows, the tab strip, a preview beside them. A click picks a row or a tab, the wheel moves the row on, and `client.selected` still colours the row you're on.
 - `ListItem::detail(text)`: a word or two at a row's right, muted, giving way on a narrow row.
 - Config: `[keys.<kind>]` gives every component of a kind other keys for its actions, `[components.<id>.keys]` one component alone; the app sets them on its kernel and again on `:reload`. Components name their actions in `KEYS` as `KeyAction`s (`keys_of` and `KeyHelp` are gone: `Kernel::focused_keys` lists the focused component's keys, as remapped). A tiling pane of components lists them in help; `ComponentPane::with_keymap` remaps them.
