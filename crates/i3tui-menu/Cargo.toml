@@ -34,6 +34,10 @@ i3tui-text.workspace = true
 i3tui-runtime.workspace = true
 # Rects and styles the leaf draws with.
 ratatui-core.workspace = true
+# The program folders' type, for i3tui's own program finder.
+i3tui-core.workspace = true
+# The config file.
+toml.workspace = true
 # The window manager's tree, read for the window mode.
 serde_json = { workspace = true, optional = true }
 

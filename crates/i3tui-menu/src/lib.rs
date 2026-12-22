@@ -15,9 +15,13 @@
 )]
 
 pub mod args;
+pub mod config;
+pub mod desktop;
+pub mod history;
 pub mod matching;
 pub mod menu;
 pub mod mode;
+pub mod places;
 #[cfg(unix)]
 pub mod tty;
 #[cfg(feature = "window")]
