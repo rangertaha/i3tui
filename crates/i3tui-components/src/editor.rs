@@ -381,7 +381,12 @@ mod imp {
         }
     }
 
-    struct Builtin;
+    mod built_in {
+        /// The built-in editor, named as the component, so its keys remap
+        /// under `[keys.editor]` as the outside one's do.
+        pub(super) struct Editor;
+    }
+    use built_in::Editor as Builtin;
 
     /// The built-in editor's state between frames.
     struct Kept {

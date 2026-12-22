@@ -135,7 +135,7 @@ impl Switch {
 
 impl From<Switch> for Element {
     fn from(switch: Switch) -> Self {
-        switch.common.apply(element(imp::Check, switch.props))
+        switch.common.apply(element(imp::Switch, switch.props))
     }
 }
 
@@ -238,6 +238,20 @@ mod imp {
     use i3tui_text::cells::width;
 
     pub(super) struct Check;
+
+    /// A switch: drawn as a check is, its own kind so its keys remap
+    /// under `[keys.switch]`.
+    pub(super) struct Switch;
+
+    impl Component for Switch {
+        type Props = CheckProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Switch::KEYS;
+
+        fn render(&self, cx: &mut Cx, p: &CheckProps) -> Element {
+            Check.render(cx, p)
+        }
+    }
 
     impl Component for Check {
         type Props = CheckProps;

@@ -346,3 +346,54 @@ fn a_remote_sets_every_kind_of_value() {
     }
     assert_ne!(before, after);
 }
+
+/// A switch's keys remap under its own kind, not a check's.
+#[test]
+fn a_switch_s_keys_remap_under_switch() -> Result<(), i3tui_kernel::BadKey> {
+    let flips = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&flips);
+    let mut keymap = i3tui_kernel::Keymap::new();
+    keymap.kind("Switch", "toggle", ["t"])?;
+    keymap.kind("Check", "toggle", ["c"])?;
+    let mut t = app(
+        i3tui_components::Switch::new("Wifi", false)
+            .autofocus(true)
+            .on_change(move |on| log.borrow_mut().push(on)),
+        30,
+        1,
+    );
+    t.kernel_mut().set_keymap(keymap);
+    t.frame();
+    t.frame();
+    t.press(KeyCode::Char('t'));
+    t.frame();
+    assert_eq!(*flips.borrow(), [true], "t flips it");
+    t.press(KeyCode::Char('c'));
+    t.frame();
+    assert_eq!(*flips.borrow(), [true], "a check's c doesn't");
+    Ok(())
+}
+
+/// The built-in editor's keys remap under `editor`, as the outside
+/// one's do.
+#[test]
+fn the_built_in_editor_s_keys_remap_under_editor() -> Result<(), i3tui_kernel::BadKey> {
+    let mut keymap = i3tui_kernel::Keymap::new();
+    keymap.kind("Editor", "save", ["Ctrl-w"])?;
+    let mut t = app(
+        i3tui_components::Editor::new("hello").autofocus(true),
+        30,
+        4,
+    );
+    t.kernel_mut().set_keymap(keymap);
+    t.frame();
+    t.frame();
+    let hints = t.kernel().focused_keys(t.view());
+    let save = hints.iter().find(|hint| hint.does == "save the file");
+    assert_eq!(
+        save.map(|hint| hint.keys.clone()),
+        Some(vec!["Ctrl-w".to_owned()]),
+        "{hints:?}"
+    );
+    Ok(())
+}
