@@ -789,13 +789,14 @@ impl Tree {
     }
 
     /// Puts scrolling container `id` back where it wanted to be, `to`,
-    /// if it's still where it was put, `from`, and says whether it did.
-    /// Otherwise something moved it since, and that stays.
+    /// if it's still on the row it was put on, `from`, and says whether
+    /// it did. Otherwise something moved it since, and that stays. Only
+    /// the row counts: a layout at another width moves how far into it.
     pub(crate) fn scroll_back(&mut self, id: NodeId, to: (u64, u64), from: (u64, u64)) -> bool {
         let Some(scroller) = self.get_mut(id).and_then(|node| node.scroll.as_mut()) else {
             return false;
         };
-        if scroller.want != from {
+        if scroller.want.0 != from.0 {
             return false;
         }
         scroller.want = to;
