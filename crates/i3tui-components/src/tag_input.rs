@@ -10,12 +10,13 @@ use crate::field::RuleFn;
 use crate::form::Field;
 use i3tui_kernel::KeyAction;
 
-/// A match the completion offers.
+/// A match the completion offers, or an Autocomplete's option.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Suggestion {
-    name: String,
-    count: Option<u64>,
-    note: String,
+    pub(crate) name: String,
+    pub(crate) count: Option<u64>,
+    pub(crate) note: String,
+    pub(crate) group: String,
 }
 
 impl Suggestion {
@@ -26,6 +27,7 @@ impl Suggestion {
             name: name.into(),
             count: None,
             note: String::new(),
+            group: String::new(),
         }
     }
 
@@ -40,6 +42,15 @@ impl Suggestion {
     #[must_use]
     pub fn describe(mut self, note: impl Into<String>) -> Self {
         self.note = note.into();
+        self
+    }
+
+    /// The heading it's listed under, in an
+    /// [`Autocomplete`](crate::Autocomplete). Options of one group go
+    /// together, the groups in the order they first come.
+    #[must_use]
+    pub fn group(mut self, heading: impl Into<String>) -> Self {
+        self.group = heading.into();
         self
     }
 }
@@ -316,6 +327,61 @@ impl From<TagInput> for Element {
     }
 }
 
+/// Tags a host set: a list, or one line with commas.
+pub(crate) fn remote_tags(value: &serde_json::Value) -> Option<Vec<String>> {
+    match value {
+        serde_json::Value::Array(items) => Some(
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect(),
+        ),
+        serde_json::Value::String(line) => Some(
+            line.split(',')
+                .map(str::trim)
+                .filter(|tag| !tag.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// Tag `tag` drawn as a chip: on the glow colour, red when `bad`, on the
+/// text colour with an `x` to remove it when the cursor is `here`.
+/// Bracketed in plain looks.
+pub(crate) fn chip(
+    skin: &crate::base::Skin,
+    tag: &str,
+    here: bool,
+    bad: bool,
+    removable: bool,
+) -> Element {
+    use i3tui_theme::Role;
+    let plain = skin.look.plain;
+    let text = if here && removable {
+        format!(" {tag} x ")
+    } else if plain {
+        format!("[{tag}]")
+    } else {
+        format!(" {tag} ")
+    };
+    let style = if plain {
+        if here {
+            crate::base::focus_style()
+        } else {
+            ratatui_core::style::Style::new()
+        }
+    } else if bad {
+        skin.block(skin.role(Role::Danger))
+    } else if here {
+        skin.block(skin.role(Role::Text))
+    } else {
+        skin.block(skin.glow())
+    };
+    crate::base::Strip::new().seg(text, style).into()
+}
+
 /// A line under the field saying what just happened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Notice {
@@ -434,22 +500,7 @@ mod imp {
             let skin = Skin::of(cx);
             let layer = use_layer(cx);
             // A host sets the tags as a list, or one line with commas.
-            let tags = crate::base::use_follow_remote(cx, &p.tags, |v| match v {
-                serde_json::Value::Array(items) => Some(
-                    items
-                        .iter()
-                        .filter_map(|item| item.as_str().map(str::to_owned))
-                        .collect(),
-                ),
-                serde_json::Value::String(line) => Some(
-                    line.split(',')
-                        .map(str::trim)
-                        .filter(|tag| !tag.is_empty())
-                        .map(str::to_owned)
-                        .collect(),
-                ),
-                _ => None,
-            });
+            let tags = crate::base::use_follow_remote(cx, &p.tags, super::remote_tags);
             let ed = cx.use_ref(|| Editor::line(""));
             let tick = cx.use_state(|| 0u64);
             let chip_at = cx.use_state(|| None::<usize>);
@@ -519,34 +570,14 @@ mod imp {
             let picked = pick.get().filter(|i| *i < list.len());
 
             // The chips and the text after them.
-            let plain = skin.look.plain;
             let mut row: Vec<Element> = Vec::new();
             for (i, tag) in now.iter().enumerate() {
                 let bad = failing.iter().any(|(f, _)| *f == i);
                 let here = on_chip == Some(i);
-                let text = if here && p.removable {
-                    format!(" {tag} x ")
-                } else if plain {
-                    format!("[{tag}]")
-                } else {
-                    format!(" {tag} ")
-                };
-                let style = if plain {
-                    if here {
-                        crate::base::focus_style()
-                    } else {
-                        ratatui_core::style::Style::new()
-                    }
-                } else if bad {
-                    skin.block(skin.role(Role::Danger))
-                } else if here {
-                    skin.block(skin.role(Role::Text))
-                } else {
-                    skin.block(skin.glow())
-                };
                 let chips = chips.clone();
                 let removable = p.removable;
-                row.push(clicked(Strip::new().seg(text, style).into(), move || {
+                let drawn = super::chip(&skin, tag, here, bad, removable);
+                row.push(clicked(drawn, move || {
                     if removable {
                         chips.remove(i);
                     }
@@ -646,6 +677,7 @@ mod imp {
                             .map(|(_, h)| h)
                             .unwrap_or_default(),
                         checked: None,
+                        heading: false,
                         right: s.count.map(|c| c.to_string()).unwrap_or_default(),
                         note: if skin.bp >= Breakpoint::Lg {
                             s.note.clone()

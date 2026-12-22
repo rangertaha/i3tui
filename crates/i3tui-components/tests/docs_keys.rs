@@ -7,10 +7,10 @@
 #![allow(clippy::disallowed_methods)]
 
 use i3tui_components::{
-    Accordion, Alert, Answer, Breadcrumb, Button, ButtonGroup, Calendar, Candles, Card, Chart,
-    Check, DataTable, DatePicker, Dialog, Diff, Drawer, Editor, FailedUnits, FileBrowser,
-    FileViewer, Form, Graph, Heatmap, History, Input, Inspector, Kanban, Ladder, Link, List,
-    LogView, Markdown, Menu, Modal, Nav, Navbar, OrderTicket, Pagination, Popover, Qr, Radio,
+    Accordion, Alert, Answer, Autocomplete, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
+    Card, Chart, Check, DataTable, DatePicker, Dialog, Diff, Drawer, Editor, FailedUnits,
+    FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, Inspector, Kanban, Ladder, Link,
+    List, LogView, Markdown, Menu, Modal, Nav, Navbar, OrderTicket, Pagination, Popover, Qr, Radio,
     Range, Select, SourceBadge, Stepper, StreamTable, Switch, Tabs, TagInput, Terminal, Textarea,
     TickerTape, Timeline, Timer, Tooltip, Tree, Treemap, Windows, Workspaces,
 };
@@ -182,6 +182,12 @@ const COMPONENTS: &[Entry] = &[
         "Workspaces",
         "workspaces",
         Workspaces::KEYS,
+    ),
+    (
+        "forms/autocomplete.md",
+        "Autocomplete",
+        "autocomplete",
+        Autocomplete::KEYS,
     ),
     ("forms/check.md", "Check", "check", Check::KEYS),
     ("forms/check.md", "Switch", "switch", Switch::KEYS),

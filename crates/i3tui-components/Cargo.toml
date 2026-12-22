@@ -110,6 +110,22 @@ name = "alert-variants"
 path = "examples/alert/variants.rs"
 
 [[example]]
+name = "autocomplete-chips"
+path = "examples/autocomplete/chips.rs"
+
+[[example]]
+name = "autocomplete-free"
+path = "examples/autocomplete/free.rs"
+
+[[example]]
+name = "autocomplete-loaded"
+path = "examples/autocomplete/loaded.rs"
+
+[[example]]
+name = "autocomplete-pick"
+path = "examples/autocomplete/pick.rs"
+
+[[example]]
 name = "badge-counts"
 path = "examples/badge/counts.rs"
 

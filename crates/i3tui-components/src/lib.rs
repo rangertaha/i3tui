@@ -29,6 +29,7 @@ mod askpass;
 #[cfg(not(all(unix, feature = "terminal")))]
 #[path = "askpass_none.rs"]
 mod askpass;
+mod autocomplete;
 mod badge;
 mod base;
 mod breadcrumb;
@@ -125,6 +126,7 @@ pub mod extend {
 
 pub use accordion::Accordion;
 pub use alert::Alert;
+pub use autocomplete::{Autocomplete, Reply};
 pub use badge::Badge;
 pub use base::{ComponentEvent, EventTap, PaneNotes, Remote};
 pub use base::{Look, use_look};

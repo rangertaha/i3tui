@@ -6,6 +6,7 @@ Form controls are containers like any other. Put them in a `Form` to get labels 
 - [Input](input.md): one line of text
 - [Textarea](textarea.md): several lines of text
 - [Select](select.md): one or several options from a list
+- [Autocomplete](autocomplete.md): a text field whose options narrow as you type
 - [Checks and radios](check.md): `Check`, `Radio` and `Switch`
 - [Range](range.md): a slider
 - [Date and time picker](date-picker.md): a date, a date and time, or a range of dates, in one component
@@ -20,6 +21,7 @@ form
 input
 textarea
 select
+autocomplete
 check
 range
 date-picker
