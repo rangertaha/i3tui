@@ -30,6 +30,7 @@ mod draw;
 mod frame;
 mod input;
 mod legend;
+mod live;
 mod marker;
 mod paint;
 mod pane;
@@ -39,7 +40,8 @@ mod surface;
 mod view;
 
 pub use chart::FinanceChart;
-pub use i3tui_components::Ohlc;
+pub use i3tui_components::{Feed, Ohlc};
+pub use live::Live;
 pub use marker::{Marker, Position, PriceLine};
 pub use pane::Pane;
 pub use scale::{Anchor, PriceScale, SPACINGS, TimeScale};

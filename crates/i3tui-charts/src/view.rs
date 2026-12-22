@@ -15,6 +15,7 @@ use crate::draw::{self, Colours, Last, Place, Scales};
 use crate::frame::Frame;
 use crate::input::{self, Handlers};
 use crate::legend;
+use crate::live::{Overlay, feed_in, use_live};
 use crate::paint;
 use crate::pane::Pane;
 use crate::scale::TimeScale;
@@ -85,7 +86,7 @@ impl Component for FinanceChart {
         let skin = Skin::of(cx);
         let area = cx.use_area();
         let focused = cx.use_focus().shown();
-        let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref());
+        let boxed = Boxed::new(cx, &skin, p.border, p.title.as_deref()).badge(p.badged);
         let spacing = p.spacing;
         let view = cx.use_state(|| View {
             time: TimeScale::new().spacing(spacing),
@@ -94,12 +95,17 @@ impl Component for FinanceChart {
             cross: None,
         });
         let seen = cx.use_ref(Seen::default);
+        let changes = use_live(cx, p.live.as_ref());
+        let overlay = cx.use_ref(Overlay::default);
         let v = view.get();
         let c = Colours::of(&skin);
         let mut painted = Painted::blank(area);
         let whole = painted.cells.area;
         let inner = boxed.draw(&mut painted.cells, whole, focused);
-        let panes = resolve_panes(&p.panes);
+        overlay.borrow_mut().apply(changes, &p.panes);
+        let mut given = overlay.borrow().lay_over(&p.panes);
+        feed_in(&mut given, &p.fed);
+        let panes = resolve_panes(&given);
         let series: Vec<Series> = panes.iter().flat_map(|pane| pane.series.clone()).collect();
         let times: Rc<[NaiveDateTime]> = draw::timeline(series.iter()).into();
         let first_log = (p.log || panes.first().is_some_and(|pane| pane.log)) != v.log;
