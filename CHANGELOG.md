@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Terminal answers a program asking for its colours (OSC 10, 11 and 4) with the theme's text, ground and sixteen named colours, so editors and prompts pick their look from the theme.
 - `Terminal::sets(remote)`: what the app sets in its linked program, by id, is sent to it as it's set. Building without the terminal feature passes clippy again.
 - Twenty-five more built-in themes, the scenes: `harbor`, `ember`, `moss`, `dusk`, `glacier`, `saffron`, `orchid`, `slate`, `ink`, `cinder`, `lagoon`, `aurora`, `copper`, `midnight`, `pine`, `nebula`, `rust` and `cobalt` on a dark ground, `paper`, `linen`, `chalk`, `sand`, `mint`, `frost` and `blossom` on a light one. Every text colour reads at 4.5:1 or more on its ground and bands, every line at 3:1.
 - `Slider::push(true)`: it pushes the content aside as it slides in, squeezing it into what's left, instead of sliding over it. Example `slider/push.rs`.

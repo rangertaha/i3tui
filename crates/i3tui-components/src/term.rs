@@ -17,9 +17,62 @@ use i3tui_kernel::{KeyCode, KeyEvent, Mods, StreamSender};
 pub(crate) struct Asked {
     pub(crate) title: Option<String>,
     pub(crate) bell: bool,
+    /// The colours it answers a program's asking with: the theme's.
+    pub(crate) colours: Option<Colours>,
+    /// Answers for the program, written back to it after each read.
+    pub(crate) replies: Vec<u8>,
+}
+
+/// The colours a program asking its terminal is told (OSC 10, 11 and 4):
+/// its text and ground, and the sixteen named ones, as the theme draws
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Colours {
+    pub(crate) text: (u8, u8, u8),
+    pub(crate) ground: (u8, u8, u8),
+    pub(crate) named: [(u8, u8, u8); 16],
+}
+
+impl Asked {
+    /// Answers an OSC asking for a colour: `10` text, `11` ground, `4;N`
+    /// a named one, each with `?` for what's asked.
+    fn answer(&mut self, params: &[&[u8]]) {
+        let Some(colours) = self.colours else {
+            return;
+        };
+        let rgb =
+            |(r, g, b): (u8, u8, u8)| format!("rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}");
+        match params {
+            [b"10", b"?"] => self.reply(&format!("\x1b]10;{}\x1b\\", rgb(colours.text))),
+            [b"11", b"?"] => self.reply(&format!("\x1b]11;{}\x1b\\", rgb(colours.ground))),
+            [b"4", pairs @ ..] => {
+                for pair in pairs.chunks(2) {
+                    let [n, b"?"] = pair else { continue };
+                    let Some(n) = std::str::from_utf8(n)
+                        .ok()
+                        .and_then(|n| n.parse::<usize>().ok())
+                    else {
+                        continue;
+                    };
+                    if let Some(&c) = colours.named.get(n) {
+                        self.reply(&format!("\x1b]4;{n};{}\x1b\\", rgb(c)));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn reply(&mut self, text: &str) {
+        self.replies.extend_from_slice(text.as_bytes());
+    }
 }
 
 impl vt100::Callbacks for Asked {
+    fn unhandled_osc(&mut self, _: &mut vt100::Screen, params: &[&[u8]]) {
+        self.answer(params);
+    }
+
     fn audible_bell(&mut self, _: &mut vt100::Screen) {
         self.bell = true;
     }
@@ -122,7 +175,8 @@ pub(crate) struct Running {
     /// Held for its drop, which ends the program's process group.
     #[cfg(feature = "terminal")]
     _child: i3tui_runtime::OwnedChild,
-    writer: Box<dyn Write + Send>,
+    /// Shared with the thread that reads it, which writes its answers.
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
 }
 
 #[cfg_attr(
@@ -147,9 +201,15 @@ impl Running {
 
     /// Types `bytes` into the program.
     pub(crate) fn send(&mut self, bytes: &[u8]) {
-        let _ = self.writer.write_all(bytes);
-        let _ = self.writer.flush();
+        write_to(&self.writer, bytes);
     }
+}
+
+/// Writes `bytes` to the program.
+fn write_to(writer: &Mutex<Box<dyn Write + Send>>, bytes: &[u8]) {
+    let mut w = writer.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = w.write_all(bytes);
+    let _ = w.flush();
 }
 
 /// Starts `program` in a pseudo-terminal the screen's size, through the
@@ -175,6 +235,8 @@ pub(crate) fn spawn(
     } = i3tui_runtime::start_pty(&started, rows.get(), cols.get()).map_err(|e| e.to_string())?;
     let exit = child.watch();
     let screen = Arc::clone(screen);
+    let writer = Arc::new(Mutex::new(writer));
+    let answering = Arc::clone(&writer);
     std::thread::Builder::new()
         .name("i3tui-terminal".to_owned())
         .spawn(move || {
@@ -183,7 +245,14 @@ pub(crate) fn spawn(
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        lock(&screen).process(&buf[..n]);
+                        let replies = {
+                            let mut parser = lock(&screen);
+                            parser.process(&buf[..n]);
+                            std::mem::take(&mut parser.callbacks_mut().replies)
+                        };
+                        if !replies.is_empty() {
+                            write_to(&answering, &replies);
+                        }
                         if heard.send(Heard::Wrote).is_err() {
                             return;
                         }

@@ -190,7 +190,7 @@ History is kept for the app, shared by its terminals, inside the persistence sto
 
 ## Variants
 
-It takes no variant. Its colours are the program's, read through the theme's 16-colour palette, so a program's red is the theme's `danger`.
+It takes no variant. Its colours are the program's, read through the theme's 16-colour palette, so a program's red is the theme's `danger`. A program that asks its terminal for its colours (OSC 10, 11 and 4, as editors and prompts do to pick a light or dark look) is told the theme's: its text, its ground and the sixteen named colours. In the plain look, or with a theme that leaves the ground to the terminal, it's told nothing.
 
 ## Options
 

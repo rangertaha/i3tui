@@ -348,6 +348,29 @@ mod imp {
         })
     }
 
+    /// What a program asking for its terminal's colours is told: the
+    /// theme's. None when the theme leaves the ground to the terminal, or
+    /// draws with no colour: there's nothing true to say.
+    fn colours(skin: &Skin) -> Option<term::Colours> {
+        if skin.look.plain {
+            return None;
+        }
+        let theme = skin.theme();
+        let rgb = |c: Color| match c {
+            Color::Rgb(r, g, b) => Some((r, g, b)),
+            _ => None,
+        };
+        let mut named = [(0, 0, 0); 16];
+        for (n, slot) in (0u8..).zip(named.iter_mut()) {
+            *slot = colour(vt100::Color::Idx(n), theme).and_then(rgb)?;
+        }
+        Some(term::Colours {
+            text: rgb(theme.colour(Role::Text))?,
+            ground: rgb(theme.colour(Role::Ground))?,
+            named,
+        })
+    }
+
     fn cell_style(cell: &vt100::Cell, skin: &Skin) -> Style {
         if skin.look.plain {
             let mut s = Style::new();
@@ -730,6 +753,10 @@ mod imp {
             {
                 let mut parser = lock(&screen);
                 let asked = parser.callbacks_mut();
+                let theirs = colours(&skin);
+                if asked.colours != theirs {
+                    asked.colours = theirs;
+                }
                 if let Some(t) = asked.title.take() {
                     look.title = Some(t.clone());
                     emit.emit(TerminalTitle { title: t });

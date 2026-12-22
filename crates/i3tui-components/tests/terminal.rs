@@ -348,3 +348,33 @@ fn what_the_app_sets_goes_to_the_linked_program() {
         ("qty".to_owned(), Some(serde_json::json!(2500)), Some(true))
     );
 }
+
+/// A program asking its terminal's colours (OSC 11 the ground, OSC 4 a
+/// named one) is told the theme's, so it draws in them.
+#[test]
+fn a_program_asking_its_colours_is_told_the_themes() {
+    // Reads the answers raw, and prints them with ESC and \ as E and B.
+    let script = r#"stty -icanon -echo min 0 time 20
+printf '\033]11;?\033\\'; a=$(dd bs=64 count=1 2>/dev/null)
+printf '\033]4;1;?\033\\'; b=$(dd bs=64 count=1 2>/dev/null)
+printf 'heard %s %s\n' "$a" "$b" | tr '\033\\' 'EB'
+sleep 5"#;
+    let mut t = app(Terminal::command("sh", ["-c", script]), 100, 8);
+    assert!(frames_until(&mut t, "heard"), "{}", t.screen());
+    let theme = i3tui_theme::Theme::default();
+    let hex = |role| match theme.colour(role) {
+        ratatui_core::style::Color::Rgb(r, g, b) => {
+            format!("rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}")
+        }
+        other => panic!("{other:?}"),
+    };
+    let screen = t.screen();
+    assert!(
+        screen.contains(&format!("E]11;{}EB", hex(i3tui_theme::Role::Ground))),
+        "{screen}"
+    );
+    assert!(
+        screen.contains(&format!("E]4;1;{}EB", hex(i3tui_theme::Role::Danger))),
+        "{screen}"
+    );
+}
