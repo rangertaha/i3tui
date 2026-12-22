@@ -29,9 +29,8 @@ use i3tui_core::selection::Selection;
 use ratatui::layout::Position;
 
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span};
 
-use super::telescope::{self, Listed, Order};
+use super::hosted::{Hosted, Outbox};
 use super::{Flow, Overlay};
 use crate::app::App;
 use crate::command::Command;
@@ -42,6 +41,14 @@ use crate::manager::Manager;
 use crate::scope::Focus;
 use crate::theme::Theme;
 use crate::tree::{Direction, FocusState, Kind, NodeId, PaneId, Tree};
+use i3tui_components::{Border, Drawer, Edge, List, ListItem};
+use i3tui_kernel::{
+    Canvas as KCanvas, Children, Cx, Draw, DrawCx, Element, Layout, Limits, Size, Stack, component,
+    leaf,
+};
+use i3tui_text::cells::CellStr;
+use i3tui_theme::{Role, Variant, use_theme};
+use ratatui::style::Style;
 
 /// A node the map lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,8 +168,10 @@ pub(crate) struct Map {
     origin: FocusState,
     /// What the last change said.
     note: Option<String>,
-    /// Where its rows were drawn: what a click picks.
-    listed: Option<Listed>,
+    /// How many rows a page is: the list's height as last drawn.
+    page: usize,
+    /// It drawn as components, made at its first draw.
+    hosted: Option<Hosted<MapView, Heard>>,
     /// Whether Enter kept where the browsing went: closed any other way
     /// (Esc, the way out, another overlay opened), the focus goes back.
     kept: bool,
@@ -178,8 +187,8 @@ fn panel_area<A: App>(manager: &Manager<A>, tiling: Rect, count: usize) -> Rect 
         .unwrap_or(tiling.height)
         .max(3)
         .min(tiling.height);
-    // Its rows, the divider above them and the status line below.
-    let full = crate::text::cells(count + 2)
+    // Its rows, the Drawer's frame and title, and the keys' line.
+    let full = crate::text::cells(count + 4)
         .clamp(3, most.max(3))
         .min(tiling.height);
     #[allow(
@@ -211,7 +220,8 @@ impl Map {
             g: false,
             origin,
             note: None,
-            listed: None,
+            page: 10,
+            hosted: None,
             kept: false,
         };
         let rows = rows(manager);
@@ -435,7 +445,7 @@ impl Map {
             key => key,
         };
         let rows = rows(manager);
-        let page = self.listed.map_or(10, |listed| listed.page());
+        let page = self.page;
         // Shift with a motion: the nodes passed over marked.
         let lower = match key {
             Key::Char(c @ ('H' | 'J' | 'K' | 'L')) => Some(Key::Char(c.to_ascii_lowercase())),
@@ -498,70 +508,6 @@ impl Map {
             _ => {}
         }
         Flow::Stay
-    }
-
-    /// The panel's rows, drawn in `area` from its second line (the first
-    /// is its rule): the row on kept in view, `>` before it, `+` before
-    /// each marked.
-    fn draw_rows(
-        &mut self,
-        rows: &[MapRow],
-        at: usize,
-        area: Rect,
-        theme: &Theme,
-        buf: &mut Canvas<'_>,
-    ) {
-        // Between the divider and the status line (none on a panel too
-        // short for it).
-        let foot = u16::from(area.height >= 3);
-        let inner = Rect::new(
-            area.x,
-            area.y + 1,
-            area.width,
-            area.height.saturating_sub(1 + foot),
-        );
-        if inner.is_empty() {
-            self.listed = None;
-            return;
-        }
-        let height = usize::from(inner.height);
-        let kept = self.listed.map_or(0, |listed| listed.start());
-        let start = super::list::in_sight(kept, at, rows.len(), height);
-        for (index, row) in rows.iter().enumerate().skip(start).take(height) {
-            let y = inner.y + crate::text::cells(index - start);
-            let on = index == at;
-            let marked = self.marked.contains(&row.node);
-            let lead = match (on, marked) {
-                (true, true) => ">+",
-                (true, false) => "> ",
-                (false, true) => " +",
-                (false, false) => "  ",
-            };
-            let branch = if row.depth > 0 { "└ " } else { "" };
-            let focused = if row.focused { " ◂ focused" } else { "" };
-            let back = if on {
-                theme.tabs
-            } else if marked {
-                theme.column
-            } else {
-                theme.bar
-            };
-            let line = Line::from(vec![
-                Span::styled(lead, Theme::coloured(theme.focused).patch(back)),
-                Span::styled(
-                    format!("{}{branch}{}  ", "  ".repeat(row.depth), row.name),
-                    theme.plain().patch(back),
-                ),
-                Span::styled(format!("{}{focused}", row.what), theme.dim().patch(back)),
-            ]);
-            buf.set_style(
-                Rect::new(inner.x, y, inner.width, 1),
-                theme.plain().patch(back),
-            );
-            crate::text::put_line(buf, inner.x, y, &line, inner.width);
-        }
-        buf.rows(inner, start, rows.len(), Some(at));
-        self.listed = Some(Listed::new(inner, start, Order::Down));
     }
 }
 
@@ -655,17 +601,39 @@ impl<A: App> Overlay<A> for Map {
         (!area.is_empty()).then_some((node, area))
     }
 
-    /// A click on a row goes there, as Enter on it; one outside is Esc.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(spot) {
-            telescope::Click::Row(row) => {
-                if let Some(node) = self.drawn.get(row) {
-                    self.on.select_key(*node, row);
-                }
-                self.key(Chord::plain(Key::Enter), manager)
+    /// A click on a row goes there, as Enter on it; the wheel moves
+    /// the row on, as `j` `k` do; a click outside is Esc.
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        // Off the panel, a click goes as any: on the preview it stays,
+        // outside it is Esc.
+        let said = self
+            .hosted
+            .as_mut()
+            .and_then(|hosted| hosted.mouse(mouse))?;
+        for said in said {
+            let (Heard::Pick(row) | Heard::On(row)) = said;
+            let Some(node) = self.drawn.get(row).copied() else {
+                continue;
+            };
+            self.on.select_key(node, row);
+            self.note = None;
+            if matches!(said, Heard::Pick(_)) {
+                return Some(self.key(Chord::plain(Key::Enter), manager));
             }
-            telescope::Click::Inside => Flow::Stay,
-            telescope::Click::Outside => self.key(Chord::plain(Key::Esc), manager),
+            self.select(manager);
+        }
+        Some(Flow::Stay)
+    }
+
+    /// A click off the panel: on the preview it stays, outside it is Esc.
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+        match spot {
+            Some(_) => Flow::Stay,
+            None => self.key(Chord::plain(Key::Esc), manager),
         }
     }
 
@@ -688,8 +656,6 @@ impl<A: App> Overlay<A> for Map {
         if panel.is_empty() {
             return None;
         }
-        crate::text::clear(buf, panel);
-        buf.set_style(panel, theme.on_bar());
         let marks = if self.marked.is_empty() {
             String::new()
         } else {
@@ -699,68 +665,60 @@ impl<A: App> Overlay<A> for Map {
             modifier: true,
             ..Chord::plain(Key::Char('h'))
         });
-        // The divider at the panel's top, as the leader's: the map, its
-        // marks, what the last change said.
+        // Its title: the map, its marks, what the last change said.
         let title = self.note.as_ref().map_or_else(
-            || format!("Map{marks} "),
-            |note| format!("Map{marks} · {note} "),
+            || format!("Map{marks}"),
+            |note| format!("Map{marks} · {note}"),
         );
-        let label = format!("─ {title}");
-        let rule = format!(
-            "{label}{}",
-            "─".repeat(
-                usize::from(panel.width).saturating_sub(i3tui_text::cells::width(&label).count())
-            )
-        );
-        crate::text::put_line(
-            buf,
-            panel.x,
-            panel.y,
-            &Line::from(Span::styled(
-                rule,
-                Theme::coloured(theme.focused).patch(theme.bar),
-            )),
-            panel.width,
-        );
-        // The status line at its foot, its background the terminal's own:
-        // the keys, each in the accent, what
-        // it does after it; as many as fit, the least needed left out
-        // first.
-        if panel.height >= 3 {
-            let send = send_keys(manager);
-            let move_keys = format!("{mover}jkl");
-            let mut hints = vec![
-                ("hjkl", "go", 8),
-                ("HJKL", "mark", 3),
-                ("y", "yank", 4),
-                ("d", "cut", 2),
-                ("p P", "put", 5),
-                (move_keys.as_str(), "move", 6),
-            ];
-            if let Some(keys) = send.as_deref() {
-                hints.push((keys, "send", 0));
-            }
-            hints.extend([("Enter", "stay", 1), ("Esc", "back", 7)]);
-            let mut spans = vec![Span::styled(" ", theme.on_bar())];
-            for (key, does) in fit_hints(&hints, usize::from(panel.width)) {
-                spans.push(Span::styled(
-                    key.to_owned(),
-                    Theme::coloured(theme.focused).patch(theme.bar),
-                ));
-                spans.push(Span::styled(
-                    format!(" {does}  "),
-                    theme.dim().patch(theme.bar),
-                ));
-            }
-            // On the terminal's own background, as the bar is.
-            let foot = panel.y + panel.height - 1;
-            buf.set_style(
-                Rect::new(panel.x, foot, panel.width, 1),
-                theme.plain().patch(theme.bar),
-            );
-            crate::text::put_line(buf, panel.x, foot, &Line::from(spans), panel.width);
+        // The keys, as many as fit, the least needed left out first.
+        let send = send_keys(manager);
+        let move_keys = format!("{mover}jkl");
+        let mut hints = vec![
+            ("hjkl", "go", 8),
+            ("HJKL", "mark", 3),
+            ("y", "yank", 4),
+            ("d", "cut", 2),
+            ("p P", "put", 5),
+            (move_keys.as_str(), "move", 6),
+        ];
+        if let Some(keys) = send.as_deref() {
+            hints.push((keys, "send", 0));
         }
-        self.draw_rows(&rows, at, panel, theme, buf);
+        hints.extend([("Enter", "stay", 1), ("Esc", "back", 7)]);
+        // Inside the Drawer's frame and its padding.
+        let inside = usize::from(panel.width.saturating_sub(4));
+        let hints = fit_hints(&hints, inside)
+            .into_iter()
+            .map(|(key, does)| (key.to_owned(), does.to_owned()))
+            .collect();
+        // Its frame and title take three rows, the keys' line one.
+        self.page = usize::from(panel.height.saturating_sub(4)).max(1);
+        let view = MapView {
+            title,
+            rows: rows
+                .iter()
+                .map(|row| {
+                    let branch = if row.depth > 0 { "└ " } else { "" };
+                    let focused = if row.focused { " ◂ focused" } else { "" };
+                    MapLine {
+                        text: format!("{}{branch}{}", "  ".repeat(row.depth), row.name),
+                        what: format!("{}{focused}", row.what),
+                        marked: self.marked.contains(&row.node),
+                    }
+                })
+                .collect(),
+            on: at,
+            hints,
+        };
+        let smooth = manager.smooth();
+        let hosted = match &mut self.hosted {
+            Some(hosted) => {
+                hosted.set(view);
+                hosted
+            }
+            None => self.hosted.insert(Hosted::new(MapView::tree, view)),
+        };
+        hosted.draw(panel, theme, smooth, buf);
         // The node on is previewed over the workspace's area above the
         // panel, drawn before it (`preview_tree`).
         None
@@ -778,5 +736,119 @@ impl<A: App> Overlay<A> for Map {
         tree.restore_focus(&self.origin);
         tree.pin(None);
         tree.tidy();
+    }
+}
+
+/// What the map's panel shows.
+#[derive(Clone, PartialEq)]
+struct MapView {
+    title: String,
+    rows: Vec<MapLine>,
+    on: usize,
+    /// The keys that fit, and what each does.
+    hints: Vec<(String, String)>,
+}
+
+/// A row of the panel.
+#[derive(Clone, PartialEq)]
+struct MapLine {
+    /// Its name, set in by its depth.
+    text: String,
+    /// What it is, and whether it has the focus.
+    what: String,
+    marked: bool,
+}
+
+/// What the panel answers: a row clicked, the wheel's row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Heard {
+    Pick(usize),
+    On(usize),
+}
+
+impl MapView {
+    fn tree(&self, out: &Outbox<Heard>) -> Element {
+        Drawer::new(component(map_body, (self.clone(), out.clone())))
+            .title(self.title.clone())
+            .edge(Edge::Bottom)
+            .share(100)
+            .open(true)
+            .into()
+    }
+}
+
+/// The rows, a mark before each one marked, and the keys under them.
+fn map_body(cx: &mut Cx, (view, out): &(MapView, Outbox<Heard>)) -> Element {
+    let theme = use_theme(cx);
+    let style = |role| Style::new().fg(theme.colour(role));
+    let items = view.rows.iter().enumerate().map(|(i, row)| {
+        let item = ListItem::new(&row.text)
+            .key(i.to_string())
+            .detail(&row.what);
+        if row.marked {
+            item.chip("+", Variant::Warning)
+        } else {
+            item
+        }
+    });
+    let (picked, moved) = (out.clone(), out.clone());
+    let list = List::new(items)
+        .border(Border::None)
+        .selected(view.on)
+        .on_pick(move |key| {
+            if let Ok(i) = key.parse() {
+                picked.send(Heard::Pick(i));
+            }
+        })
+        .on_select(move |key| {
+            if let Ok(i) = key.parse() {
+                moved.send(Heard::On(i));
+            }
+        });
+    Element::from(Stack::new().child(list).child(leaf(Hints {
+        pairs: view.hints.clone(),
+        key: style(Role::Focused),
+        does: style(Role::Muted),
+    })))
+    .layout(Foot)
+}
+
+/// The keys, each in the accent and what it does after it.
+#[derive(Clone, PartialEq)]
+struct Hints {
+    pairs: Vec<(String, String)>,
+    key: Style,
+    does: Style,
+}
+
+impl Draw for Hints {
+    fn draw(&self, c: &mut KCanvas<'_>, _: &DrawCx) {
+        let mut x = 0;
+        for (key, does) in &self.pairs {
+            x += c.text((x, 0), &CellStr::new(key), self.key).get();
+            x += c
+                .text((x, 0), &CellStr::new(&format!(" {does}  ")), self.does)
+                .get();
+        }
+    }
+}
+
+/// The first child over all but the last row, the second on that row.
+struct Foot;
+
+impl Layout for Foot {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.clamp(limits.max)
+    }
+
+    fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let rows = area.height.saturating_sub(1);
+        out.push(Rect::new(area.x, area.y, area.width, rows));
+        out.push(Rect::new(
+            area.x,
+            area.y + rows,
+            area.width,
+            area.height - rows,
+        ));
     }
 }

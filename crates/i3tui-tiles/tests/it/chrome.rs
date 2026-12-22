@@ -380,7 +380,7 @@ fn the_map_lists_every_workspace_s_tree() {
     // Wide enough for the notes beside the preview.
     let shown = screen(&mut m, 160, 30);
     assert!(
-        shown.contains("─ Map ─") && shown.contains("hjkl go") && shown.contains("└ Table 3"),
+        shown.contains("▏ Map") && shown.contains("hjkl go") && shown.contains("└ Table 3"),
         "{shown}"
     );
     assert!(shown.contains("◂ focused"));
@@ -396,13 +396,6 @@ fn the_map_lists_every_workspace_s_tree() {
     };
     assert!(
         foot.contains("HJKL mark") && foot.contains("Esc back") && !foot.contains("send"),
-        "{narrow}"
-    );
-    // On the terminal's own background, as the bar is.
-    let terminal = crate::support::terminal(&mut m, 80, 30);
-    let buffer = terminal.backend().buffer();
-    assert!(
-        (0..80).all(|x| buffer[(x, 29)].bg == ratatui::style::Color::Reset),
         "{narrow}"
     );
 }

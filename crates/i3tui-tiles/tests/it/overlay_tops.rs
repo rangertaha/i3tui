@@ -34,7 +34,12 @@ fn rows_only(text: &str, below: &str) -> String {
                 c
             }
         })
-        .collect()
+        .collect::<String>()
+        // A detail at the right moves as its row's text grows or shrinks.
+        .split(' ')
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Opens with `open`, moves `far` keys down a list longer than the view,
@@ -114,7 +119,7 @@ fn the_map_keeps_its_top() {
     assert!(m.run("map").is_ok());
     let _ = screen(&mut m, 100, 30);
     press(&mut m, "g g");
-    steady_below(&mut m, "nop", ("j", "k"), (100, 30), "─ Map");
+    steady_below(&mut m, "nop", ("j", "k"), (100, 30), "▏ Map");
 }
 
 #[test]
