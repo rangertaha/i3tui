@@ -117,10 +117,10 @@ fn a_chooser_stays_on_its_row_when_rows_arrive_above_it() {
     }));
     press(&mut m, "Up");
     let up = screen(&mut m, 60, 16);
-    assert!(up.contains(">gamma"), "on gamma: {up}");
+    assert!(up.contains("▌gamma"), "on gamma: {up}");
     rows.borrow_mut().insert(0, "alpha".to_owned());
     let up = screen(&mut m, 60, 16);
-    assert!(up.contains(">gamma"), "still on gamma: {up}");
+    assert!(up.contains("▌gamma"), "still on gamma: {up}");
     press(&mut m, "Return");
     assert_eq!(*picked.borrow(), vec!["gamma".to_owned()]);
 }

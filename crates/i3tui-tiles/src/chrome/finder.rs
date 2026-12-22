@@ -52,6 +52,8 @@ pub(crate) struct FinderRow {
     pub(crate) hits: Vec<usize>,
     /// Muted at the right.
     pub(crate) detail: String,
+    /// A word before the text, on the variant's colour.
+    pub(crate) chip: Option<(String, i3tui_theme::Variant)>,
 }
 
 /// What the row on looks like, beside the results.
@@ -101,6 +103,9 @@ fn finder(cx: &mut Cx, (view, out): &(FinderView, Outbox<Said>)) -> Element {
             .marked(row.hits.iter().copied());
         if !row.detail.is_empty() {
             item = item.detail(&row.detail);
+        }
+        if let Some((word, variant)) = &row.chip {
+            item = item.chip(word, *variant);
         }
         item
     });

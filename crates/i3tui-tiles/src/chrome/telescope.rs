@@ -34,13 +34,11 @@ pub(crate) enum Order {
 }
 
 /// What the row on looks like, beside the results.
-pub(crate) enum Preview<'a> {
+pub(crate) enum Preview {
     /// Nothing to show.
     None,
     /// Lines, titled: a line starting `▶ ` is the row's own, highlighted.
     Lines(String, Vec<String>),
-    /// A pane as it last drew itself, titled.
-    Shot(String, &'a Buffer),
 }
 
 /// A finder as drawn.
@@ -61,7 +59,7 @@ pub(crate) struct Look<'a> {
     /// The tabs, and the one searched.
     pub(crate) tabs: &'a [String],
     pub(crate) tab: usize,
-    pub(crate) preview: Preview<'a>,
+    pub(crate) preview: Preview,
     pub(crate) order: Order,
     /// A line under it all: what its own keys do, a note.
     pub(crate) foot: Option<&'a str>,
@@ -216,12 +214,8 @@ pub(crate) fn draw(
 }
 
 /// `preview` in its box, `area`: a pane as it drew itself, or lines.
-pub(crate) fn draw_preview_in(preview: &Preview<'_>, area: Rect, theme: &Theme, buf: &mut Buffer) {
+pub(crate) fn draw_preview_in(preview: &Preview, area: Rect, theme: &Theme, buf: &mut Buffer) {
     match preview {
-        Preview::Shot(title, shot) => {
-            let inner = framed(title, area, theme, buf);
-            draw_shot(shot, inner, buf);
-        }
         Preview::Lines(title, lines) => draw_preview(lines, title, area, theme, buf),
         Preview::None => {}
     }

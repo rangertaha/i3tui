@@ -1,10 +1,10 @@
 ---
-source: crates/ctm/tests/it/screen.rs
+source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
 "MENU  1                                                                       C "
 "Table 1                                │Table 2                                 "
-"        ╭────────── Results ───────────╮ ╭─────── Pane Preview ────────╮        "
+"        ┌─ Results ────────────────────┐ ┌─ Pane Preview ──────────────┐        "
 "        │                              │ │Table 1                      │        "
 "        │                              │ │                             │        "
 "        │                              │ │                             │        "
@@ -18,11 +18,11 @@ expression: terminal.backend()
 "        │                              │ │                             │        "
 "        │                              │ │                             │        "
 "        │ 1 › Table 2           pane 2 │ │                             │        "
-"        │>1 › Table 1           pane 1 │ │                             │        "
-"        ╰──────────────────────────────╯ │                             │        "
-"        ╭───────── Find Panes ─────────╮ │                             │        "
+"        │▌1 › Table 1           pane 1 │ │                             │        "
+"        └──────────────────────────────┘ │                             │        "
+"        ┌─ Find Panes ─────────────────┐ │                             │        "
 "        │>                       2 / 2 │ │                             │        "
-"        ╰──────────────────────────────╯ ╰─────────────────────────────╯        "
+"        └──────────────────────────────┘ └─────────────────────────────┘        "
 "                                       │                                        "
 "                                       │                                        "
 "New pane: Table                                                                 "
