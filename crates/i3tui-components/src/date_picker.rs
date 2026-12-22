@@ -16,6 +16,11 @@ pub type Date = chrono::NaiveDate;
 /// A day and a time of it.
 pub type DateTime = chrono::NaiveDateTime;
 
+/// A day a host sent, written `2026-12-22`.
+fn day_of(value: &serde_json::Value) -> Option<Date> {
+    Date::parse_from_str(value.as_str()?.trim(), "%Y-%m-%d").ok()
+}
+
 /// A [`DatePicker`] of one day.
 #[derive(Clone, Copy, Debug)]
 pub struct Day;
@@ -533,9 +538,9 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::draw::{Clock, Hit, Look, Month, Year, hit_of};
-    use super::{BOXED, Date, FIELD, Props, add_days, add_minutes, add_months, first_of};
+    use super::{BOXED, Date, FIELD, Props, add_days, add_minutes, add_months, day_of, first_of};
     use crate::base::{
-        ByWidth, Column, Flow, Outline, Shared, Skin, Strip, bold, fire, focus_style, use_follow,
+        ByWidth, Column, Flow, Outline, Shared, Skin, Strip, bold, fire, focus_style,
     };
     use crate::field::{BOX, Frame, TextLine, boxed, is_plain, lines, use_field};
     use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
@@ -560,15 +565,22 @@ mod imp {
             let skin = Skin::of(cx);
             let layer = use_layer(cx);
             let range = p.to.is_some();
-            let from = use_follow(cx, &p.from);
-            let to = use_follow(cx, &p.to);
+            // A host sets a day, `"2026-12-22"`, or a range as two.
+            let from = crate::base::use_follow_remote(cx, &p.from, |v| match v {
+                serde_json::Value::Array(days) => days.first().and_then(day_of),
+                day => day_of(day),
+            });
+            let to = crate::base::use_follow_remote(cx, &p.to, |v| {
+                v.as_array().and_then(|days| days.get(1)).map(day_of)
+            });
             let cursor = cx.use_state(|| p.to.unwrap_or(p.from));
-            // A new date from code takes the cursor to it, as the field
-            // shows it.
-            let cursor_for = cx.use_ref(|| (p.from, p.to));
-            if *cursor_for.borrow() != (p.from, p.to) {
-                *cursor_for.borrow_mut() = (p.from, p.to);
-                cursor.set(p.to.unwrap_or(p.from));
+            // A new date, from code or a host, takes the cursor to it, as
+            // the field shows it.
+            let (day, end) = (from.get(), to.get());
+            let cursor_for = cx.use_ref(|| (day, end));
+            if *cursor_for.borrow() != (day, end) {
+                *cursor_for.borrow_mut() = (day, end);
+                cursor.set(end.unwrap_or(day));
             }
             let face = cx.use_state(|| Face::Days);
             let anchor = cx.use_state(|| None::<Date>);

@@ -338,7 +338,7 @@ mod imp {
     use super::{
         Notice, Props, Rejection, Suggestion, TagAdded, TagRejected, TagRemoved, TagsChanged,
     };
-    use crate::base::{Column, Flow, Shared, Skin, Strip, bold, clicked, fire, use_follow};
+    use crate::base::{Column, Flow, Shared, Skin, Strip, bold, clicked, fire};
     use crate::field::{CheckFn, Dress, Status, TextLine, dress, press, use_field};
     use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
     use crate::select::{
@@ -433,7 +433,23 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let layer = use_layer(cx);
-            let tags = use_follow(cx, &p.tags);
+            // A host sets the tags as a list, or one line with commas.
+            let tags = crate::base::use_follow_remote(cx, &p.tags, |v| match v {
+                serde_json::Value::Array(items) => Some(
+                    items
+                        .iter()
+                        .filter_map(|item| item.as_str().map(str::to_owned))
+                        .collect(),
+                ),
+                serde_json::Value::String(line) => Some(
+                    line.split(',')
+                        .map(str::trim)
+                        .filter(|tag| !tag.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                ),
+                _ => None,
+            });
             let ed = cx.use_ref(|| Editor::line(""));
             let tick = cx.use_state(|| 0u64);
             let chip_at = cx.use_state(|| None::<usize>);

@@ -397,3 +397,47 @@ fn the_built_in_editor_s_keys_remap_under_editor() -> Result<(), i3tui_kernel::B
     );
     Ok(())
 }
+
+/// A host sets tags as a list or one line with commas, a date picker's
+/// day as `2026-12-22`, and a stepper's step by its place.
+#[test]
+fn a_remote_sets_tags_a_day_and_a_step() {
+    use i3tui_components::{DatePicker, Remote, Step, Stepper, TagInput};
+    use i3tui_layout::{Col, Row};
+    use serde_json::json;
+
+    let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap_or_default();
+    let row = |el: Element| Col::new(12).child(el);
+    let form: Element = Row::new()
+        .child(row(TagInput::new(["old".to_owned()]).id("tags").into()))
+        .child(row(DatePicker::new(day(2026, 3, 1)).id("day").into()))
+        .child(row(Stepper::new()
+            .step(Step::new("Account"))
+            .step(Step::new("Review"))
+            .id("steps")
+            .into()))
+        .into();
+    let (root, hand) = remote::under(form);
+    let mut t = app(root, 60, 30);
+    t.frame();
+    let before = t.screen();
+    for word in ["old", "March 2026", "Step 1 of 2"] {
+        assert!(before.contains(word), "{word} before:\n{before}");
+    }
+    let sets = Remote::default()
+        .set("tags", Some(json!("fx, rates")), None, None)
+        .set("day", Some(json!("2026-12-22")), None, None)
+        .set("steps", Some(json!(1)), None, None);
+    remote::send(&hand, sets);
+    for _ in 0..4 {
+        t.frame();
+    }
+    let after = t.screen();
+    for word in ["fx", "rates", "December 2026", "Step 2 of 2"] {
+        assert!(after.contains(word), "{word} after:\n{after}");
+    }
+    for gone in ["old", "March 2026", "Step 1 of 2"] {
+        assert!(!after.contains(gone), "{gone} still:\n{after}");
+    }
+    assert_ne!(before, after);
+}

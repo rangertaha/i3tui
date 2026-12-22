@@ -230,7 +230,7 @@ mod imp {
     use i3tui_theme::{Role, Variant};
 
     use super::{Props, StepBlocked, StepChanged, StepperCancelled, StepperDone};
-    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, clicked, fire, use_follow};
+    use crate::base::{Column, Flow, Grow, Skin, Strip, bold, clicked, fire};
     use crate::button::Button;
     use crate::card::Card;
     use crate::field::{Registry, is_ctrl, is_plain};
@@ -248,7 +248,8 @@ mod imp {
             let skin = Skin::of(cx);
             let steps = p.steps.0.clone();
             let n = steps.len();
-            let at_state = use_follow(cx, &p.current);
+            let at_state =
+                crate::base::use_follow_remote(cx, &p.current, crate::base::remote_index);
             let reached = cx.use_state(|| p.current);
             // Code moving `current` on reaches the steps before it too, as
             // finishing them would.
