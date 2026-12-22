@@ -501,3 +501,15 @@ fn hunt_two_panes_of_one_name_are_told_apart_after_a_close() {
     // was the one closed.
     assert_eq!(changed, 1, "focus moved in both runs");
 }
+
+/// Help's line is typed in from the first frame: drawn as components,
+/// its prompt placed a cursor only where focus was, and nothing held it
+/// there, so help showed no cursor at all.
+#[test]
+fn help_s_line_has_a_cursor_from_its_first_frame() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.run("help").is_ok());
+    let (_, cursor) = i3tui_tiles::testing::draw(&mut m, 80, 24);
+    assert!(cursor.is_some(), "a cursor to type at");
+}

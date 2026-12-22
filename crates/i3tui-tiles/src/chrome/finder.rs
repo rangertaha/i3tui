@@ -138,14 +138,17 @@ fn finder(cx: &mut Cx, (view, out): &(FinderView, Outbox<Said>)) -> Element {
     let prompt = Card::new()
         .title(&view.title)
         .padding(0, 0)
-        .child(leaf(Prompt {
-            query: view.query.clone(),
-            cursor: view.cursor,
-            hint: view.hint.clone(),
-            count,
-            text,
-            muted,
-        }));
+        .child(component(
+            typed_line,
+            Prompt {
+                query: view.query.clone(),
+                cursor: view.cursor,
+                hint: view.hint.clone(),
+                count,
+                text,
+                muted,
+            },
+        ));
     let tabs: Element = if view.tabs.is_empty() {
         none()
     } else {
@@ -269,6 +272,15 @@ impl Layout for Fill {
     fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
         out.push(area);
     }
+}
+
+/// The typed line, holding the focus: a cursor shows only where focus
+/// is, and the overlay types into it, whatever was clicked last.
+fn typed_line(cx: &mut Cx, prompt: &Prompt) -> Element {
+    if !cx.use_focus_holds() {
+        cx.focus_asker().request();
+    }
+    leaf(prompt.clone()).focusable(true)
 }
 
 /// The typed line: `> `, the query or its hint, the count at the right.
