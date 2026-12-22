@@ -100,6 +100,20 @@ mod treemap;
 mod units;
 mod vim;
 
+/// What a component crate built on this one uses to keep the contract
+/// (docs/extend/contract.md) and draw as these do: the shared options
+/// and their [`common_options!`] macro, the skin, the box with its name,
+/// text put into cells, and rows read from a feed or a source.
+pub mod extend {
+    pub use crate::base::{Common, Disabled, Events, Reporter, Sender, Skin, put};
+    pub use crate::plot::{Boxed, Painted};
+    pub use crate::sourced::{Sourcing, number, time, use_fed_rows, with_badge};
+    #[doc(hidden)]
+    pub use i3tui_kernel::Key;
+    #[doc(hidden)]
+    pub use serde_json;
+}
+
 pub use accordion::Accordion;
 pub use alert::Alert;
 pub use badge::Badge;

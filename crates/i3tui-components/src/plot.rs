@@ -31,7 +31,7 @@ pub enum Broadcast {
 /// A box with a name in its top line, as look.md draws them: green lines
 /// and a chip for the name while it has focus.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Boxed {
+pub struct Boxed {
     lines: Option<(Outline, Outline)>,
     title: String,
     name: (Style, Style),
@@ -43,7 +43,7 @@ impl Boxed {
     /// `border`'s lines named `title`. `Auto` draws none inside a
     /// container that draws its own. It reads the tree, so call it at the
     /// top of a render.
-    pub(crate) fn new(cx: &mut Cx, skin: &Skin, border: Border, title: Option<&str>) -> Self {
+    pub fn new(cx: &mut Cx, skin: &Skin, border: Border, title: Option<&str>) -> Self {
         let framed = crate::card::in_card(cx).framed;
         let border = match border {
             Border::Auto if framed => Border::None,
@@ -72,18 +72,20 @@ impl Boxed {
 
     /// Keeps room on its top line for the badge of a source it's fed
     /// by, so the name never runs under it.
-    pub(crate) const fn badge(mut self, fed: bool) -> Self {
+    #[must_use]
+    pub const fn badge(mut self, fed: bool) -> Self {
         self.badge = fed;
         self
     }
 
     /// Cells its lines take on each side.
-    pub(crate) fn edge(&self) -> u16 {
+    #[must_use]
+    pub fn edge(&self) -> u16 {
         u16::from(self.lines.is_some())
     }
 
     /// Draws its lines and name around `area` and gives what's inside.
-    pub(crate) fn draw(&self, buf: &mut Buffer, area: Rect, focused: bool) -> Rect {
+    pub fn draw(&self, buf: &mut Buffer, area: Rect, focused: bool) -> Rect {
         let Some((still, lit)) = self.lines else {
             return area;
         };
@@ -332,17 +334,19 @@ pub(crate) fn use_channel(cx: &mut Cx) -> (Desktop, Option<Context>) {
 /// lays itself out by its own area draws into one at the top left, so a
 /// frame only copies its cells.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Painted {
-    pub(crate) cells: Buffer,
+pub struct Painted {
+    /// Its cells, from the top left.
+    pub cells: Buffer,
     /// The size it asks for. All it's given when none.
-    pub(crate) want: Option<Size>,
+    pub want: Option<Size>,
     /// The parts it names as it's drawn, in its own cells.
-    pub(crate) parts: Vec<(PartId, Rect)>,
+    pub parts: Vec<(PartId, Rect)>,
 }
 
 impl Painted {
     /// A blank picture the size of `area`.
-    pub(crate) fn blank(area: Rect) -> Self {
+    #[must_use]
+    pub fn blank(area: Rect) -> Self {
         Self {
             cells: Buffer::empty(Rect::new(0, 0, area.width, area.height)),
             want: None,

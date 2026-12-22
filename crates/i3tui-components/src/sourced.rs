@@ -64,12 +64,7 @@ pub(crate) fn events_to(cx: &mut Cx, feed: &Feed, to: Option<&str>) -> Option<So
 ///   beside a body one line high
 ///
 /// It's a hook, call it once each render.
-pub(crate) fn with_badge(
-    cx: &mut Cx,
-    body: Element,
-    feed: &Feed,
-    border: Option<Border>,
-) -> Element {
+pub fn with_badge(cx: &mut Cx, body: Element, feed: &Feed, border: Option<Border>) -> Element {
     let in_card = crate::card::in_card(cx);
     let (framed, card) = (in_card.framed, in_card.badge);
     let lined = match border {
@@ -103,14 +98,17 @@ pub(crate) fn with_badge(
 /// Where a chart's data comes from when it isn't given in code: a feed,
 /// a source, or its config section's `source`.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Sourcing {
-    pub(crate) feed: Option<Feed>,
-    pub(crate) id: Option<String>,
+pub struct Sourcing {
+    /// The feed given in code.
+    pub feed: Option<Feed>,
+    /// Its id, whose config section may name a source.
+    pub id: Option<String>,
 }
 
 impl Sourcing {
     /// Whether it reads rows at all.
-    pub(crate) const fn on(&self) -> bool {
+    #[must_use]
+    pub const fn on(&self) -> bool {
         self.feed.is_some() || self.id.is_some()
     }
 }
@@ -118,7 +116,7 @@ impl Sourcing {
 /// Feeds a chart from `sourcing` and hands its rows, in the order they
 /// came, to `f`. Gives the feed it read, for the badge. It's a hook, call
 /// it at the top of a render.
-pub(crate) fn use_fed_rows<T>(
+pub fn use_fed_rows<T>(
     cx: &mut Cx,
     sourcing: &Sourcing,
     f: impl FnOnce(&[&Row]) -> T,
@@ -144,7 +142,8 @@ pub(crate) fn use_fed_rows<T>(
 
 /// A cell as a number, as the row parser reads it: a JSON number, or
 /// text that reads as one.
-pub(crate) fn number(cell: Option<&Value>) -> Option<i3tui_rows::num::Finite> {
+#[must_use]
+pub fn number(cell: Option<&Value>) -> Option<i3tui_rows::num::Finite> {
     cell.and_then(i3tui_rows::number_of)
 }
 
@@ -152,7 +151,8 @@ pub(crate) fn number(cell: Option<&Value>) -> Option<i3tui_rows::num::Finite> {
 /// a space in place of the `T` if you like, taken as it is; one with its
 /// offset (`…Z`, `…+02:00`), or seconds since 1970, as the clock reads it
 /// in `zone`.
-pub(crate) fn time(cell: Option<&Value>, zone: i3tui_theme::Zone) -> Option<NaiveDateTime> {
+#[must_use]
+pub fn time(cell: Option<&Value>, zone: i3tui_theme::Zone) -> Option<NaiveDateTime> {
     match cell? {
         Value::String(text) => {
             let text = text.trim();
