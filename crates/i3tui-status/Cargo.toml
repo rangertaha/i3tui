@@ -1,0 +1,58 @@
+[package]
+name = "i3tui-status"
+description = "An i3status replacement on i3tui: blocks read from /proc and /sys, scripts and i3's own state, fed to i3bar as JSON or shown as a status line in a terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-or-later"
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/i3tui-status"
+keywords = ["tui", "i3status", "i3bar", "statusbar", "i3"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "i3tui-status"
+path = "src/main.rs"
+
+[dependencies]
+# The loop and the terminal, for --tui.
+i3tui-app.workspace = true
+# The view's container and its clicks.
+i3tui-kernel.workspace = true
+# The StatusLine the view draws with.
+i3tui-components.workspace = true
+# The view's one row.
+i3tui-layout.workspace = true
+# The colours, by role, for the bar and the view alike.
+i3tui-theme.workspace = true
+# Text measured in cells.
+i3tui-text.workspace = true
+# Numbers held finite: thresholds, rates, loads.
+i3tui-num = { workspace = true, features = ["serde"] }
+# Scripts started, and i3's IPC client.
+i3tui-runtime.workspace = true
+# The colours the theme gives.
+ratatui-core.workspace = true
+# The config file.
+serde.workspace = true
+toml.workspace = true
+# The i3bar protocol and i3's replies.
+serde_json.workspace = true
+# The time block, in the local zone.
+chrono.workspace = true
+# i3bar's stop and cont signals, and the signals to end.
+signal-hook.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# The disk block's statvfs, without unsafe code.
+rustix = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+# A folder for each test's scripts and sockets.
+tempfile.workspace = true
+
+[lints]
+workspace = true

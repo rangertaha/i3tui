@@ -1,0 +1,8 @@
+[
+  {"id": 94290232049568, "num": 1, "name": "1", "visible": false, "focused": false, "urgent": false,
+   "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}, "output": "eDP-1"},
+  {"id": 94290232117072, "num": 2, "name": "2: web", "visible": true, "focused": true, "urgent": false,
+   "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}, "output": "eDP-1"},
+  {"id": 94290232117088, "num": 3, "name": "3", "visible": false, "focused": false, "urgent": true,
+   "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}, "output": "eDP-1"}
+]

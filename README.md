@@ -54,6 +54,20 @@ make example NAME=desktop
 printf 'one\ntwo\n' | cargo run -p i3tui-menu -- -p pick: -l 10
 ```
 
+### Status
+
+`i3tui-status` is i3status for i3bar: CPU, memory, disk, load, network, battery, temperature and the time read from /proc and /sys, your scripts, and i3's workspaces, window title and mode, each block from a TOML file and coloured by the theme. Clicks reach the block under them. `--tui` shows the same blocks as a status line in a terminal. [More](docs/examples/status.md)
+
+```
+bar {
+    status_command i3tui-status
+}
+```
+
+```
+cargo run -p i3tui-status -- --tui
+```
+
 ## Components
 
 These are the Bootstrap components, built on the kernel. Each one is a container you build with plain Rust, nest anywhere, and it takes the theme, the breakpoint and focus from the tree around it. Each name opens its page in [`docs/`](docs/components/index.md), where the ones not built yet sit under a "Not built yet" box.
@@ -179,6 +193,7 @@ Every component the docs design is built now, with the parts still to come under
 | `i3tui-data` | live data feeds, on tokio |
 | `i3tui-app` | the terminal runner, and the examples |
 | `i3tui-menu` | a dmenu replacement with rofi's modes, run in a terminal: lines from stdin, the one picked on stdout, the programs on `$PATH` run ([More](docs/examples/menu.md)) |
+| `i3tui-status` | an i3status replacement: blocks from /proc and /sys, scripts and i3, fed to i3bar with its clicks, or shown in a terminal ([More](docs/examples/status.md)) |
 
 ## Try it
 
