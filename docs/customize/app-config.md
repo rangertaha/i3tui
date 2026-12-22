@@ -385,6 +385,8 @@ its kind's. An action given keys loses its own: `j` above does nothing in
 an accordion now, and goes on to what's around it. Help lists the keys as
 they are. Each component's page names its actions, and `Kernel` keeps the
 keymap the app gives it, read again on `:reload`.
+A tiling app hands it to the components in its panes with
+`Manager::set_keymap`: the panes open then, and each opened after.
 
 A key is a character (`j`, `G`, `?`) or a named key: `Enter`, `Esc`,
 `Tab`, `Space`, `Backspace`, `Delete`, `Up`, `Down`, `Left`, `Right`,

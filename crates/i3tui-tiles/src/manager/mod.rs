@@ -688,6 +688,8 @@ pub struct Manager<A: App = NoApp> {
     pub(crate) pane_line: crate::chrome::statusline::LineHost,
     /// The screen's status line's components.
     pub(crate) screen_line: crate::chrome::statusline::LineHost,
+    /// The keys of the components in its panes, remapped.
+    keymap: i3tui_kernel::Keymap,
     /// The bar's components.
     pub(crate) bar_host:
         std::cell::RefCell<Option<crate::chrome::hosted::Hosted<crate::chrome::bar::BarView>>>,
@@ -828,6 +830,7 @@ impl<A: App> Manager<A> {
             panel_since: None,
             which_panel: std::cell::RefCell::new(None),
             bar_host: std::cell::RefCell::new(None),
+            keymap: i3tui_kernel::Keymap::new(),
             pane_line: std::cell::RefCell::new(None),
             screen_line: std::cell::RefCell::new(None),
             edge_flash: None,
@@ -1442,6 +1445,17 @@ impl<A: App> Manager<A> {
     /// theme drawn handed back changes nothing.
     pub fn set_theme(&mut self, theme: Theme) {
         self.shown.hand_in(theme, &self.config);
+    }
+
+    /// Remaps the keys of the components in its panes, as an app's
+    /// `[keys.<kind>]` and `[components.<id>.keys]` say
+    /// (`i3tui_config::Config::keymap`): every pane's now, and each one's
+    /// opened after.
+    pub fn set_keymap(&mut self, keymap: i3tui_kernel::Keymap) {
+        for pane in self.panes.values_mut() {
+            pane.instance.set_keymap(&keymap);
+        }
+        self.keymap = keymap;
     }
 
     /// Puts `look` in place of what the host says of the terminal.
@@ -4935,6 +4949,19 @@ impl<A: App> Manager<A> {
     /// Makes a component by name: i3tui's own `stats`, or one of the
     /// host's.
     fn make(
+        &mut self,
+        name: &str,
+        saved: Option<&serde_json::Value>,
+    ) -> Option<Box<dyn Component<A>>> {
+        let mut made = self.make_bare(name, saved)?;
+        if !self.keymap.is_empty() {
+            made.set_keymap(&self.keymap);
+        }
+        Some(made)
+    }
+
+    /// [`Self::make`] before it's handed the keymap.
+    fn make_bare(
         &mut self,
         name: &str,
         saved: Option<&serde_json::Value>,

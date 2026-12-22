@@ -691,6 +691,13 @@ pub trait Component<A: App = NoApp> {
         let _ = theme;
     }
 
+    /// The keys its components take, remapped, as the app's config says
+    /// ([`crate::Manager::set_keymap`]). A component of i3tui's
+    /// components remaps its own keys by it; others have none to remap.
+    fn set_keymap(&mut self, keymap: &i3tui_kernel::Keymap) {
+        let _ = keymap;
+    }
+
     /// Takes a left click at `at`, inside its pane (its top-left is
     /// 0, 0), the pane focused already; `double`, a second on the same
     /// cell soon after. Ignored by default.

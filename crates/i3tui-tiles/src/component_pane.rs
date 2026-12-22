@@ -259,6 +259,10 @@ impl<A: App> Component<A> for ComponentPane {
         self.focus(false);
     }
 
+    fn set_keymap(&mut self, keymap: &i3tui_kernel::Keymap) {
+        self.kernel.borrow_mut().set_keymap(keymap.clone());
+    }
+
     fn set_theme(&mut self, theme: &Theme) {
         if self.handed.as_ref() == Some(theme) {
             return;

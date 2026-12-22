@@ -525,3 +525,35 @@ fn help_lists_the_focused_components_keys_as_remapped() -> Result<(), i3tui_kern
     );
     Ok(())
 }
+
+/// The app's keymap remaps the keys of the components in its panes: the
+/// panes open now, and each opened after.
+#[test]
+fn the_app_s_keymap_remaps_keys_in_every_pane_open_or_opened_after()
+-> Result<(), i3tui_kernel::BadKey> {
+    let pressed = Rc::new(Cell::new(0));
+    let count = Rc::clone(&pressed);
+    let mut m = hosting(move || {
+        let count = Rc::clone(&count);
+        ComponentPane::new(
+            "save",
+            i3tui_components::Button::new("Save").on_press(move || count.set(count.get() + 1)),
+        )
+        .focus_first()
+    });
+    let mut keymap = i3tui_kernel::Keymap::new();
+    keymap.kind("Button", "press", ["p"])?;
+    m.set_keymap(keymap);
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    press(&mut m, "Return");
+    assert_eq!(pressed.get(), 0, "Enter is taken from it");
+    press(&mut m, "p");
+    assert_eq!(pressed.get(), 1, "p presses it");
+    press(&mut m, "$mod+Return");
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    press(&mut m, "p");
+    assert_eq!(pressed.get(), 2, "the pane opened after takes p too");
+    Ok(())
+}
