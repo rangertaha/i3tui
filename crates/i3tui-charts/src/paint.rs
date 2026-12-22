@@ -190,7 +190,9 @@ fn columns(
 ) {
     let rows = f64::from(at.size.1);
     let edge = |value: Finite| (1.0 - at.scale.fraction(value.get())) * rows;
-    let base = edge(Finite::ZERO).clamp(0.0, rows);
+    // On a cell's edge, so a column up is full from its bottom and one
+    // down from its top.
+    let base = edge(Finite::ZERO).round().clamp(0.0, rows);
     for bar in bars {
         let Some(x) = at.x(bar.time) else { continue };
         surface.column(x, (base, edge(kind.value(bar))), style(bar));

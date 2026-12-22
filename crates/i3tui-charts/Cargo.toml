@@ -50,5 +50,9 @@ path = "examples/finance_chart/bars.rs"
 name = "finance_chart-lines"
 path = "examples/finance_chart/lines.rs"
 
+[[example]]
+name = "finance_chart-panes"
+path = "examples/finance_chart/panes.rs"
+
 [lints]
 workspace = true

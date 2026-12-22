@@ -261,6 +261,15 @@ pub(crate) fn labels(scales: &Scales, rows: u16) -> (Vec<(u16, String)>, Option<
     (labels, step)
 }
 
+/// The line between two panes at row `y`, across the plots' `cols`
+/// columns from `x`, meeting the price axis's line at column `axis`.
+pub(crate) fn pane_line(buf: &mut Buffer, (x, cols, y): (u16, u16, u16), axis: u16, c: &Colours) {
+    for col in x..x + cols {
+        put(buf, buf.area, col, y, "─", 1, c.line);
+    }
+    put(buf, buf.area, axis, y, "┤", 1, c.line);
+}
+
 /// The price axis in `axis`, beside a pane: its line down its first
 /// column, a `├` and a label on each of `labels`' rows.
 pub(crate) fn price_axis(buf: &mut Buffer, axis: Rect, labels: &[(u16, String)], c: &Colours) {

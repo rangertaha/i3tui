@@ -16,6 +16,7 @@ use crate::frame::Frame;
 use crate::input::{self, Handlers};
 use crate::legend;
 use crate::paint;
+use crate::pane::Pane;
 use crate::scale::TimeScale;
 use crate::series::{Series, resolve};
 use crate::surface::{Cells, Surface};
@@ -98,9 +99,11 @@ impl Component for FinanceChart {
         let mut painted = Painted::blank(area);
         let whole = painted.cells.area;
         let inner = boxed.draw(&mut painted.cells, whole, focused);
-        let series = resolve(&p.series);
+        let panes = resolve_panes(&p.panes);
+        let series: Vec<Series> = panes.iter().flat_map(|pane| pane.series.clone()).collect();
         let times: Rc<[NaiveDateTime]> = draw::timeline(series.iter()).into();
-        let laid = lay_out(inner, &series, p.log != v.log, &v, &times);
+        let first_log = (p.log || panes.first().is_some_and(|pane| pane.log)) != v.log;
+        let laid = lay_out(inner, &panes, first_log, &v, &times);
         let buf = &mut painted.cells;
         if times.is_empty() {
             put(
@@ -113,7 +116,7 @@ impl Component for FinanceChart {
                 c.muted,
             );
         } else {
-            paint(buf, &laid, &series, &v, &times, &c);
+            paint(buf, &laid, &panes, &v, &times, &c);
             if let Some(y) = laid.frame.legend {
                 let row = Rect::new(inner.x, y, inner.width, 1);
                 legend::draw(buf, row, &series, v.cross.map(|x| x.time), &c);
@@ -138,21 +141,46 @@ impl Component for FinanceChart {
     }
 }
 
+/// `panes` with each series that follows another, in any pane, given
+/// that one's bars.
+fn resolve_panes(panes: &[Pane]) -> Vec<Pane> {
+    let all: Vec<Series> = panes.iter().flat_map(|pane| pane.series.clone()).collect();
+    let mut resolved = resolve(&all).into_iter();
+    panes
+        .iter()
+        .map(|pane| Pane {
+            series: resolved.by_ref().take(pane.series.len()).collect(),
+            ..pane.clone()
+        })
+        .collect()
+}
+
 /// Lays the chart out in `inner`: the axis as wide as its widest label,
 /// found again until it holds, as the labels follow the bars the room
-/// leaves in view.
-fn lay_out(inner: Rect, series: &[Series], log: bool, v: &View, times: &[NaiveDateTime]) -> Laid {
+/// leaves in view. The first pane's price scale is log when `first_log`
+/// says, the others' when they say.
+fn lay_out(
+    inner: Rect,
+    given: &[Pane],
+    first_log: bool,
+    v: &View,
+    times: &[NaiveDateTime],
+) -> Laid {
+    let shares: Vec<u16> = given.iter().map(|pane| pane.share).collect();
     let mut axis = 4;
     let mut tries = 0;
     loop {
-        let frame = Frame::new(inner, &[1], axis);
+        let frame = Frame::new(inner, &shares, axis);
         let (_, cols) = frame.columns();
         let range = v.time.visible(times, cols);
         let panes: Vec<Option<Fitted>> = frame
             .panes
             .iter()
-            .map(|rect| {
-                let scales = draw::fit(series, times, &range, log);
+            .zip(given)
+            .enumerate()
+            .map(|(at, (rect, pane))| {
+                let log = if at == 0 { first_log } else { pane.log };
+                let scales = draw::fit(&pane.series, times, &range, log);
                 if scales.price.is_none() && scales.volume.is_none() {
                     return None;
                 }
@@ -164,12 +192,14 @@ fn lay_out(inner: Rect, series: &[Series], log: bool, v: &View, times: &[NaiveDa
                 })
             })
             .collect();
-        let last = main(series).and_then(Last::of);
         let widest = panes
             .iter()
-            .flatten()
-            .flat_map(|f| {
-                let newest = last.map(|last| last.text(f.step));
+            .zip(given)
+            .filter_map(|(f, pane)| Some((f.as_ref()?, pane)))
+            .flat_map(|(f, pane)| {
+                let newest = main(&pane.series)
+                    .and_then(Last::of)
+                    .map(|last| last.text(f.step));
                 f.labels.iter().map(|(_, l)| l.clone()).chain(newest)
             })
             .map(|text| width(&text).get())
@@ -186,12 +216,12 @@ fn lay_out(inner: Rect, series: &[Series], log: bool, v: &View, times: &[NaiveDa
     }
 }
 
-/// Draws each pane's crosshair, series and axis, then the time axis and
-/// the crosshair's labels on the axes.
+/// Draws each pane's crosshair, series and axis, the lines between the
+/// panes, then the time axis and the crosshair's labels on the axes.
 fn paint(
     buf: &mut Buffer,
     laid: &Laid,
-    series: &[Series],
+    panes: &[Pane],
     v: &View,
     times: &[NaiveDateTime],
     c: &Colours,
@@ -202,7 +232,14 @@ fn paint(
         let index = times.binary_search(&cross.time).ok()?;
         v.time.x_of(index, times, cols)
     });
-    for (rect, fitted) in laid.frame.panes.iter().zip(&laid.panes) {
+    let mut turn = 0;
+    for ((rect, fitted), pane) in laid.frame.panes.iter().zip(&laid.panes).zip(panes) {
+        let series = &pane.series;
+        let first = turn;
+        turn += series.len();
+        if rect.bottom() < laid.frame.panes.last().map_or(0, |last| last.y) {
+            draw::pane_line(buf, (x, cols, rect.bottom()), laid.frame.axis, c);
+        }
         let Some(fitted) = fitted else { continue };
         let place = |scale| Place {
             times,
@@ -222,9 +259,9 @@ fn paint(
         if let Some(y) = cross_row {
             surface.rule(f64::from(y - rect.y), "┈", c.muted);
         }
-        for (turn, one) in series.iter().enumerate() {
+        for (at, one) in series.iter().enumerate() {
             if let Some(scale) = fitted.scales.of(one.kind()) {
-                paint::series(&mut surface, one, turn, &place(scale), c);
+                paint::series(&mut surface, one, first + at, &place(scale), c);
             }
         }
         let axis = laid.frame.axis_of(*rect);

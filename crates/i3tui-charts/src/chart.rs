@@ -5,12 +5,13 @@ use i3tui_components::extend::{Common, Reporter, Sender};
 use i3tui_components::{Border, Ohlc};
 use i3tui_kernel::{Callback, Element, KeyAction, element};
 
+use crate::pane::Pane;
 use crate::scale::TimeScale;
 use crate::series::Series;
 
-/// A finance chart: series of bars over time on a shared time scale,
-/// panned and zoomed, a price scale fitted to the bars in view down the
-/// right.
+/// A finance chart: series of bars over time in stacked panes on one
+/// time scale, panned and zoomed, each pane's price scale fitted to the
+/// bars in view down the right.
 #[derive(Clone)]
 pub struct FinanceChart {
     props: Props,
@@ -19,7 +20,7 @@ pub struct FinanceChart {
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Props {
-    pub(crate) series: Vec<Series>,
+    pub(crate) panes: Vec<Pane>,
     pub(crate) title: Option<String>,
     pub(crate) border: Border,
     pub(crate) spacing: u16,
@@ -63,7 +64,7 @@ impl FinanceChart {
     pub fn new() -> Self {
         Self {
             props: Props {
-                series: Vec::new(),
+                panes: Vec::new(),
                 title: None,
                 border: Border::Auto,
                 spacing: TimeScale::new().bar_spacing(),
@@ -75,15 +76,25 @@ impl FinanceChart {
         }
     }
 
-    /// A series on it, drawn over those before it.
+    /// A series in its first pane, drawn over those before it.
     #[must_use]
     pub fn series(mut self, series: Series) -> Self {
-        self.props.series.push(series);
+        match self.props.panes.first_mut() {
+            Some(first) => first.series.push(series),
+            None => self.props.panes.push(Pane::new().series(series)),
+        }
         self
     }
 
-    /// The price scale as logarithms, so equal moves in percent are
-    /// equal heights. `L` flips it.
+    /// A pane under those before it, sharing their time scale.
+    #[must_use]
+    pub fn pane(mut self, pane: Pane) -> Self {
+        self.props.panes.push(pane);
+        self
+    }
+
+    /// The first pane's price scale as logarithms, so equal moves in
+    /// percent are equal heights. `L` flips it.
     #[must_use]
     pub fn log(mut self, log: bool) -> Self {
         self.props.log = log;

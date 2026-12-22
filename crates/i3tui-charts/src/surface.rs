@@ -196,7 +196,6 @@ impl Surface for Cells<'_> {
         if bottom - top < 1.0 / 16.0 {
             return;
         }
-        let up = value < base;
         for row in 0..self.area.height {
             let (edge, next) = (f64::from(row), f64::from(row) + 1.0);
             let cover = (bottom.min(next) - top.max(edge)).max(0.0);
@@ -204,13 +203,14 @@ impl Surface for Cells<'_> {
             if eighths == 0 {
                 continue;
             }
-            // Up from the base, a cell part full is full at its bottom;
-            // down from it, at its top, in halves.
-            let glyph = match (eighths, up) {
+            // A cell part full is full from its bottom by eighths, or
+            // from its top by halves, whichever edge the column touches.
+            let from_top = top <= edge + 1e-9 && bottom < next - 1e-9;
+            let glyph = match (eighths, from_top) {
                 (8, _) => "█",
-                (n, true) => LOWER[n],
-                (n, false) if n >= 4 => "▀",
-                _ => "▔",
+                (n, true) if n >= 4 => "▀",
+                (_, true) => "▔",
+                (n, false) => LOWER[n],
             };
             self.cell(x, self.area.y + row, glyph, style);
         }
