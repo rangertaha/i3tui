@@ -116,6 +116,9 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `y`, `Ctrl+C` / `Y` | copy the cell as shown, the row with tabs between its cells |
 | `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | when editable: take back the last change saved, make it again |
 | `o` | when editable: add a row |
+| `Shift` + arrows, `PgUp`, `PgDn`, `Home`, `End` | select cells from where you were; a move without Shift, or `Esc`, lets them go |
+| `Ctrl+D` | when editable: fill the selection down from its top row |
+| `Delete` with a selection | when editable: empty the selected cells |
 | `D`, `Delete` | when editable: delete the cursor's row, once `y` answers the question |
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
@@ -142,6 +145,7 @@ The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the l
 | `copy` | `y`, `Ctrl-c` | copy the cell |
 | `copy-row` | `Y` | copy the row, tabs between its cells |
 | `undo` | `Ctrl-z` | take back the last change |
+| `fill-down` | `Ctrl-d` | fill the selection down, when editable |
 | `add` | `o` | add a row, when editable |
 | `delete` | `D`, `Delete` | delete the row, asked first, when editable |
 | `redo` | `Ctrl-y`, `Ctrl-Shift-z` | make the last change again |
@@ -167,6 +171,10 @@ Leaving a cell you changed asks the source to save it, with `DataSource::update(
 Pasting in an editable table (your terminal's paste, `Ctrl+Shift+V` or `Cmd+V`) fills cells from the cursor's: lines go down, tabs across, as a spreadsheet copies them. Each row pasted into is saved as one change. A cell a column can't take, a word in a number column, or one in the key column or past the last column, is left, and the line under the rows says how many weren't pasted and why.
 
 `Ctrl+Z` takes back the last change saved, a cell or a whole paste, by saving the old values again; `Ctrl+Y` makes it again. The cursor goes to the change's first cell.
+
+### Selecting, filling down
+
+Shift with the arrows (or `PgUp`, `PgDn`, `Home`, `End`) selects a block of cells from where the cursor was, drawn on a ground of its own. With a selection, `y` copies the block, rows on lines and tabs between cells; a paste starts at its top left; `Ctrl+D` fills each of its columns down from its top row; and `Delete` empties its cells rather than deleting a row. Each is one step `Ctrl+Z` takes back. The key column is never changed.
 
 ### Adding and deleting rows
 

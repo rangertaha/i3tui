@@ -89,6 +89,7 @@ impl DataTable {
         KeyAction::new("copy", &["y", "Ctrl-c"], "copy the cell"),
         KeyAction::new("copy-row", &["Y"], "copy the row, tabs between its cells"),
         KeyAction::new("undo", &["Ctrl-z"], "take back the last change"),
+        KeyAction::new("fill-down", &["Ctrl-d"], "fill the selection down, when editable"),
         KeyAction::new("add", &["o"], "add a row, when editable"),
         KeyAction::new(
             "delete",
@@ -254,6 +255,8 @@ struct Line {
     focus: Option<(usize, Style)>,
     /// A cell whose change was refused, and how it's drawn.
     red: Option<(usize, Style)>,
+    /// The columns of it selected, first to last, and how they're drawn.
+    span: Option<(usize, usize, Style)>,
 }
 
 /// The grid drawn: a heading line, then the rows, then where you are.
@@ -291,6 +294,13 @@ impl Grid {
                 && at == n
             {
                 style = style.patch(focus);
+                write(c, (x, y), &" ".repeat(usize::from(room)), room, style);
+            }
+            if let Some((first, last, picked)) = line.span
+                && (first..=last).contains(&n)
+                && line.focus.is_none_or(|(at, _)| at != n)
+            {
+                style = style.patch(picked);
                 write(c, (x, y), &" ".repeat(usize::from(room)), room, style);
             }
             if let Some((at, red)) = line.red
@@ -382,6 +392,7 @@ fn grid_lines(
             across,
             focus,
             red: None,
+            span: None,
         });
     }
     (lines, loading)
@@ -484,6 +495,7 @@ fn heading(columns: &[Column], view: &View, skin: &Skin, upper: bool) -> Line {
         across: None,
         focus: Some((view.col, skin.text().patch(bold()))),
         red: None,
+        span: None,
     }
 }
 
@@ -608,22 +620,38 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
             Did::Save(save) => k.saving.save(&save, &mut now),
             Did::Copy(take) => {
                 let cache = k.saving.cache.borrow();
-                let text = copied(&cache, &k.saving.columns, k.zone, (now.row, now.col), take);
+                let here = (now.row, now.col);
+                let last = k.saving.columns.len().saturating_sub(1);
+                let range = match (take, now.range()) {
+                    (Take::Row, _) => ((now.row, 0), (now.row, last)),
+                    (Take::Cell, Some(range)) => range,
+                    (Take::Cell, None) => (here, here),
+                };
+                let text = copied(&cache, &k.saving.columns, k.zone, range);
+                let what = match (take, now.range()) {
+                    (Take::Row, _) => "copied the row",
+                    (Take::Cell, Some(_)) => "copied the selection",
+                    (Take::Cell, None) => "copied the cell",
+                };
                 now.note = Some(match text {
                     Some(text) => {
                         fire(k.on_copy.as_ref(), text.clone());
                         if let Some(clipboard) = &k.clipboard {
                             clipboard.copy(text);
                         }
-                        if take == Take::Row {
-                            "copied the row"
-                        } else {
-                            "copied the cell"
-                        }
-                        .into()
+                        what.into()
                     }
                     None => "nothing to copy yet".into(),
                 });
+            }
+            Did::FillDown => match now.range() {
+                Some(range) => k.saving.fill_down(range, &mut now),
+                None => now.note = Some("select cells first: Shift and the arrows".into()),
+            },
+            Did::Clear => {
+                if let Some(range) = now.range() {
+                    k.saving.clear(range, &mut now);
+                }
             }
             Did::Add => k.saving.add(&mut now),
             Did::Delete(row) => k.saving.delete(row, &mut now),

@@ -728,3 +728,86 @@ fn not_editable_rows_stay() {
     assert_eq!(count(&source), 5);
     assert!(!t.screen().contains("delete row"), "{}", t.screen());
 }
+
+/// Shift and the arrows select a block; `y` copies it as lines of cells
+/// apart by tabs, as a spreadsheet takes them.
+#[test]
+fn a_selected_block_copies_as_lines_and_tabs() {
+    use i3tui_kernel::Mods;
+    let clipboard = i3tui_kernel::Clipboard::new();
+    let table = DataTable::new(columns(), numbers(20));
+    let mut t = app(with_clipboard(table, &clipboard), 60, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.press_with(KeyCode::Down, Mods::SHIFT);
+    t.press_with(KeyCode::Right, Mods::SHIFT);
+    t.press(KeyCode::Char('y'));
+    assert_eq!(clipboard.take().as_deref(), Some("row 1\t1\nrow 2\t2"));
+    assert!(
+        t.screen().contains("copied the selection"),
+        "{}",
+        t.screen()
+    );
+    // A plain move lets it go: `y` is one cell again, the cursor's, in
+    // the column Shift+Right took it to.
+    t.press(KeyCode::Char('k'));
+    t.press(KeyCode::Char('y'));
+    assert_eq!(clipboard.take().as_deref(), Some("1"));
+}
+
+/// The selected cells are drawn on a ground of their own, the rest not.
+#[test]
+fn a_selection_is_drawn() {
+    use i3tui_kernel::Mods;
+    let mut t = app(DataTable::new(columns(), numbers(20)), 60, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    let ground = |t: &i3tui_kernel::testing::TestApp, y: u16| t.buffer()[(1, y)].bg;
+    let plain = ground(&t, 3);
+    t.press_with(KeyCode::Down, Mods::SHIFT);
+    t.press_with(KeyCode::Down, Mods::SHIFT);
+    // Rows 1 and 2 of the screen's rows are picked; the cursor is on the
+    // last, row 3 of the screen.
+    assert_ne!(ground(&t, 1), plain, "the first row picked");
+    assert_ne!(ground(&t, 2), plain, "the second row picked");
+    assert_eq!(ground(&t, 4), plain, "a row not picked");
+}
+
+/// Ctrl+D fills each selected column down from its top row, as one step
+/// Ctrl+Z takes back; Delete empties the selection.
+#[test]
+fn ctrl_d_fills_down_and_delete_empties_the_selection() {
+    use i3tui_kernel::Mods;
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 60, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for _ in 0..2 {
+        t.press_with(KeyCode::Down, Mods::SHIFT);
+    }
+    t.press_with(KeyCode::Right, Mods::SHIFT);
+    t.press_with(KeyCode::Char('d'), Mods::CTRL);
+    assert!(t.screen().contains("filled 4 cells"), "{}", t.screen());
+    assert!(saved(&mut t, &source, |s| field_in(s, "k2", "name")
+        == json!("row 0")
+        && field_in(s, "k1", "n") == json!(0)
+        && field_in(s, "k2", "n") == json!(0)));
+    assert_eq!(
+        field_in(&source, "k3", "name"),
+        json!("row 3"),
+        "past the selection"
+    );
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    assert!(saved(&mut t, &source, |s| field_in(s, "k2", "name")
+        == json!("row 2")
+        && field_in(s, "k1", "n") == json!(1)));
+    // Undo moved the cursor and let the selection go: pick again.
+    t.press(KeyCode::Home);
+    t.press_with(KeyCode::Down, Mods::SHIFT);
+    t.press(KeyCode::Delete);
+    assert!(t.screen().contains("cleared 2 cells"), "{}", t.screen());
+    assert!(saved(&mut t, &source, |s| field_in(s, "k0", "name")
+        .is_null()
+        && field_in(s, "k1", "name").is_null()));
+}

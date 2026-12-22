@@ -2,11 +2,12 @@
 //! history that takes them back. Shown at once, then asked of the source
 //! on the table's thread.
 
-use i3tui_theme::{Variant, Zone};
+use i3tui_theme::{Role, Variant, Zone};
+use ratatui_core::style::{Modifier, Style};
 use serde_json::Value;
 
 use super::cache::{Cache, Row};
-use super::view::{Refused, Save, Take, View};
+use super::view::{Range, Refused, Save, View};
 use super::worker::{Answer, Change, Job, Saved, Worker};
 use super::{Line, Props, cell, key_of};
 use crate::base::Skin;
@@ -56,6 +57,20 @@ pub(super) fn mark_edits(lines: &mut [Line], view: &View, top: usize, skin: &Ski
     {
         let (before, after) = edit.editor.split();
         *cell = format!("{before}▏{after}");
+    }
+    if let Some(((first, left), (last, right))) = view.range() {
+        // A ground under the cells picked, the text kept: the cursor's
+        // cell stays the brightest. Underlined without colour.
+        let picked = if skin.look.plain {
+            Style::new().add_modifier(Modifier::UNDERLINED)
+        } else {
+            Style::new().bg(skin.role(Role::Selected))
+        };
+        for at in first..=last {
+            if let Some(line) = at.checked_sub(top).and_then(|i| lines.get_mut(i)) {
+                line.span = Some((left, right, picked));
+            }
+        }
     }
     if let Some(refused) = &view.refused
         && let Some(line) = refused.row.checked_sub(top).and_then(|i| lines.get_mut(i))
@@ -227,6 +242,64 @@ impl Saving {
         self.history.borrow_mut().push(Step::Cells(changes));
     }
 
+    /// Each column of the selection filled down with its top row's value,
+    /// as one step; the key column is left.
+    pub(super) fn fill_down(&self, range: Range, view: &mut View) {
+        let ((top, left), (bottom, right)) = range;
+        let mut changes = Vec::new();
+        for col in left..=right {
+            let Some((_, value)) = self.value_at(top, col) else {
+                continue;
+            };
+            if self.columns.get(col).is_none_or(|c| c.key == self.key) {
+                continue;
+            }
+            for at in top + 1..=bottom {
+                if let Some((key, before)) = self.value_at(at, col)
+                    && before != value
+                {
+                    changes.push(CellChange {
+                        at,
+                        key,
+                        col,
+                        before,
+                        after: value.clone(),
+                    });
+                }
+            }
+        }
+        let n = changes.len();
+        self.keep(changes);
+        view.note = Some(format!("filled {n} {}", cells(n)));
+    }
+
+    /// The selected cells emptied, as one step; the key column is left.
+    pub(super) fn clear(&self, range: Range, view: &mut View) {
+        let ((top, left), (bottom, right)) = range;
+        let mut changes = Vec::new();
+        for col in left..=right {
+            if self.columns.get(col).is_none_or(|c| c.key == self.key) {
+                continue;
+            }
+            for at in top..=bottom {
+                if let Some((key, before)) = self.value_at(at, col)
+                    && !before.is_null()
+                {
+                    changes.push(CellChange {
+                        at,
+                        key,
+                        col,
+                        before,
+                        after: Value::Null,
+                    });
+                }
+            }
+        }
+        let n = changes.len();
+        self.keep(changes);
+        view.note = Some(format!("cleared {n} {}", cells(n)));
+    }
+
     /// Asks the source for a new row, empty but for what it fills in.
     pub(super) fn add(&self, view: &mut View) {
         self.worker
@@ -295,6 +368,10 @@ impl Saving {
     /// Text pasted on the cursor's cell: lines down, tabs across, as a
     /// spreadsheet copies; each cell that can take it saved.
     pub(super) fn paste(&self, text: &str, view: &mut View) {
+        // From the selection's top left, or the cursor's cell.
+        let ((top, left), _) = view
+            .range()
+            .unwrap_or(((view.row, view.col), (view.row, view.col)));
         let text = text.strip_suffix('\n').unwrap_or(text);
         let mut changes = Vec::new();
         let mut refused = None;
@@ -302,7 +379,7 @@ impl Saving {
         for (r, line) in text.split('\n').enumerate() {
             let line = line.strip_suffix('\r').unwrap_or(line);
             for (c, cell) in line.split('\t').enumerate() {
-                let (at, col) = (view.row + r, view.col + c);
+                let (at, col) = (top + r, left + c);
                 match self.change(at, col, cell) {
                     Ok(Some(change)) => changes.push(change),
                     Ok(None) => skipped += 1,
@@ -401,26 +478,26 @@ pub(super) const fn cells(n: usize) -> &'static str {
     if n == 1 { "cell" } else { "cells" }
 }
 
-/// The text a copy takes: the cursor's cell as shown, or its row's cells
-/// apart by tabs.
+/// The text a copy takes, its cells as shown: a block of rows, tabs
+/// between their cells, from the top left to the bottom right. None while
+/// a row of it is still on its way.
 pub(super) fn copied(
     cache: &Cache,
     columns: &[Column],
     zone: Zone,
-    (at, col): (usize, usize),
-    take: Take,
+    range: Range,
 ) -> Option<String> {
-    let Row::Loaded(row) = cache.row(at) else {
-        return None;
-    };
-    match take {
-        Take::Cell => columns.get(col).map(|c| cell(c, row, zone)),
-        Take::Row => Some(
-            columns
-                .iter()
-                .map(|c| cell(c, row, zone))
-                .collect::<Vec<_>>()
-                .join("\t"),
-        ),
+    let ((top, left), (bottom, right)) = range;
+    let mut lines = Vec::new();
+    for at in top..=bottom {
+        let Row::Loaded(row) = cache.row(at) else {
+            return None;
+        };
+        let cells: Vec<String> = (left..=right)
+            .filter_map(|n| columns.get(n))
+            .map(|c| cell(c, row, zone))
+            .collect();
+        lines.push(cells.join("\t"));
     }
+    Some(lines.join("\n"))
 }

@@ -54,7 +54,12 @@ pub(crate) struct View {
     /// The key of a row asked about deleting: `y` deletes it, any other
     /// key keeps it.
     pub(crate) deleting: Option<String>,
+    /// Where a selection started: it runs from here to the cursor.
+    pub(crate) anchor: Option<(usize, usize)>,
 }
+
+/// The cells from the top left to the bottom right, as rows and columns.
+pub(crate) type Range = ((usize, usize), (usize, usize));
 
 /// What a copy takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +135,10 @@ pub(crate) enum Did {
     Add,
     /// Delete the row with this key, as `y` answered.
     Delete(String),
+    /// Fill the selection down from its top row.
+    FillDown,
+    /// Empty the selected cells.
+    Clear,
     /// Not a key of the table's.
     No,
 }
@@ -162,6 +171,38 @@ impl View {
         };
     }
 
+    /// The selection, when there is one: from its top left to its bottom
+    /// right.
+    pub(crate) fn range(&self) -> Option<Range> {
+        let (r, c) = self.anchor?;
+        Some((
+            (r.min(self.row), c.min(self.col)),
+            (r.max(self.row), c.max(self.col)),
+        ))
+    }
+
+    /// A move held with Shift starts a selection, or stretches it; one
+    /// without lets it go.
+    fn select(&mut self, key: &KeyEvent) {
+        let arrow = matches!(
+            key.code,
+            KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::PageUp
+                | KeyCode::PageDown
+                | KeyCode::Home
+                | KeyCode::End
+        );
+        let step = matches!(key.code, KeyCode::Char('h' | 'j' | 'k' | 'l' | 'g' | 'G'));
+        if arrow && key.mods == Mods::SHIFT {
+            self.anchor.get_or_insert((self.row, self.col));
+        } else if arrow || step {
+            self.anchor = None;
+        }
+    }
+
     /// Back to the first row, as after the rows asked for changed.
     fn back_to_top(&mut self) {
         self.row = 0;
@@ -184,6 +225,7 @@ impl View {
         if key.mods == Mods::CTRL {
             return match key.code {
                 KeyCode::Char('c') => Did::Copy(Take::Cell),
+                KeyCode::Char('d') if facts.editable => Did::FillDown,
                 KeyCode::Char('z') => Did::Undo,
                 KeyCode::Char('y') => Did::Redo,
                 _ => Did::No,
@@ -195,6 +237,7 @@ impl View {
         if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
             return Did::No;
         }
+        self.select(key);
         let row = self.row;
         let cols = facts.columns.len();
         let clamp = |to: usize| facts.last.map_or(to, |last| to.min(last));
@@ -248,9 +291,13 @@ impl View {
             self.note = Some(format!("kept {row}"));
             return Some(Did::Changed);
         }
+        if key.code == KeyCode::Esc && self.anchor.take().is_some() {
+            return Some(Did::Changed);
+        }
         if facts.editable && key.mods.is_empty() {
             match key.code {
                 KeyCode::Char('o') => return Some(Did::Add),
+                KeyCode::Delete if self.anchor.is_some() => return Some(Did::Clear),
                 KeyCode::Delete => {
                     self.deleting.clone_from(&facts.row);
                     return Some(Did::Changed);
@@ -272,6 +319,7 @@ impl View {
                 KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i')
             )
         {
+            self.anchor = None;
             self.edit = Some(Edit {
                 row: self.row,
                 col: self.col,
@@ -530,6 +578,37 @@ mod tests {
         );
         assert_eq!((view.row, view.deleting.is_none()), (0, true));
         assert_eq!(view.note.as_deref(), Some("kept k7"));
+    }
+
+    #[test]
+    fn shift_and_the_arrows_select_and_a_move_lets_go() {
+        let mut view = View::default();
+        let shift = Mods::SHIFT;
+        on_cell(&mut view, KeyCode::Down, shift, "x");
+        on_cell(&mut view, KeyCode::Down, shift, "x");
+        on_cell(&mut view, KeyCode::Right, shift, "x");
+        assert_eq!(view.range(), Some(((0, 0), (2, 1))));
+        // Back up past where it started: it runs the other way.
+        for _ in 0..3 {
+            on_cell(&mut view, KeyCode::Up, shift, "x");
+        }
+        assert_eq!(view.range(), Some(((0, 0), (0, 1))));
+        assert_eq!(
+            on_cell(&mut view, KeyCode::Char('d'), Mods::CTRL, "x"),
+            Did::FillDown
+        );
+        assert_eq!(
+            on_cell(&mut view, KeyCode::Delete, Mods::NONE, "x"),
+            Did::Clear
+        );
+        on_cell(&mut view, KeyCode::Char('j'), Mods::NONE, "x");
+        assert_eq!(view.range(), None);
+        on_cell(&mut view, KeyCode::Left, shift, "x");
+        assert_eq!(
+            on_cell(&mut view, KeyCode::Esc, Mods::NONE, "x"),
+            Did::Changed
+        );
+        assert_eq!(view.range(), None);
     }
 
     #[test]
