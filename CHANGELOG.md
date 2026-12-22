@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- i3tui-menu's drawer has FDC3 tabs: Apps (the app directory's, opened through the desktop agent or started when none runs), Intents (raised with what's typed after a `:` as the context) and Channels (the agent's user channels and what each holds; a pick prints the id, or broadcasts what's after the `:`).
 - `EdgeChart` in i3tui-charts: names in two columns and the weighted edges from the left ones to the right ones drawn between them, a heavier edge as a thicker line; the name under the cursor or the mouse lights its edges and the names at their ends.
 - A host sets TagInput's tags (a list, or one line with commas), DatePicker's day (`"2026-12-22"`, or two for a range, the calendar going to it) and Stepper's step by its place, as it sets the other value components'.
 - `i3tui-menu`: Ctrl+O slides a drawer over the list, with its own search line and four tabs, Tab between them: Programs (the applications in .desktop files, then the rest of `$PATH`), i3tui (the programs in `bin/` beside the menu and in `[menu] programs`), Snippets (`[snippets]` in `~/.config/i3tui-menu/config.toml`, or `-config PATH`, printed when picked) and History (past picks, kept in `~/.local/state/i3tui-menu/history`, then the zsh and bash histories). Esc slides it away. The run mode now lists the programs picked often and lately first.

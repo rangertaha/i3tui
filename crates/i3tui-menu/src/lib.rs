@@ -20,6 +20,7 @@ pub mod args;
 pub mod config;
 pub mod desktop;
 pub mod drawer;
+pub mod fdc3;
 pub mod history;
 pub mod matching;
 pub mod menu;
@@ -190,6 +191,25 @@ pub fn finish(
             Act::Launch(program) => launch(&program)
                 .map(|()| Picked::Done)
                 .map_err(|why| format!("{}: {why}", entry.label)),
+            Act::Open { app, start, socket } => {
+                fdc3::open(socket.as_deref(), &app, start.as_ref()).map(|()| Picked::Done)
+            }
+            Act::Raise {
+                app,
+                intent,
+                kind,
+                with,
+                socket,
+            } => {
+                fdc3::raise(socket.as_deref(), (&app, &intent), &kind, &with).map(|()| Picked::Done)
+            }
+            Act::Channel { id, with, socket } if with.is_empty() => {
+                let _ = socket;
+                Ok(Picked::Print(id))
+            }
+            Act::Channel { id, with, socket } => {
+                fdc3::broadcast(socket.as_deref(), &id, &with).map(|()| Picked::Done)
+            }
         },
         Some(Outcome::Cancelled) | None => return CANCELLED,
     };

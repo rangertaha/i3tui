@@ -1,6 +1,6 @@
 # Menu
 
-`i3tui-menu` is dmenu in a terminal, with rofi's modes. Lines come in on stdin, you type to narrow them, and the one you pick goes out on stdout. Scripts written for dmenu work with it unchanged. With `-show run` it lists the programs on your `$PATH` and runs the one you pick. Ctrl+O slides a drawer over the list with your installed programs, i3tui's programs, snippets and history.
+`i3tui-menu` is dmenu in a terminal, with rofi's modes. Lines come in on stdin, you type to narrow them, and the one you pick goes out on stdout. Scripts written for dmenu work with it unchanged. With `-show run` it lists the programs on your `$PATH` and runs the one you pick. Ctrl+O slides a drawer over the list with your installed programs, i3tui's programs, snippets and history, and FDC3's apps, intents and channels.
 
 It's built, in `crates/i3tui-menu`. Install it:
 
@@ -80,7 +80,7 @@ It lists every window on a workspace, in i3's tree order, as its workspace, clas
 
 ## The drawer
 
-Ctrl+O slides a drawer in from the right, over the list. It has a search line of its own, matched the way the list is, the letters matched lit, and four tabs. Tab and Shift+Tab go between them, and the search stays as typed. Enter picks the row and ends the menu, with the same exit codes as a pick in the list. Esc, Ctrl+G or Ctrl+O again slide it away, back to the list as you left it. A click outside it does the same. Ctrl+C ends the menu.
+Ctrl+O slides a drawer in from the right, over the list. It has a search line of its own, matched the way the list is, the letters matched lit, and seven tabs. Tab and Shift+Tab go between them, and the search stays as typed. Enter picks the row and ends the menu, with the same exit codes as a pick in the list. Esc, Ctrl+G or Ctrl+O again slide it away, back to the list as you left it. A click outside it does the same. Ctrl+C ends the menu.
 
 ```text
  beta                      ▏  search: fire                                       2/58  ▕
@@ -97,6 +97,9 @@ Ctrl+O, not Ctrl+Space: the menu and its line editor have no use for Ctrl+O, a r
 | i3tui | the programs in the `bin/` folder beside `i3tui-menu`, then in the folders `[menu] programs` names, each with its folder | starts it |
 | Snippets | the config's snippets, by name, the first line of the text beside it | prints the text on stdout, exit 0 |
 | History | your past picks, the latest first, then the zsh and bash histories | does what it did: a run line runs, a dmenu line or a snippet prints |
+| Apps | the [FDC3](../fdc3/index.md) app directory's apps, with the intents each takes | opens it through the desktop agent, or starts its `command` when no agent runs |
+| Intents | each intent an app takes, with the app and the context type | raises it at that app, with what's typed after a `:` as the context |
+| Channels | the desktop agent's user channels, with what each holds | prints the channel's id; with text after a `:`, broadcasts it there instead |
 
 ### Programs
 
@@ -122,6 +125,16 @@ Me"""
 ```
 
 Snippets are listed by name. A default config file that doesn't read is said on stderr and left out, so the menu still opens; a `-config` file that doesn't read is an error, exit 2.
+
+### FDC3
+
+The Apps and Intents tabs read the app directory the [desktop agent](../fdc3/agent.md) reads, `$XDG_CONFIG_HOME/i3tui/apps.toml` (or `~/.config/i3tui/apps.toml`). The Channels tab asks the agent on `$I3TUI_FDC3_SOCKET`, else `$XDG_RUNTIME_DIR/i3tui/fdc3.sock`, as the menu opens; with no agent there it says so, and a raise or a broadcast fails with exit 2.
+
+In the Intents and Channels tabs the search stops at a `:`, and what's after it goes with the pick. `viewchart: MSFT` finds ViewChart and raises it with an instrument whose ticker is MSFT. The text becomes a contact's email for `fdc3.contact`, a country's code for `fdc3.country`, and a `name` for any other type; text starting with `{` is taken as the context's JSON, its `type` filled in when it has none. `red: AAPL` broadcasts an instrument on the channel Red, and Red alone prints its id, for a script:
+
+```sh
+i3tui-fdc3 listen "$(i3tui-menu < /dev/null)"   # Ctrl+O, Tab to Channels, pick one
+```
 
 ### History
 

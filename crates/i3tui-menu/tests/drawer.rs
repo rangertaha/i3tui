@@ -129,6 +129,7 @@ impl Home {
             state_home: Some(root.join("state")),
             path: root.join("path").into_os_string(),
             beside: Some(root.join("bin")),
+            fdc3: None,
         };
         #[cfg(unix)]
         {
@@ -204,7 +205,12 @@ fn the_tabs_list_what_the_folders_hold() {
             .collect()
     };
     let names: Vec<&str> = tabs.iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["Programs", "i3tui", "Snippets", "History"]);
+    assert_eq!(
+        names,
+        [
+            "Programs", "i3tui", "Snippets", "History", "Apps", "Intents", "Channels"
+        ]
+    );
     // The applications, then what's on $PATH that none starts.
     let programs = labels(0);
     assert_eq!(programs[2], ("Firefox".into(), "Browse the web".into()));
@@ -314,10 +320,17 @@ fn tab_goes_round_the_drawer_s_tabs() {
     terminal.until(|s| s.contains("me@example.com"));
     terminal.key(KeyCode::Tab, KeyModifiers::NONE);
     terminal.until(|s| s.contains("git status") && s.contains("shell"));
+    // The FDC3 tabs, with no apps.toml and no agent here.
+    terminal.key(KeyCode::Tab, KeyModifiers::NONE);
+    terminal.until(|s| s.contains("no apps:"));
+    terminal.key(KeyCode::Tab, KeyModifiers::NONE);
+    terminal.until(|s| s.contains("no intents:"));
+    terminal.key(KeyCode::Tab, KeyModifiers::NONE);
+    terminal.until(|s| s.contains("no FDC3 agent"));
     terminal.key(KeyCode::Tab, KeyModifiers::NONE);
     terminal.until(|s| s.contains("Browse the web"));
     terminal.key(KeyCode::BackTab, KeyModifiers::SHIFT);
-    terminal.until(|s| s.contains("git status"));
+    terminal.until(|s| s.contains("no FDC3 agent"));
 }
 
 #[test]

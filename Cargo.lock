@@ -1250,6 +1250,8 @@ dependencies = [
  "i3tui-app",
  "i3tui-components",
  "i3tui-core",
+ "i3tui-fdc3",
+ "i3tui-fdc3-agent",
  "i3tui-kernel",
  "i3tui-runtime",
  "i3tui-text",

@@ -23,6 +23,9 @@ pub struct Places {
     pub path: OsString,
     /// The `bin/` folder beside the running app.
     pub beside: Option<PathBuf>,
+    /// The FDC3 desktop agent's socket: `$I3TUI_FDC3_SOCKET`, else
+    /// `$XDG_RUNTIME_DIR/i3tui/fdc3.sock`.
+    pub fdc3: Option<PathBuf>,
 }
 
 impl Places {
@@ -67,7 +70,17 @@ impl Places {
         } else {
             data_dirs
         };
+        let fdc3 = var("I3TUI_FDC3_SOCKET")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| {
+                var("XDG_RUNTIME_DIR")
+                    .map(PathBuf::from)
+                    .filter(|dir| dir.is_absolute())
+                    .map(|dir| dir.join("i3tui/fdc3.sock"))
+            });
         Self {
+            fdc3,
             data_home: xdg("XDG_DATA_HOME", ".local/share"),
             config_home: xdg("XDG_CONFIG_HOME", ".config"),
             state_home: xdg("XDG_STATE_HOME", ".local/state"),
@@ -86,6 +99,12 @@ impl Places {
             .chain(&self.data_dirs)
             .map(|dir| dir.join("applications"))
             .collect()
+    }
+
+    /// The FDC3 app directory the desktop agent reads.
+    #[must_use]
+    pub fn apps(&self) -> Option<PathBuf> {
+        Some(self.config_home.as_ref()?.join("i3tui/apps.toml"))
     }
 
     /// The menu's config file when `-config` doesn't name one.

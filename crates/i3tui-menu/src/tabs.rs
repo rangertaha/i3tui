@@ -29,6 +29,12 @@ pub struct Sources {
     pub past: Vec<Past>,
     /// The shells' commands, the latest first.
     pub shell: Vec<String>,
+    /// The FDC3 app directory's apps.
+    pub directory: i3tui_fdc3::Directory,
+    /// The FDC3 agent's user channels, none when no agent answers.
+    pub channels: Option<Vec<crate::fdc3::Channel>>,
+    /// The agent's socket.
+    pub socket: Option<std::path::PathBuf>,
 }
 
 impl Sources {
@@ -45,12 +51,16 @@ impl Sources {
                 places.zsh_history().as_deref(),
                 places.bash_history().as_deref(),
             ),
+            directory: crate::fdc3::directory(places),
+            channels: crate::fdc3::channels(places.fdc3.as_deref()),
+            socket: places.fdc3.clone(),
             config,
             past,
         }
     }
 
-    /// The four tabs.
+    /// The tabs: programs, i3tui's, snippets, history, and FDC3's apps,
+    /// intents and channels.
     #[must_use]
     pub fn tabs(&self) -> Vec<Tab> {
         vec![
@@ -70,6 +80,9 @@ impl Sources {
                 "no snippets: add name = \"text\" lines under [snippets] in config.toml",
             ),
             Tab::new("History", self.history(), "nothing picked yet"),
+            crate::fdc3::apps_tab(&self.directory, self.socket.as_deref()),
+            crate::fdc3::intents_tab(&self.directory, self.socket.as_deref()),
+            crate::fdc3::channels_tab(self.channels.as_deref(), self.socket.as_deref()),
         ]
     }
 

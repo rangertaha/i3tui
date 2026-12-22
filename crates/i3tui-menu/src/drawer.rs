@@ -3,6 +3,7 @@
 //! programs, i3tui's programs, snippets and history (see [`crate::tabs`]).
 //! Enter ends the menu with the row picked; Esc slides it away.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use i3tui_kernel::{
@@ -26,6 +27,68 @@ pub enum Act {
     Print(String),
     /// Starts this program, apart from the menu.
     Launch(Program),
+    /// Opens a directory app through the FDC3 agent on `socket`, or
+    /// starts `start` when no agent answers.
+    Open {
+        /// The app's name in the directory.
+        app: String,
+        /// Its command, for when no agent runs.
+        start: Option<Program>,
+        /// The agent's socket.
+        socket: Option<PathBuf>,
+    },
+    /// Raises `intent` at `app` through the agent, the context made
+    /// from `with` for `kind`.
+    Raise {
+        /// The app that takes it.
+        app: String,
+        /// The intent.
+        intent: String,
+        /// The context type it takes, empty for any.
+        kind: String,
+        /// What was typed after the `:`.
+        with: String,
+        /// The agent's socket.
+        socket: Option<PathBuf>,
+    },
+    /// Prints a user channel's id, or broadcasts on it the context made
+    /// from `with` when there's any.
+    Channel {
+        /// The channel's id.
+        id: String,
+        /// What was typed after the `:`.
+        with: String,
+        /// The agent's socket.
+        socket: Option<PathBuf>,
+    },
+}
+
+impl Act {
+    /// This, given what was typed after the search line's `:`.
+    #[must_use]
+    pub fn given(self, text: &str) -> Self {
+        match self {
+            Self::Raise {
+                app,
+                intent,
+                kind,
+                socket,
+                ..
+            } => Self::Raise {
+                app,
+                intent,
+                kind,
+                with: text.to_owned(),
+                socket,
+            },
+            Self::Channel { id, socket, .. } => Self::Channel {
+                id,
+                with: text.to_owned(),
+                socket,
+            },
+            other => other,
+        }
+    }
 }
 
 /// A row of the drawer.
@@ -65,6 +128,8 @@ pub struct Tab {
     pub empty: String,
     /// Each row's [`Entry::search`].
     search: Vec<String>,
+    /// The search stops at a `:`, what's after it given to the pick.
+    colon: bool,
 }
 
 impl Tab {
@@ -77,6 +142,23 @@ impl Tab {
             entries,
             empty: empty.to_owned(),
             search,
+            colon: false,
+        }
+    }
+
+    /// The search stops at a `:`, and what's typed after it is given to
+    /// the row picked: an intent's context, what goes on a channel.
+    #[must_use]
+    pub const fn colon(mut self) -> Self {
+        self.colon = true;
+        self
+    }
+
+    /// `text` as this tab searches it, and what's given to a pick.
+    pub(crate) fn split<'a>(&self, text: &'a str) -> (&'a str, &'a str) {
+        match text.split_once(':') {
+            Some((search, given)) if self.colon => (search.trim(), given.trim()),
+            _ => (text, ""),
         }
     }
 }
@@ -139,7 +221,12 @@ fn inside(cx: &mut Cx, p: &Props) -> Element {
 
     let setup = Rc::clone(&p.setup);
     let at = tab.get().min(setup.drawer.len().saturating_sub(1));
-    let (text, before, after) = crate::menu::split(&query.borrow());
+    let (typed, before, after) = crate::menu::split(&query.borrow());
+    let (text, given) = setup
+        .drawer
+        .get(at)
+        .map_or((typed.as_str(), ""), |t| t.split(&typed));
+    let (text, given) = (text.to_owned(), given.to_owned());
     let found = {
         let setup = Rc::clone(&setup);
         cx.use_memo((at, text.clone()), move || {
@@ -204,6 +291,7 @@ fn inside(cx: &mut Cx, p: &Props) -> Element {
         tab,
         cursor,
         found,
+        given,
         page: room,
     };
     let pasted = keys.clone();
@@ -226,6 +314,8 @@ struct Keys {
     cursor: State<usize>,
     /// What matches now, in the tab it's on.
     found: Rc<Vec<Found>>,
+    /// What's typed after the `:`, in a tab that takes it.
+    given: String,
     /// The rows a page is.
     page: usize,
 }
@@ -285,7 +375,8 @@ impl Keys {
             let tab = self.setup.drawer.get(self.tab.get())?;
             tab.entries.get(found.index).cloned()
         });
-        if let Some(entry) = entry {
+        if let Some(mut entry) = entry {
+            entry.act = entry.act.given(&self.given);
             self.end(Outcome::Drawer(entry));
         }
     }

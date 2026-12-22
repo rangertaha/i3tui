@@ -38,8 +38,10 @@ ratatui-core.workspace = true
 i3tui-core.workspace = true
 # The config file.
 toml.workspace = true
-# The window manager's tree, read for the window mode.
-serde_json = { workspace = true, optional = true }
+# The FDC3 app directory, contexts, and the desktop agent's client.
+i3tui-fdc3 = { workspace = true, default-features = false }
+# Contexts typed as JSON.
+serde_json.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # The terminal put on stdin and stdout while it runs, the answer's
@@ -51,11 +53,13 @@ rustix = { workspace = true, features = ["stdio"] }
 tempfile.workspace = true
 # The test terminal's keys, as crossterm names them.
 ratatui.workspace = true
+# A desktop agent on a test socket, for the FDC3 tabs.
+i3tui-fdc3-agent = { path = "../i3tui-fdc3-agent" }
 
 [features]
 default = ["window"]
 # The i3/sway window mode, over i3's IPC socket.
-window = ["dep:serde_json"]
+window = []
 
 [lints]
 workspace = true
