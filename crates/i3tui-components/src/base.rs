@@ -71,18 +71,20 @@ pub fn use_look(cx: &mut Cx) -> Look {
 }
 
 /// What a component's render reads from the tree around it.
-pub(crate) struct Skin {
+pub struct Skin {
     theme: Theme,
-    pub(crate) bp: Breakpoint,
-    pub(crate) look: Look,
+    /// The breakpoint of the screen it's on.
+    pub bp: Breakpoint,
+    /// How the terminal wants things drawn.
+    pub look: Look,
     /// The zone times are shown in.
-    pub(crate) zone: i3tui_theme::Zone,
+    pub zone: i3tui_theme::Zone,
 }
 
 impl Skin {
     /// Reads the theme, the breakpoint and the look. It calls hooks, so
     /// call it at the top of a render.
-    pub(crate) fn of(cx: &mut Cx) -> Self {
+    pub fn of(cx: &mut Cx) -> Self {
         Self {
             theme: use_theme(cx),
             bp: use_breakpoint(cx),
@@ -92,7 +94,8 @@ impl Skin {
     }
 
     /// The theme, for what isn't a role, like the colour code's tones.
-    pub(crate) fn theme(&self) -> &Theme {
+    #[must_use]
+    pub fn theme(&self) -> &Theme {
         &self.theme
     }
 
@@ -106,7 +109,9 @@ impl Skin {
         self.theme.variant(variant)
     }
 
-    pub(crate) fn role(&self, role: Role) -> Color {
+    /// The theme's colour for `role`.
+    #[must_use]
+    pub fn role(&self, role: Role) -> Color {
         self.theme.colour(role)
     }
 
@@ -121,7 +126,8 @@ impl Skin {
     }
 
     /// Text in `colour`, no colour when plain.
-    pub(crate) fn ink(&self, colour: Color) -> Style {
+    #[must_use]
+    pub fn ink(&self, colour: Color) -> Style {
         if self.look.plain {
             Style::new()
         } else {
@@ -130,7 +136,8 @@ impl Skin {
     }
 
     /// A block of `colour`, its text in whatever reads on it.
-    pub(crate) fn block(&self, colour: Color) -> Style {
+    #[must_use]
+    pub fn block(&self, colour: Color) -> Style {
         if self.look.plain {
             Style::new()
         } else if colour == Color::Reset {
@@ -151,11 +158,15 @@ impl Skin {
         }
     }
 
-    pub(crate) fn text(&self) -> Style {
+    /// Text in the theme's text colour.
+    #[must_use]
+    pub fn text(&self) -> Style {
         self.ink(self.role(Role::Text))
     }
 
-    pub(crate) fn muted(&self) -> Style {
+    /// Text in the theme's muted colour.
+    #[must_use]
+    pub fn muted(&self) -> Style {
         self.ink(self.role(Role::Muted))
     }
 
@@ -166,7 +177,8 @@ impl Skin {
 
     /// A tone of the colour code as text and a ground. Without colour,
     /// an alert is bold and the rest plain.
-    pub(crate) fn tone(&self, tone: Tone, red_up: bool) -> (Style, Option<Style>) {
+    #[must_use]
+    pub fn tone(&self, tone: Tone, red_up: bool) -> (Style, Option<Style>) {
         if self.look.plain {
             let text = if tone == Tone::Alert {
                 bold()
@@ -186,7 +198,8 @@ impl Skin {
     /// The row you're on in any list: bright cyan text on the dark cyan
     /// of the cursor's row, "you are here" as look.md has it. Reversed
     /// when there's no colour.
-    pub(crate) fn cursor(&self) -> Style {
+    #[must_use]
+    pub fn cursor(&self) -> Style {
         if self.look.plain {
             focus_style()
         } else {
@@ -236,20 +249,26 @@ pub(crate) fn bold() -> Style {
 /// What any component takes besides its own options: the contract's
 /// (docs/extend/contract.md).
 #[derive(Clone, Default)]
-pub(crate) struct Common {
-    pub(crate) key: Option<Key>,
-    pub(crate) hidden: bool,
+pub struct Common {
+    /// Keeps its state when its siblings move.
+    pub key: Option<Key>,
+    /// Not drawn, and takes no room.
+    pub hidden: bool,
     /// Its name: its events say they come from it, and the app config's
     /// `[components.<id>]` is its section. Its path when none.
-    pub(crate) id: Option<String>,
-    pub(crate) autofocus: bool,
-    pub(crate) disabled: Disabled,
-    pub(crate) events: Events,
+    pub id: Option<String>,
+    /// Takes the focus as it first shows.
+    pub autofocus: bool,
+    /// Whether it's disabled, and who shows it.
+    pub disabled: Disabled,
+    /// Where its events go.
+    pub events: Events,
 }
 
 /// Whether a component is disabled, and who shows it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Disabled {
+pub enum Disabled {
+    /// Not disabled.
     #[default]
     No,
     /// Covered: dimmed, its keys and clicks stopped.
@@ -261,7 +280,7 @@ pub(crate) enum Disabled {
 impl Common {
     /// Whether it's disabled, for a component that handles that itself:
     /// the shared cover is then left off.
-    pub(crate) fn take_disabled(&mut self) -> bool {
+    pub fn take_disabled(&mut self) -> bool {
         if self.disabled == Disabled::Covered {
             self.disabled = Disabled::Own;
         }
@@ -270,7 +289,8 @@ impl Common {
 
     /// What its render needs to send its events: where they go and its
     /// id.
-    pub(crate) fn reporter(&self) -> Reporter {
+    #[must_use]
+    pub fn reporter(&self) -> Reporter {
         Reporter {
             events: self.events.clone(),
             id: self.id.clone(),
@@ -280,7 +300,8 @@ impl Common {
     /// The element you get for component `el`. Events start at the
     /// emitter's parent, so `el` goes one container down: `.on::<E>()`
     /// on what you get then catches what the component emits.
-    pub(crate) fn apply(self, mut el: Element) -> Element {
+    #[must_use]
+    pub fn apply(self, mut el: Element) -> Element {
         let disabled = self.disabled == Disabled::Covered;
         // A keymap can remap this one's keys alone, by its id.
         if let Some(id) = &self.id {
@@ -561,7 +582,7 @@ impl EventTap {
 /// Where a component's [`ComponentEvent`]s go: the `on_event` closures
 /// and `events_to` writers it was given.
 #[derive(Clone, Default)]
-pub(crate) struct Events(Rc<Vec<Sink>>);
+pub struct Events(Rc<Vec<Sink>>);
 
 impl PartialEq for Events {
     fn eq(&self, other: &Self) -> bool {
@@ -570,7 +591,8 @@ impl PartialEq for Events {
 }
 
 impl Events {
-    pub(crate) fn add(&mut self, sink: impl Fn(&ComponentEvent) + 'static) {
+    /// Sends each event to `sink` too.
+    pub fn add(&mut self, sink: impl Fn(&ComponentEvent) + 'static) {
         let mut sinks: Vec<Sink> = self.0.iter().cloned().collect();
         sinks.push(Rc::new(sink));
         self.0 = Rc::new(sinks);
@@ -596,28 +618,30 @@ impl Events {
 
 /// A component's event sinks and id, kept in its props.
 #[derive(Clone, Default, PartialEq)]
-pub(crate) struct Reporter {
+pub struct Reporter {
     events: Events,
     id: Option<String>,
 }
 
 impl Reporter {
     /// A sender for this render's handlers.
-    pub(crate) fn sender(&self, cx: &Cx) -> Sender {
+    #[must_use]
+    pub fn sender(&self, cx: &Cx) -> Sender {
         self.events.sender(cx, self.id.as_deref())
     }
 }
 
 /// Sends a component's events, from a handler.
 #[derive(Clone)]
-pub(crate) struct Sender {
+pub struct Sender {
     id: Rc<str>,
     sinks: Rc<Vec<Sink>>,
 }
 
 impl Sender {
     /// Whether anything hears its events.
-    pub(crate) fn listening(&self) -> bool {
+    #[must_use]
+    pub fn listening(&self) -> bool {
         !self.sinks.is_empty()
     }
 
@@ -641,7 +665,7 @@ impl Sender {
     }
 
     /// Tells each sink `event` happened, with `value`.
-    pub(crate) fn send(&self, event: &'static str, value: impl serde::Serialize) {
+    pub fn send(&self, event: &'static str, value: impl serde::Serialize) {
         if self.sinks.is_empty() {
             return;
         }
@@ -660,14 +684,13 @@ impl Sender {
 /// `hidden`, `id`, `autofocus`, `disabled`, `on_event` and `events_to`.
 /// `common_options!(own events)` leaves the last two to a component that
 /// has its own from before the contract.
+#[macro_export]
 macro_rules! common_options {
     () => {
-        common_options!(own events);
+        $crate::common_options!(own events);
 
-        /// Gives each of its events, as one [`ComponentEvent`] for every
+        /// Gives each of its events, as one `ComponentEvent` for every
         /// component, to `f`: for scripts, logs and hosts.
-        ///
-        /// [`ComponentEvent`]: crate::ComponentEvent
         #[must_use]
         pub fn on_event(mut self, f: impl Fn(&$crate::ComponentEvent) + 'static) -> Self {
             self.common.events.add(f);
@@ -680,7 +703,7 @@ macro_rules! common_options {
         pub fn events_to(mut self, w: impl std::io::Write + 'static) -> Self {
             let w = std::cell::RefCell::new(w);
             self.common.events.add(move |event| {
-                if let Ok(line) = serde_json::to_string(event) {
+                if let Ok(line) = $crate::extend::serde_json::to_string(event) {
                     let mut w = w.borrow_mut();
                     let _ = writeln!(w, "{line}");
                     let _ = w.flush();
@@ -710,16 +733,16 @@ macro_rules! common_options {
         #[must_use]
         pub fn disabled(mut self, disabled: bool) -> Self {
             self.common.disabled = if disabled {
-                $crate::base::Disabled::Covered
+                $crate::extend::Disabled::Covered
             } else {
-                $crate::base::Disabled::No
+                $crate::extend::Disabled::No
             };
             self
         }
 
         /// Keeps its state when its siblings move.
         #[must_use]
-        pub fn key(mut self, key: impl Into<i3tui_kernel::Key>) -> Self {
+        pub fn key(mut self, key: impl Into<$crate::extend::Key>) -> Self {
             self.common.key = Some(key.into());
             self
         }
@@ -732,7 +755,7 @@ macro_rules! common_options {
         }
     };
 }
-pub(crate) use common_options;
+pub(crate) use crate::common_options;
 
 /// Elements as props, equal only to themselves: elements can't be
 /// compared, so a component holding them renders again whenever its
@@ -885,7 +908,7 @@ pub(crate) fn use_frame(cx: &mut Cx, every: Duration, still: bool) -> u64 {
 
 /// Writes `text` at `x`, `y` in at most `room` cells, only where it's
 /// inside `area` and the buffer. Gives the cells written.
-pub(crate) fn put(
+pub fn put(
     buf: &mut Buffer,
     area: Rect,
     x: u16,

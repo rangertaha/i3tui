@@ -35,8 +35,9 @@ fn docs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs")
 }
 
-/// Every page outside `docs/kernel/`, by its path under `docs/`. The
-/// kernel's pages are the kernel crate's to check.
+/// Every page outside `docs/kernel/` and `docs/charts/`, by its path
+/// under `docs/`. The kernel's pages are the kernel crate's to check,
+/// the charts' the charts crate's.
 fn pages() -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut dirs = vec![docs()];
@@ -50,7 +51,7 @@ fn pages() -> Vec<(String, String)> {
                 continue;
             };
             let rel = rel.to_string_lossy().replace('\\', "/");
-            if rel == "kernel" || rel.starts_with('_') {
+            if rel == "kernel" || rel == "charts" || rel.starts_with('_') {
                 continue;
             }
             if path.is_dir() {
