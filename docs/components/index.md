@@ -12,6 +12,9 @@ Every component is a container. You build one with plain Rust builders, nest it 
 - [Pagination](pagination.md): page numbers, previous and next
 - [Accordion](accordion.md): sections, one open at a time
 - [Navbar](navbar.md): the bar across the top of an app
+- [Footer](footer.md): the bar along the bottom of an app or a card, with links and key hints
+- [Link](link.md): text that opens a URL or does something when followed
+- [Divider](divider.md): a line between things, across or down, with words in it
 - [Nav and tabs](nav-tabs.md): a row of tabs that switches the view
 - [List](list.md): live rows, one field shown, to watch, search and act on
 - [StreamTable](table.md): rows streamed in from scripts, services and plug-ins, sorted, filtered, virtualized
@@ -93,6 +96,9 @@ breadcrumb
 pagination
 accordion
 navbar
+footer
+link
+divider
 nav-tabs
 list
 table

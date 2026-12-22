@@ -73,3 +73,36 @@ fn the_opener_is_called_in_one_place_after_the_check() {
         "{body}"
     );
 }
+
+/// A plain app with a link, focused, after Enter on it.
+fn followed(url: &str) -> i3tui_app::testing::Terminal {
+    use i3tui_app::App;
+    use i3tui_app::testing::Terminal;
+    use i3tui_components::Link;
+    use ratatui::crossterm::event::{KeyCode, KeyModifiers};
+
+    let link = Link::to("Docs", url).autofocus(true);
+    let builder = App::builder().root(link);
+    let mut t = match Terminal::app(builder, 40, 4) {
+        Ok(t) => t,
+        Err(why) => panic!("the app builds: {why}"),
+    };
+    t.until(|screen| screen.contains("Docs"));
+    t.key(KeyCode::Enter, KeyModifiers::NONE);
+    t
+}
+
+/// A link followed in a plain app reaches the browser, as a copy reaches
+/// the clipboard.
+#[test]
+fn a_link_followed_opens_in_the_browser() {
+    let t = followed("https://example.com/docs");
+    assert_eq!(t.browsed(), ["https://example.com/docs"], "{}", t.screen());
+}
+
+/// A link to what the runner won't open, a local file, opens nothing.
+#[test]
+fn a_link_the_runner_refuses_opens_nothing() {
+    let t = followed("file:///etc/passwd");
+    assert!(t.browsed().is_empty(), "{:?}", t.browsed());
+}

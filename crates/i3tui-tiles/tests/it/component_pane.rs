@@ -594,3 +594,41 @@ fn a_copy_in_a_pane_comes_out_as_tiling_s() {
             .all(|e| !matches!(e, i3tui_tiles::Effect::Copy(_)))
     );
 }
+
+/// Asks for `https://example.com` in the browser when `o` is pressed, as
+/// a link followed does.
+fn opener(cx: &mut Cx, _: &()) -> Element {
+    let browser = cx.use_context::<i3tui_kernel::Browser>();
+    Element::from(Text::new("open me")).focusable(true).on_key(
+        move |key: &i3tui_kernel::KeyEvent| {
+            if key.code != i3tui_kernel::KeyCode::Char('o') {
+                return Handled::No;
+            }
+            if let Some(browser) = &browser {
+                browser.open("https://example.com");
+            }
+            Handled::Yes
+        },
+    )
+}
+
+/// A URL a component in a pane asks to open comes out as tiling's
+/// browse, for the runner to open.
+#[test]
+fn a_url_asked_for_in_a_pane_comes_out_as_tiling_s_browse() {
+    let mut m = hosting(|| ComponentPane::new("opener", component(opener, ())).focus_first());
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    let effects = press(&mut m, "o");
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, i3tui_tiles::Effect::Browse(url) if url == "https://example.com")),
+        "{effects:?}"
+    );
+    assert!(
+        press(&mut m, "x")
+            .iter()
+            .all(|e| !matches!(e, i3tui_tiles::Effect::Browse(_)))
+    );
+}

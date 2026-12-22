@@ -34,6 +34,8 @@ pub(crate) struct Hosted {
     keymap: crate::app::KeymapSlot,
     /// What the components copied.
     clipboard: i3tui_kernel::Clipboard,
+    /// The URL a component asked to open.
+    browser: i3tui_kernel::Browser,
 }
 
 impl Hosted {
@@ -58,6 +60,7 @@ impl Hosted {
             focus_to: None,
             keymap: crate::app::KeymapSlot::default(),
             clipboard: i3tui_kernel::Clipboard::new(),
+            browser: i3tui_kernel::Browser::new(),
         }
     }
 
@@ -71,6 +74,13 @@ impl Hosted {
     /// loop to put on the system's.
     pub(crate) fn clipboard(mut self, clipboard: i3tui_kernel::Clipboard) -> Self {
         self.clipboard = clipboard;
+        self
+    }
+
+    /// Taking the URLs the components ask to open from `browser`, for
+    /// the run loop to hand the system's browser.
+    pub(crate) fn browser(mut self, browser: i3tui_kernel::Browser) -> Self {
+        self.browser = browser;
         self
     }
 
@@ -136,7 +146,7 @@ impl Turned for Hosted {
     fn copy_refused(&mut self, _: String) {}
 
     fn take_browse(&mut self) -> Option<String> {
-        None
+        self.browser.take()
     }
 
     fn browse_refused(&mut self, _: &str) {}

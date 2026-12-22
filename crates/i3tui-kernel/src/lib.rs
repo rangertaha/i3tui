@@ -20,6 +20,7 @@
 //! [`Buffer`]: ratatui_core::buffer::Buffer
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod browser;
 mod bus;
 mod callback;
 mod canvas;
@@ -57,6 +58,7 @@ mod view;
 mod virtual_list;
 mod wrappers;
 
+pub use browser::Browser;
 pub use bus::{Bus, BusCx};
 pub use callback::Callback;
 pub use canvas::{Canvas, Side};
