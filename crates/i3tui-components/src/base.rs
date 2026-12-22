@@ -499,13 +499,14 @@ impl i3tui_kernel::Component for Wrapped {
                 None => child.clone(),
             };
             // One lent value an element: the set value on a stack of its
-            // own around it.
-            stack = match &set.value {
-                Some(value) => {
-                    stack.child(Element::from(Stack::new().child(child)).lend(value.clone()))
-                }
-                None => stack.child(child),
-            };
+            // own around it. The stack is there before a value is set too,
+            // so the first set doesn't mount the component again and lose
+            // what it holds.
+            let own = Element::from(Stack::new().child(child));
+            stack = stack.child(match &set.value {
+                Some(value) => own.lend(value.clone()),
+                None => own,
+            });
         }
         if set.hidden == Some(true) {
             let hidden: Element = stack.into();
