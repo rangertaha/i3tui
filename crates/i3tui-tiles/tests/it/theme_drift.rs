@@ -101,6 +101,7 @@ const KEPT: &[(&str, &str)] = &[
     ("chrome/whichkey.rs", "label: ratatui::style::Style"),
     ("chrome/finder.rs", "text: Style"),
     ("chrome/finder.rs", "muted: Style"),
+    ("chrome/finder.rs", "mark_style: Style"),
     ("chrome/finder.rs", "marked: Style"),
     ("chrome/map.rs", "key: Style"),
     ("chrome/map.rs", "does: Style"),

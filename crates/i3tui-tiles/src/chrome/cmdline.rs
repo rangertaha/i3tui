@@ -21,7 +21,7 @@
 use super::Canvas;
 use ratatui::layout::{Position, Rect};
 
-use super::list::{self, Row};
+use super::hosted::{Hosted, Outbox};
 use super::picker::{Does, Item, items};
 use super::typed::{Choice, Typed};
 use super::{Flow, Overlay, fuzzy, typing_nav};
@@ -32,14 +32,19 @@ use crate::layout::Screen;
 use crate::manager::{Manager, Spot};
 use crate::text::cells;
 use crate::theme::Theme;
+use i3tui_components::{Border, List, ListItem};
+use i3tui_kernel::{Children, Cx, Element, Layout, Limits, Size, Stack, component};
+use i3tui_theme::{Role, use_theme};
+use ratatui::style::Style;
 
 /// The command line while a command is typed.
 #[derive(Default)]
 pub(crate) struct CmdLine {
     /// The line, its step through the history and its completion.
     text: Typed,
-    /// The menu's first row in view, kept while the row lit is in sight.
-    top: usize,
+    /// Its menu and line, as components, and where the menu is.
+    hosted: Option<Hosted<CmdView, usize>>,
+    menu: Rect,
     /// The pane whose last row it is on, when a pane asked for it there
     /// ([`crate::Outcome::CommandLine`]); else the status line.
     pane: Option<crate::tree::PaneId>,
@@ -399,15 +404,31 @@ impl<A: App> Overlay<A> for CmdLine {
         Flow::Stay
     }
 
-    /// A row clicked runs, as Enter on it; a click on the line or the
-    /// menu keeps it open; one off it closes it.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+    /// A row of the menu clicked runs, as Enter on it; the wheel over it
+    /// scrolls it.
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        let on_menu = self
+            .menu
+            .contains(ratatui::layout::Position::new(mouse.column, mouse.row));
+        if !on_menu {
+            return None;
+        }
+        let picked = self.hosted.as_mut()?.mouse(mouse)?;
+        if let Some(row) = picked.last() {
+            let rows = completions(&self.matches(manager));
+            self.text.pick(*row, &rows);
+            return Some(self.key(Chord::plain(Key::Enter), manager));
+        }
+        Some(Flow::Stay)
+    }
+
+    /// A click on the line keeps it open; one off it closes it.
+    fn click(&mut self, spot: Option<Spot>, _manager: &mut Manager<A>) -> Flow {
         match spot {
-            Some(Spot::Row(row)) => {
-                let rows = completions(&self.matches(manager));
-                self.text.pick(row, &rows);
-                self.key(Chord::plain(Key::Enter), manager)
-            }
             Some(_) => Flow::Stay,
             None => Flow::Close,
         }
@@ -501,7 +522,7 @@ impl<A: App> Overlay<A> for CmdLine {
         let gone = self.text.lost(&choices)
             || (self.text.completing() && self.text.completed_row(&choices).is_none());
         let lit = (!gone).then(|| self.lit(&matches).min(matches.len().saturating_sub(1)));
-        let rows: Vec<Row> = matches
+        let rows: Vec<CmdRow> = matches
             .iter()
             .map(|(item, hits, p)| {
                 let likely = if *p > 0.0 {
@@ -509,12 +530,10 @@ impl<A: App> Overlay<A> for CmdLine {
                 } else {
                     String::new()
                 };
-                Row {
+                CmdRow {
                     label: item.label.clone(),
                     hits: hits.clone(),
                     note: format!("{likely}{}", short_note(item, &matches)),
-                    tone: crate::component::Tone::Plain,
-                    chip: String::new(),
                 }
             })
             .collect();
@@ -534,7 +553,7 @@ impl<A: App> Overlay<A> for CmdLine {
         let y = line.y - height;
         let tiling = screen.tiling;
         // As wide as the widest label and the widest note beside it.
-        let widest = |part: fn(&Row) -> &str| {
+        let widest = |part: fn(&CmdRow) -> &str| {
             rows.iter()
                 .map(|row| i3tui_text::cells::width(part(row)).count())
                 .max()
@@ -547,12 +566,104 @@ impl<A: App> Overlay<A> for CmdLine {
             .max(tiling.x);
         let menu = buf.place(Rect::new(x, y, wide, height));
         let line = buf.place(line);
-        crate::text::clear(buf, menu);
-        buf.set_style(menu, theme.on_bar());
-        self.top = list::draw_columns(&rows, lit, self.top, menu, theme, buf);
-        buf.rows(menu, self.top, rows.len(), lit);
-        crate::text::clear(buf, line);
-        buf.set_style(line, theme.plain());
-        Some(list::input(":", &self.text, "", line, theme, buf))
+        let whole = buf.area;
+        let at = |r: Rect| Rect::new(r.x - whole.x, r.y - whole.y, r.width, r.height);
+        let view = CmdView {
+            rows,
+            lit,
+            menu: at(menu),
+            line: at(line),
+            typed: self.text.text().to_owned(),
+            cursor: self.text.split().0.chars().count(),
+        };
+        self.menu = menu;
+        let smooth = manager.smooth();
+        let hosted = match &mut self.hosted {
+            Some(hosted) => {
+                hosted.set(view);
+                hosted
+            }
+            None => self.hosted.insert(Hosted::new(CmdView::tree, view)),
+        };
+        hosted.draw(whole, theme, smooth, buf);
+        buf.typing(line);
+        hosted.cursor()
+    }
+}
+
+/// A completion as the menu shows it.
+#[derive(Clone, PartialEq)]
+struct CmdRow {
+    label: String,
+    hits: Vec<usize>,
+    note: String,
+}
+
+/// What the command line shows: the menu above, the typed line.
+#[derive(Clone, PartialEq)]
+pub(crate) struct CmdView {
+    rows: Vec<CmdRow>,
+    lit: Option<usize>,
+    menu: Rect,
+    line: Rect,
+    typed: String,
+    cursor: usize,
+}
+
+impl CmdView {
+    fn tree(&self, out: &Outbox<usize>) -> Element {
+        component(cmd_view, (self.clone(), out.clone()))
+    }
+}
+
+fn cmd_view(cx: &mut Cx, (view, out): &(CmdView, Outbox<usize>)) -> Element {
+    let theme = use_theme(cx);
+    let items = view.rows.iter().enumerate().map(|(i, row)| {
+        let item = ListItem::new(&row.label)
+            .key(i.to_string())
+            .marked(row.hits.iter().copied());
+        if row.note.is_empty() {
+            item
+        } else {
+            item.detail(&row.note)
+        }
+    });
+    let picked = out.clone();
+    let list = List::new(items)
+        .border(Border::None)
+        .selected(view.lit.unwrap_or(0))
+        .unlit(view.lit.is_none());
+    let list = list.on_pick(move |key| {
+        if let Ok(i) = key.parse() {
+            picked.send(i);
+        }
+    });
+    let line = component(
+        super::finder::typed_line,
+        super::finder::Prompt::line(
+            ":",
+            &view.typed,
+            view.cursor,
+            Style::new().fg(theme.colour(Role::Text)),
+            Style::new().fg(theme.colour(Role::Focused)),
+        ),
+    );
+    Element::from(Stack::new().child(list).child(line)).layout(Placed(vec![view.menu, view.line]))
+}
+
+/// Each child at its own place.
+struct Placed(Vec<Rect>);
+
+impl Layout for Placed {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.clamp(limits.max)
+    }
+
+    fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.extend(
+            self.0
+                .iter()
+                .map(|at| Rect::new(area.x + at.x, area.y + at.y, at.width, at.height)),
+        );
     }
 }

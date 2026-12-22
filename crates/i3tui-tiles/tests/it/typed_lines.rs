@@ -412,11 +412,29 @@ fn a_click_on_the_command_line_s_menu_runs_the_row_clicked() {
     };
     click_at(&mut m, line.as_position());
     assert!(m.overlay_open(), "a click on the line keeps it open");
-    let _ = crate::support::screen(&mut m, 80, 24);
-    let Some(row) = drawn_at(&m, "Overlay(Row(0))") else {
-        panic!("the menu's first row recorded: {:?}", m.hit_areas());
+    let shown = crate::support::screen(&mut m, 80, 24);
+    // The menu's first row: the one above the line that lists the
+    // command typed.
+    let Some(y) = shown
+        .lines()
+        .position(|row| row.contains("layout tabbed") && !row.contains(':'))
+    else {
+        panic!("the menu's first row shown: {shown}");
     };
-    click_at(&mut m, row.as_position());
+    let Some(x) = shown
+        .lines()
+        .nth(y)
+        .and_then(|row| row.find("layout tabbed"))
+    else {
+        panic!("{shown}");
+    };
+    click_at(
+        &mut m,
+        ratatui::layout::Position::new(
+            u16::try_from(x).unwrap_or_default(),
+            u16::try_from(y).unwrap_or_default(),
+        ),
+    );
     assert!(!m.overlay_open(), "the row ran");
     let shown = crate::support::screen(&mut m, 80, 24);
     assert_eq!(

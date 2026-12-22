@@ -145,14 +145,7 @@ fn finder(cx: &mut Cx, (view, out): &(FinderView, Outbox<Said>)) -> Element {
         .padding(0, 0)
         .child(component(
             typed_line,
-            Prompt {
-                query: view.query.clone(),
-                cursor: view.cursor,
-                hint: view.hint.clone(),
-                count,
-                text,
-                muted,
-            },
+            Prompt::finder(view, count, text, muted),
         ));
     let tabs: Element = if view.tabs.is_empty() {
         none()
@@ -281,7 +274,7 @@ impl Layout for Fill {
 
 /// The typed line, holding the focus: a cursor shows only where focus
 /// is, and the overlay types into it, whatever was clicked last.
-fn typed_line(cx: &mut Cx, prompt: &Prompt) -> Element {
+pub(crate) fn typed_line(cx: &mut Cx, prompt: &Prompt) -> Element {
     if !cx.use_focus_holds() {
         cx.focus_asker().request();
     }
@@ -290,7 +283,9 @@ fn typed_line(cx: &mut Cx, prompt: &Prompt) -> Element {
 
 /// The typed line: `> `, the query or its hint, the count at the right.
 #[derive(Clone, PartialEq)]
-struct Prompt {
+pub(crate) struct Prompt {
+    mark: String,
+    mark_style: Style,
     query: String,
     cursor: usize,
     hint: String,
@@ -299,13 +294,52 @@ struct Prompt {
     muted: Style,
 }
 
+impl Prompt {
+    /// A finder's line: `> `, the query or its hint, the count.
+    fn finder(view: &FinderView, count: String, text: Style, muted: Style) -> Self {
+        Self {
+            mark: "> ".to_owned(),
+            mark_style: text,
+            query: view.query.clone(),
+            cursor: view.cursor,
+            hint: view.hint.clone(),
+            count,
+            text,
+            muted,
+        }
+    }
+
+    /// A line typed after `mark` (the command line's `:`), no hint nor
+    /// count.
+    pub(crate) fn line(
+        mark: &str,
+        query: &str,
+        cursor: usize,
+        text: Style,
+        mark_style: Style,
+    ) -> Self {
+        Self {
+            mark: mark.to_owned(),
+            mark_style,
+            query: query.to_owned(),
+            cursor,
+            hint: String::new(),
+            count: String::new(),
+            text,
+            muted: text,
+        }
+    }
+}
+
 impl Draw for Prompt {
     fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
         let (text, muted) = (self.text, self.muted);
         let width = c.area().width;
         let count = CellStr::new(&self.count);
         let room = width.saturating_sub(count.width().get());
-        let took = c.text((0, 0), &CellStr::new("> "), text).get();
+        let took = c
+            .text((0, 0), &CellStr::new(&self.mark), self.mark_style)
+            .get();
         let line = if self.query.is_empty() {
             &self.hint
         } else {

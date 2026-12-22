@@ -179,61 +179,6 @@ pub(crate) fn draw_chipped(
     top
 }
 
-/// Draws `rows` in `area` as two columns, as a command line's menu
-/// shows them: each label, then its note where the widest label ends,
-/// so the notes read down one edge; from `top`, scrolled only as far as
-/// `on` needs to show. Gives the first row drawn.
-pub(crate) fn draw_columns(
-    rows: &[Row],
-    on: Option<usize>,
-    top: usize,
-    area: Rect,
-    theme: &Theme,
-    buf: &mut Buffer,
-) -> usize {
-    let height = usize::from(area.height);
-    let top = on.map_or(0, |on| in_sight(top, on, rows.len(), height));
-    let inner = usize::from(area.width.saturating_sub(2));
-    let labels = rows
-        .iter()
-        .map(|row| width(&row.label).count())
-        .max()
-        .unwrap_or(0);
-    let label_width = labels.min(inner);
-    let note_room = inner.saturating_sub(label_width + 2);
-    for (line, (index, row)) in rows.iter().enumerate().skip(top).take(height).enumerate() {
-        let selected = on == Some(index);
-        let base = if selected {
-            theme.selected_row()
-        } else {
-            theme.plain()
-        };
-        let y = area.y + cells(line);
-        buf.set_style(Rect::new(area.x, y, area.width, 1), base);
-        let label = CellStr::new(&row.label).fit(label_width);
-        let marked = if selected {
-            base.add_modifier(Modifier::UNDERLINED)
-        } else {
-            Theme::coloured(theme.focused)
-        };
-        let spans = crate::text::marked(&label, |at| row.hits.contains(&at), marked, base);
-        crate::text::put_line(buf, area.x + 1, y, &Line::from(spans), cells(label_width));
-        if note_room > 0 {
-            let note_style = note_style(row.tone, selected, base, theme);
-            let note_x = area.x + 1 + cells(label_width + 2);
-            crate::text::put(
-                buf,
-                note_x,
-                y,
-                CellStr::new(&row.note).fit(note_room),
-                note_room,
-                note_style,
-            );
-        }
-    }
-    top
-}
-
 /// Clears `area` and draws a bordered box titled `title` there; gives
 /// the inside.
 pub(crate) fn frame(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
