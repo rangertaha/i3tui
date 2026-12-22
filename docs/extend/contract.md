@@ -96,6 +96,11 @@ new one; `on_change` says when the user changed it. So an app can set,
 restore and keep in step any component's value, and a component's own
 state never hides it.
 
+A component with an `.id(..)` can also be set from outside, by id, through
+a [`Remote`](../components/index.md) provided above it: its value (for one
+that has a value; `Input` so far), the focus, or hiding it. A linked app's
+host does this with its `set` messages.
+
 ## Focus and keys
 
 A component that takes keys is focusable, lets Tab out of it, and lists

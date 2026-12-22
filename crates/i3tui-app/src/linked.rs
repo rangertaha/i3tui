@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use i3tui_components::{ComponentEvent, EventTap, Look};
+use i3tui_components::{ComponentEvent, EventTap, Look, Remote};
 use i3tui_kernel::{Cx, Element, Provider, Stream, StreamSender, component};
 use i3tui_link::{Address, Event, Hello, Link, Message, PROTOCOL, Rejoin, Role};
 use i3tui_theme::{Theme, ThemeProvider};
@@ -18,6 +18,13 @@ use i3tui_theme::{Theme, ThemeProvider};
 enum Heard {
     /// Its settings.
     Config(i3tui_link::Config),
+    /// A component's value, focus or hiding, by id.
+    Set {
+        id: String,
+        value: Option<i3tui_link::Value>,
+        focus: Option<bool>,
+        hidden: Option<bool>,
+    },
 }
 
 /// What goes to the host.
@@ -62,6 +69,7 @@ fn render(cx: &mut Cx, p: &Linked) -> Element {
     let out = cx.use_ref(|| None::<mpsc::Sender<Out>>);
     let theme = cx.use_state(|| None::<Theme>);
     let look = cx.use_state(|| None::<Look>);
+    let remote = cx.use_state(Remote::default);
     let base = i3tui_theme::use_theme(cx);
     let start_out = out.clone();
     cx.use_effect((p.at.clone(), p.name.clone()), move |(at, name)| {
@@ -88,6 +96,12 @@ fn render(cx: &mut Cx, p: &Linked) -> Element {
                     still: config.look.still,
                 }));
             }
+            Heard::Set {
+                id,
+                value,
+                focus,
+                hidden,
+            } => remote.set(remote.get().set(&id, value, focus, hidden)),
         }
     }
     let tap_out = out.clone();
@@ -96,7 +110,9 @@ fn render(cx: &mut Cx, p: &Linked) -> Element {
             let _ = tx.send(Out::Event(event.clone()));
         }
     });
-    let mut root: Element = Provider::new(tap).child((*p.child).clone()).into();
+    let mut root: Element = Provider::new(tap)
+        .child(Provider::new(remote.get()).child((*p.child).clone()))
+        .into();
     if let Some(look) = look.get() {
         root = Provider::new(look).child(root).into();
     }
@@ -158,12 +174,28 @@ fn talk(link: Link, heard: &StreamSender<Heard>, out: &mpsc::Receiver<Out>) -> b
         .spawn(move || {
             while let Ok(Some(message)) = reader.recv() {
                 match message {
+                    Message::Bye { .. } => break,
                     Message::Config(config) => {
                         if to_component.send(Heard::Config(config)).is_err() {
                             break;
                         }
                     }
-                    Message::Bye { .. } => break,
+                    Message::Set {
+                        id,
+                        value,
+                        focus,
+                        hidden,
+                    } => {
+                        let set = Heard::Set {
+                            id,
+                            value,
+                            focus,
+                            hidden,
+                        };
+                        if to_component.send(set).is_err() {
+                            break;
+                        }
+                    }
                     _ => {}
                 }
             }

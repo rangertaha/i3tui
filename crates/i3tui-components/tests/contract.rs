@@ -134,3 +134,95 @@ fn a_tap_hears_every_component_below_it() {
     assert_eq!(ids, ["send", "cancel"]);
     assert_eq!(own.borrow().len(), 1, "its own heard its own only");
 }
+
+/// A root whose `Remote` the test changes, the way a linked app's host
+/// does.
+mod remote {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use i3tui_components::Remote;
+    use i3tui_kernel::{Cx, Element, Provider, Stream, StreamSender, component};
+
+    type Hand = Rc<RefCell<Option<StreamSender<Remote>>>>;
+
+    #[derive(Clone)]
+    struct Props(Rc<Element>, Hand);
+
+    impl PartialEq for Props {
+        fn eq(&self, other: &Self) -> bool {
+            Rc::ptr_eq(&self.0, &other.0)
+        }
+    }
+
+    fn render(cx: &mut Cx, p: &Props) -> Element {
+        let (sender, heard) = cx.use_stream::<Remote>(Stream::default());
+        let remote = cx.use_state(Remote::default);
+        let hand = Rc::clone(&p.1);
+        cx.use_effect((), move |()| {
+            *hand.borrow_mut() = Some(sender.clone());
+        });
+        if let Some(last) = heard.into_iter().last() {
+            remote.set(last);
+        }
+        Provider::new(remote.get()).child((*p.0).clone()).into()
+    }
+
+    /// `child` under a `Remote`, and the hand that sets it.
+    pub(super) fn under(child: impl Into<Element>) -> (Element, Hand) {
+        let hand: Hand = Rc::default();
+        (
+            component(render, Props(Rc::new(child.into()), Rc::clone(&hand))),
+            hand,
+        )
+    }
+
+    pub(super) fn send(hand: &Hand, remote: Remote) {
+        if let Some(sender) = hand.borrow().as_ref() {
+            let _ = sender.send(remote);
+        }
+    }
+}
+
+/// What a host sets by id: an input's text, the focus, and hiding, each
+/// to the component with that id only. The same text set again, after
+/// the user typed over it, shows again.
+#[test]
+fn a_remote_sets_a_value_moves_the_focus_and_hides_by_id() {
+    use i3tui_components::{Input, Remote};
+
+    let form: Element = i3tui_layout::Row::new()
+        .child(i3tui_layout::Col::new(12).child(Input::new("first").id("a")))
+        .child(i3tui_layout::Col::new(12).child(Input::new("second").id("b")))
+        .into();
+    let (root, hand) = remote::under(form);
+    let mut t = app(root, 30, 8);
+    t.frame();
+    t.frame();
+    let shown = Remote::default().set("b", Some(serde_json::json!("500")), Some(true), None);
+    remote::send(&hand, shown.clone());
+    t.frame();
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("500"), "{screen}");
+    assert!(screen.contains("first"), "only b's: {screen}");
+    assert!(
+        t.focused().is_some_and(|f| f.contains("Input")),
+        "{:?}",
+        t.focused()
+    );
+    t.type_text("9");
+    t.frame();
+    assert!(t.screen().contains("5009"), "typed into b: {}", t.screen());
+    remote::send(
+        &hand,
+        shown.set("b", Some(serde_json::json!("500")), None, None),
+    );
+    t.frame();
+    t.frame();
+    assert!(!t.screen().contains("5009"), "set again: {}", t.screen());
+    remote::send(&hand, shown.set("a", None, None, Some(true)));
+    t.frame();
+    t.frame();
+    assert!(!t.screen().contains("first"), "a hidden: {}", t.screen());
+}

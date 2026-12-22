@@ -278,13 +278,16 @@ impl Common {
     /// on what you get then catches what the component emits.
     pub(crate) fn apply(self, el: Element) -> Element {
         let disabled = self.disabled == Disabled::Covered;
-        let mut el: Element = if self.autofocus || disabled {
+        // One with an id can be set from outside, by a host through a
+        // `Remote`.
+        let mut el: Element = if self.autofocus || disabled || self.id.is_some() {
             i3tui_kernel::element(
                 Wrapped,
                 WrappedProps {
                     child: Slot::new(vec![el]),
                     autofocus: self.autofocus,
                     disabled,
+                    id: self.id.clone(),
                 },
             )
         } else {
@@ -297,8 +300,73 @@ impl Common {
     }
 }
 
+/// What a host has set of the components below it, by id: given with a
+/// [`Provider`](i3tui_kernel::Provider), each component with that
+/// `.id(..)` takes it. A value goes to a component that has one (an
+/// input's text); focus and hidden to any.
+#[derive(Clone, Default)]
+pub struct Remote(std::sync::Arc<std::collections::BTreeMap<String, RemoteSet>>);
+
+impl PartialEq for Remote {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// What's been set of one component.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RemoteSet {
+    value: Option<RemoteValue>,
+    /// The focus asked for, and how many times, so asking again counts.
+    focus: Option<u64>,
+    hidden: Option<bool>,
+}
+
+/// A value set from outside, lent to the component below its wrapper.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RemoteValue {
+    pub(crate) value: serde_json::Value,
+    /// Each set its own, so setting the same value again shows it again.
+    pub(crate) seq: u64,
+}
+
+impl Remote {
+    /// This, with the component `id` set: its value, the focus when
+    /// `focus` is true, and whether it's hidden. What isn't given is left
+    /// as it was.
+    #[must_use]
+    pub fn set(
+        &self,
+        id: &str,
+        value: Option<serde_json::Value>,
+        focus: Option<bool>,
+        hidden: Option<bool>,
+    ) -> Self {
+        let mut all = (*self.0).clone();
+        let seq = all
+            .values()
+            .filter_map(|s| s.value.as_ref().map(|v| v.seq))
+            .chain(all.values().filter_map(|s| s.focus))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let one = all.entry(id.to_owned()).or_default();
+        if let Some(value) = value {
+            one.value = Some(RemoteValue { value, seq });
+        }
+        if focus == Some(true) {
+            one.focus = Some(seq);
+        }
+        if let Some(hidden) = hidden {
+            one.hidden = Some(hidden);
+        }
+        Self(std::sync::Arc::new(all))
+    }
+}
+
 /// A component with focus asked for as it shows, or covered while it's
-/// disabled: dimmed, its keys and clicks stopped, Tab still passing.
+/// disabled: dimmed, its keys and clicks stopped, Tab still passing. One
+/// with an id takes what a [`Remote`] above it sets.
 struct Wrapped;
 
 #[derive(Clone, PartialEq)]
@@ -306,21 +374,55 @@ struct WrappedProps {
     child: Slot,
     autofocus: bool,
     disabled: bool,
+    id: Option<String>,
 }
 
 impl i3tui_kernel::Component for Wrapped {
     type Props = WrappedProps;
 
     fn render(&self, cx: &mut Cx, p: &WrappedProps) -> Element {
-        let focus = cx.use_focus();
+        // Asks for the focus, never watches it: watching would render it,
+        // and all under it, again at each move of the focus.
+        let focus = cx.focus_asker();
         cx.use_effect(p.autofocus, move |on: &bool| {
             if *on {
                 focus.request();
             }
         });
+        let set = match &p.id {
+            Some(id) => cx
+                .use_context::<Remote>()
+                .and_then(|remote| remote.0.get(id).cloned())
+                .unwrap_or_default(),
+            None => RemoteSet::default(),
+        };
+        cx.use_effect(set.focus, move |asked: &Option<u64>| {
+            if asked.is_some() {
+                focus.request();
+            }
+        });
+        // What a card lends goes to the first component below it, this
+        // wrapper: passed on, so the component still knows it sits alone
+        // in the card.
+        let lined = cx.use_lent::<crate::card::Lined>();
         let mut stack = Stack::new();
         for child in p.child.iter() {
-            stack = stack.child(child);
+            let child = match &lined {
+                Some(lined) => child.clone().lend(lined.clone()),
+                None => child.clone(),
+            };
+            // One lent value an element: the set value on a stack of its
+            // own around it.
+            stack = match &set.value {
+                Some(value) => {
+                    stack.child(Element::from(Stack::new().child(child)).lend(value.clone()))
+                }
+                None => stack.child(child),
+            };
+        }
+        if set.hidden == Some(true) {
+            let hidden: Element = stack.into();
+            return hidden.hidden(true);
         }
         if !p.disabled {
             return stack.into();

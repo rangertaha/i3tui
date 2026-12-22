@@ -30,6 +30,8 @@ mod link;
 mod message;
 
 pub use address::Address;
+/// The JSON values messages carry.
+pub use serde_json::Value;
 
 pub use link::{Link, Listener, Reader, Rejoin, Writer};
 pub use message::{Config, Event, Hello, Key, Look, Message, Role};

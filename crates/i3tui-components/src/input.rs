@@ -192,6 +192,19 @@ mod imp {
                     ed.borrow_mut().set_text(&p.value);
                 }
             }
+            // Set from outside, by a host: each new set shows.
+            let remote = cx.use_lent::<crate::base::RemoteValue>();
+            let remote_seen = cx.use_ref(|| 0u64);
+            if let Some(remote) = remote
+                && remote.seq != *remote_seen.borrow()
+            {
+                *remote_seen.borrow_mut() = remote.seq;
+                let text = match &remote.value {
+                    serde_json::Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                ed.borrow_mut().set_text(&text);
+            }
             let tick = cx.use_state(|| 0u64);
             let left = cx
                 .use_ref(Shared::<crate::reading::Scroll>::default)

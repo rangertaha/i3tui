@@ -139,3 +139,32 @@ fn a_linked_app_joins_again_as_the_same_run_when_the_host_comes_back() {
     let (_, again) = joined(&listener, &mut app);
     assert_eq!(again.instance, first.instance);
 }
+
+/// The host sets an input's text by its id.
+#[test]
+fn the_host_sets_a_components_value_by_its_id() {
+    let at = socket("set");
+    let Ok(listener) = Listener::bind(&at) else {
+        panic!("listens")
+    };
+    let builder = App::builder()
+        .root(i3tui_components::Input::new("100").id("qty"))
+        .link(at);
+    let Ok(mut app) = Terminal::app(builder, 30, 3) else {
+        panic!("runs")
+    };
+    let (mut host, _) = joined(&listener, &mut app);
+    let set = Message::Set {
+        id: "qty".to_owned(),
+        value: Some(serde_json::json!("2500")),
+        focus: None,
+        hidden: None,
+    };
+    assert!(host.writer.send(&set).is_ok());
+    let start = Instant::now();
+    while !app.screen().contains("2500") && start.elapsed() < Duration::from_secs(5) {
+        app.send([]);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.screen().contains("2500"), "{}", app.screen());
+}

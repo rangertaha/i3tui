@@ -263,6 +263,14 @@ impl Cx {
         Focus::new(has, shown, self.store, node)
     }
 
+    /// A way to ask for the focus here, as [`Cx::use_focus`] gives, without
+    /// watching it: focus coming or going doesn't render this container
+    /// again, and what it says of where focus is may be old.
+    #[must_use]
+    pub fn focus_asker(&self) -> Focus {
+        Focus::new(false, false, self.store, self.node)
+    }
+
     /// Whether focus is on this container or under it in any view, as
     /// of this render, whatever the window's focus. For logic that goes
     /// by where focus is, like a form moving to its next field or
