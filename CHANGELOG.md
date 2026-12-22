@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Kernel: `Browser`, a context a component puts a URL in for the system's browser, given by apps and tiling panes as `Clipboard` is: an app's run loop opens it, a pane hands it on as `Outcome::Browse`. Link opens through it. The test `Terminal` keeps what was opened (`browsed()`).
 - DataTable: Shift and the arrows select a block of cells: `y` copies it as tab-separated lines, a paste starts at its top left, `Ctrl+D` fills it down and Delete empties it, each one undo step.
 - DataTable: `o` adds a row and `D` or Delete deletes one, asked first; both are fetched again and taken back by `Ctrl+Z`. A note under the rows now sits beside where you are, not in its place.
 - DataTable: `y` and `Ctrl+C` copy the cell, `Y` the row as tab-separated text; a paste fills cells from the cursor's, a row saved at a time; `Ctrl+Z` and `Ctrl+Y` undo and redo saved changes. `on_copy` too.

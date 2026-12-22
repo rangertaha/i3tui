@@ -147,6 +147,8 @@ pub struct Terminal {
     screen: ratatui::Terminal<TestBackend>,
     /// What the loop put on the clipboard, oldest first.
     copied: Vec<String>,
+    /// The URLs the loop opened in the browser, oldest first.
+    browsed: Vec<String>,
 }
 
 impl Terminal {
@@ -173,6 +175,7 @@ impl Terminal {
             app,
             screen,
             copied: Vec::new(),
+            browsed: Vec::new(),
         };
         terminal.send([]);
         terminal
@@ -188,6 +191,7 @@ impl Terminal {
             events: events.into_iter().collect(),
             screen: &mut self.screen,
             copied: &mut self.copied,
+            browsed: &mut self.browsed,
             queue: None,
             drawn: false,
             idle: 0,
@@ -204,6 +208,13 @@ impl Terminal {
     #[must_use]
     pub fn copied(&self) -> &[String] {
         &self.copied
+    }
+
+    /// The URLs the loop has opened in the browser, oldest first. Only
+    /// those the runner lets through ([`crate::browsable`]) are kept.
+    #[must_use]
+    pub fn browsed(&self) -> &[String] {
+        &self.browsed
     }
 
     /// A left click at `(x, y)`: a press and a release.
@@ -376,6 +387,7 @@ struct Scripted<'a> {
     events: VecDeque<Event>,
     screen: &'a mut ratatui::Terminal<TestBackend>,
     copied: &'a mut Vec<String>,
+    browsed: &'a mut Vec<String>,
     queue: Option<Arc<Queue>>,
     /// Drawn with nothing left in the queue.
     drawn: bool,
@@ -429,7 +441,9 @@ impl<T: Turned> Outside<T> for Scripted<'_> {
         Ok(())
     }
 
-    fn browse(&mut self, _: &str) -> Result<(), String> {
+    fn browse(&mut self, url: &str) -> Result<(), String> {
+        crate::browsable(url)?;
+        self.browsed.push(url.to_owned());
         Ok(())
     }
 

@@ -254,9 +254,12 @@ impl Builder {
             None => (root, None),
         };
         // What the components copy, for the run loop to put on the
-        // clipboard.
+        // clipboard, and the links they follow, for it to open.
         let clipboard = i3tui_kernel::Clipboard::new();
-        let root: Element = Provider::new(clipboard.clone()).child(root).into();
+        let browser = i3tui_kernel::Browser::new();
+        let root: Element = Provider::new(clipboard.clone())
+            .child(Provider::new(browser.clone()).child(root))
+            .into();
         let root = i3tui_kernel::component(
             keys_out,
             KeysOut {
@@ -282,7 +285,8 @@ impl Builder {
         Ok(Hosted::new(kernel, view, viewport, quit, self.runtime)
             .focus_to(focus_to)
             .keymap(keymap)
-            .clipboard(clipboard))
+            .clipboard(clipboard)
+            .browser(browser))
     }
 }
 

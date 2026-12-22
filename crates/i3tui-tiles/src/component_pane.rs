@@ -75,6 +75,8 @@ pub struct ComponentPane {
     notes: i3tui_components::PaneNotes,
     /// What its components copy, handed on as [`Outcome::Copy`].
     clipboard: i3tui_kernel::Clipboard,
+    /// The URLs its components follow, handed on as [`Outcome::Browse`].
+    browser: i3tui_kernel::Browser,
 }
 
 impl ComponentPane {
@@ -86,6 +88,7 @@ impl ComponentPane {
         let theme = Rc::new(ThemeSlot::default());
         let notes = i3tui_components::PaneNotes::default();
         let clipboard = i3tui_kernel::Clipboard::new();
+        let browser = i3tui_kernel::Browser::new();
         let root = component(
             themed,
             Themed {
@@ -93,6 +96,7 @@ impl ComponentPane {
                 child: Rc::new(root.into()),
                 notes: notes.clone(),
                 clipboard: clipboard.clone(),
+                browser: browser.clone(),
             },
         );
         let viewport = Viewport::new(1, 1);
@@ -113,15 +117,20 @@ impl ComponentPane {
             saved: serde_json::Value::Null,
             notes,
             clipboard,
+            browser,
         }
     }
 
-    /// What a key or a click did: a copy its components asked for, else
-    /// taken.
+    /// What a key or a click did: a copy its components asked for, a
+    /// link they followed, else taken. A link followed with a copy waits
+    /// for the next one.
     fn outcome<A: App>(&self) -> Outcome<A> {
-        self.clipboard
+        if let Some(text) = self.clipboard.take() {
+            return Outcome::Copy(text);
+        }
+        self.browser
             .take()
-            .map_or(Outcome::Handled, Outcome::Copy)
+            .map_or(Outcome::Handled, Outcome::Browse)
     }
 
     /// With its components' keys remapped as `keymap` says.
@@ -410,6 +419,7 @@ struct Themed {
     child: Rc<Element>,
     notes: i3tui_components::PaneNotes,
     clipboard: i3tui_kernel::Clipboard,
+    browser: i3tui_kernel::Browser,
 }
 
 impl PartialEq for Themed {
@@ -428,8 +438,9 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
     let theme = props.slot.theme.borrow().clone().unwrap_or_default();
     // Tiling kept the keys that are its own before it sends one here,
     // so a key held with `$mod` is the tree's: a shell's Alt+b say.
-    let told = Provider::new(props.notes.clone())
-        .child(Provider::new(props.clipboard.clone()).child((*props.child).clone()));
+    let hands = Provider::new(props.clipboard.clone())
+        .child(Provider::new(props.browser.clone()).child((*props.child).clone()));
+    let told = Provider::new(props.notes.clone()).child(hands);
     let keys = Provider::new(HandedKeys).child(told);
     // The config's `timezone`, for every time the tree shows.
     let zoned = Provider::new(props.slot.zone.get()).child(keys);
