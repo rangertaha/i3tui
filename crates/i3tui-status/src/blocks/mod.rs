@@ -5,6 +5,8 @@
 pub mod battery;
 pub mod cpu;
 pub mod disk;
+#[cfg(unix)]
+pub mod i3;
 pub mod load;
 pub mod memory;
 pub mod network;
@@ -154,7 +156,7 @@ fn every(polled: impl Polled + 'static, config: &BlockConfig) -> Box<dyn Block> 
 ///
 /// # Errors
 ///
-/// Its kind isn't built in.
+/// It needs what this system hasn't got: i3's blocks a unix socket.
 pub fn block(config: &BlockConfig, env: &Env) -> Result<Box<dyn Block>, String> {
     let sys = env.sys.clone();
     Ok(match config.kind {
@@ -178,7 +180,10 @@ pub fn block(config: &BlockConfig, env: &Env) -> Result<Box<dyn Block>, String> 
                 Duration::MAX
             },
         }),
-        other => return Err(format!("no {} block yet", other.as_str())),
+        #[cfg(unix)]
+        Kind::Workspaces | Kind::Window | Kind::Mode => Box::new(i3::I3::new(config)),
+        #[cfg(not(unix))]
+        other => return Err(format!("{} needs a unix system", other.as_str())),
     })
 }
 
