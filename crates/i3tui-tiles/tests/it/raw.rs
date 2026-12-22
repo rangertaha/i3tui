@@ -437,7 +437,9 @@ fn the_keys_menu_shows_command_s_plain_keys_as_running_in_a_terminal_pane() {
     press(&mut m, "Space s m slash h e l p");
     let found = screen(&mut m, 120, 40);
     assert!(
-        found.contains("Help                  KEYS › COMMAND › Tool"),
+        found
+            .lines()
+            .any(|line| line.contains("Help ") && line.contains("KEYS › COMMAND › Tool")),
         "{found}"
     );
     assert!(!found.contains("(dimmed)"), "{found}");

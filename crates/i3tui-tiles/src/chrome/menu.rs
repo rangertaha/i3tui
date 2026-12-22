@@ -29,8 +29,9 @@ use ratatui::style::{Modifier, Style};
 
 mod keys;
 
-use super::list::Row;
-use super::telescope::{self, Look, Order, Preview};
+use super::finder::{FinderRow, FinderView, Preview, Said};
+use super::hosted::Hosted;
+use super::telescope::{self, Order};
 use super::{Flow, Overlay};
 use crate::app::App;
 use crate::command::Command;
@@ -132,8 +133,11 @@ pub(crate) struct Menu {
     drawn: Vec<(Rect, Vec<usize>)>,
     /// Searching it (`/`).
     finding: Option<Finding>,
-    /// Where the items found were drawn: what a click runs.
-    listed_found: Option<telescope::Listed>,
+    /// How many items found its results showed when last drawn: what a
+    /// page is.
+    page: usize,
+    /// Its search drawn as components, made at its first draw.
+    hosted: Option<Hosted<FinderView, Said>>,
     /// The first item in view at each level, kept while its chosen one
     /// is in sight.
     tops: Vec<usize>,
@@ -246,7 +250,8 @@ impl Menu {
             open: vec![at, 0],
             drawn: Vec::new(),
             finding: None,
-            listed_found: None,
+            page: 1,
+            hosted: None,
             tops: Vec::new(),
         }
     }
@@ -419,7 +424,7 @@ impl Menu {
 
     /// A key while searching it.
     fn finding_key<A: App>(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
-        let page = self.listed_found.map_or(1, |listed| listed.page());
+        let page = self.page;
         let Some(finding) = self.finding.as_mut() else {
             return Flow::Stay;
         };
@@ -454,11 +459,13 @@ impl Menu {
         &mut self,
         screen: &Screen,
         theme: &Theme,
+        smooth: bool,
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        let kept = self.listed_found.take().map_or(0, |listed| listed.start());
+        let total = self.leaves().len();
         let finding = self.finding.as_ref()?;
-        let rows: Vec<Row> = finding
+        let query = finding.query.text();
+        let rows: Vec<FinderRow> = finding
             .found
             .iter()
             .map(|(path, item)| {
@@ -467,43 +474,59 @@ impl Menu {
                     (false, true) => path.clone(),
                     (true, _) => item.key.clone(),
                 };
-                Row::matched(item.label.clone(), note, finding.query.text())
+                let hits = super::fuzzy::fuzzy(query.trim(), &item.label)
+                    .map_or_else(Vec::new, |found| found.hits);
+                FinderRow {
+                    text: item.label.clone(),
+                    hits,
+                    detail: note,
+                    chip: None,
+                }
             })
             .collect();
-        let preview = finding
-            .found
-            .get(finding.on)
-            .map_or(Preview::None, |(path, item)| {
-                let runs = match &item.does {
-                    Does::Run(command) => format!(":{command}"),
-                    Does::Act(action) => action.clone(),
-                    _ => String::new(),
-                };
-                let mut lines = vec![format!("  {}", item.label), String::new()];
-                for (name, value) in [("where", path), ("key", &item.key), ("runs", &runs)] {
-                    if !value.is_empty() {
-                        lines.push(format!("  {} {value}", CellStr::new(name).pad(6)));
-                    }
+        let preview = finding.found.get(finding.on).map(|(path, item)| {
+            let runs = match &item.does {
+                Does::Run(command) => format!(":{command}"),
+                Does::Act(action) => action.clone(),
+                _ => String::new(),
+            };
+            let mut lines = vec![format!("  {}", item.label), String::new()];
+            for (name, value) in [("where", path), ("key", &item.key), ("runs", &runs)] {
+                if !value.is_empty() {
+                    lines.push(format!("  {} {value}", CellStr::new(name).pad(6)));
                 }
-                Preview::Lines("Menu item".to_owned(), lines)
-            });
-        let total = self.leaves().len();
-        let look = Look {
-            top: kept,
-            title: "Menu",
-            rows: &rows,
+            }
+            Preview::Lines("Menu item".to_owned(), lines)
+        });
+        let view = FinderView {
+            title: "Menu".to_owned(),
+            hint: "every item at any depth".to_owned(),
+            query: query.to_owned(),
+            cursor: finding.query.split().0.chars().count(),
+            rows,
             on: finding.on,
-            query: &finding.query,
-            hint: "every item at any depth",
             total,
-            tabs: &[],
+            tabs: Vec::new(),
             tab: 0,
             preview,
             order: Order::Up,
             foot: None,
         };
-        let (cursor, listed) = telescope::draw(&look, screen, theme, buf);
-        self.listed_found = listed;
+        let area = buf.place(crate::layout::floating(screen.whole()));
+        // The results' rows: less the prompt and the frames.
+        self.page = usize::from(area.height.saturating_sub(3 + 2)).max(1);
+        let hosted = match &mut self.hosted {
+            Some(hosted) => {
+                hosted.set(view);
+                hosted
+            }
+            None => self
+                .hosted
+                .insert(Hosted::new(FinderView::tree, view).opaque()),
+        };
+        hosted.draw(area, theme, smooth, buf);
+        let cursor = hosted.cursor()?;
+        buf.typing(Rect::new(area.x, cursor.y, area.width, 1));
         Some(cursor)
     }
 
@@ -1003,19 +1026,46 @@ impl<A: App> Overlay<A> for Menu {
         Flow::Stay
     }
 
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        if self.finding.is_some() {
-            return match telescope::Click::of(spot) {
-                telescope::Click::Row(row) => {
+    /// While searching, the mouse goes to the search's components: a
+    /// click on a row runs it, as Enter on it, the wheel moves the row
+    /// on, a click off it stops the search. The drop-downs take clicks
+    /// as before.
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        self.finding.as_ref()?;
+        let said = self.hosted.as_mut().and_then(|hosted| hosted.mouse(mouse));
+        let Some(said) = said else {
+            return Some(match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) => {
+                    self.finding_key(Chord::plain(Key::Esc), manager)
+                }
+                _ => Flow::Stay,
+            });
+        };
+        for said in said {
+            match said {
+                Said::Pick(row) => {
                     if let Some(finding) = self.finding.as_mut() {
                         finding.on = row;
                     }
-                    self.finding_key(Chord::plain(Key::Enter), manager)
+                    return Some(self.finding_key(Chord::plain(Key::Enter), manager));
                 }
-                telescope::Click::Inside => Flow::Stay,
-                telescope::Click::Outside => self.finding_key(Chord::plain(Key::Esc), manager),
-            };
+                Said::On(row) => {
+                    if let Some(finding) = self.finding.as_mut() {
+                        finding.on = row;
+                    }
+                }
+                Said::Tab(_) => {}
+            }
         }
+        Some(Flow::Stay)
+    }
+
+    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
         let chosen = match spot {
             Some(Spot::Choice(at)) => self.drawn.get(at).map(|(_, path)| path.clone()),
             _ => None,
@@ -1088,7 +1138,7 @@ impl<A: App> Overlay<A> for Menu {
             x += wide;
         }
         if self.finding.is_some() {
-            return self.draw_finding(screen, theme, buf);
+            return self.draw_finding(screen, theme, manager.smooth(), buf);
         }
         // The drop-downs, each below or beside the one before.
         let mut parent: Option<(Rect, usize)> = None;

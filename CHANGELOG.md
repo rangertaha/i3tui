@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- The menu's search is drawn as components, as the other finders are: every finder now draws through one view.
 - A chooser opened as a finder is drawn as components, as help and the picker are; its chips keep their tones. The dropdown under a cell is drawn as before.
 - `ListItem::chip(word, variant)`: a word before a row's text on the variant's colour, every chip as wide as the widest.
 - The picker is drawn as components, as help is: its rows by the prompt, a pane's last screen or the row's lines beside them; a click picks a row or a tab, the wheel moves the row on.

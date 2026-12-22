@@ -111,15 +111,6 @@ impl<'a> Canvas<'a> {
         self.row_on = on.filter(|_| drawn);
     }
 
-    /// Records the row drawn on `line` as the one on, for a list that
-    /// records its rows one at a time. A line off the screen draws
-    /// nothing, so it is no row on.
-    pub(crate) fn row_on(&mut self, line: Rect, row: usize) {
-        if !line.intersection(self.screen).is_empty() {
-            self.row_on = Some(row);
-        }
-    }
-
     /// Records the line it types in: a cursor shows only there.
     pub(crate) fn typing(&mut self, line: Rect) {
         self.typing = Some(line.intersection(self.screen));
