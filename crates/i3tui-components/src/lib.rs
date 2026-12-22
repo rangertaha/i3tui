@@ -102,7 +102,7 @@ mod vim;
 pub use accordion::Accordion;
 pub use alert::Alert;
 pub use badge::Badge;
-pub use base::{ComponentEvent, EventTap, Remote};
+pub use base::{ComponentEvent, EventTap, PaneNotes, Remote};
 pub use base::{Look, use_look};
 pub use breadcrumb::Breadcrumb;
 pub use button::{Button, ButtonGroup};

@@ -71,6 +71,8 @@ pub struct ComponentPane {
     first: Vec<KeyEvent>,
     /// What a session saves of it, to make it again.
     saved: serde_json::Value,
+    /// What the tree tells of the pane: keys for help.
+    notes: i3tui_components::PaneNotes,
 }
 
 impl ComponentPane {
@@ -80,11 +82,13 @@ impl ComponentPane {
         let started = Instant::now();
         let mut kernel = Kernel::new();
         let theme = Rc::new(ThemeSlot::default());
+        let notes = i3tui_components::PaneNotes::default();
         let root = component(
             themed,
             Themed {
                 slot: Rc::clone(&theme),
                 child: Rc::new(root.into()),
+                notes: notes.clone(),
             },
         );
         let viewport = Viewport::new(1, 1);
@@ -103,6 +107,7 @@ impl ComponentPane {
             handed: None,
             first: Vec::new(),
             saved: serde_json::Value::Null,
+            notes,
         }
     }
 
@@ -273,6 +278,10 @@ impl<A: App> Component<A> for ComponentPane {
         true
     }
 
+    fn own_keys(&self) -> Vec<(String, String)> {
+        self.notes.keys()
+    }
+
     fn save(&self) -> serde_json::Value {
         self.saved.clone()
     }
@@ -359,6 +368,7 @@ struct ThemeChanged;
 struct Themed {
     slot: Rc<ThemeSlot>,
     child: Rc<Element>,
+    notes: i3tui_components::PaneNotes,
 }
 
 impl PartialEq for Themed {
@@ -377,7 +387,8 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
     let theme = props.slot.theme.borrow().clone().unwrap_or_default();
     // Tiling kept the keys that are its own before it sends one here,
     // so a key held with `$mod` is the tree's: a shell's Alt+b say.
-    let keys = Provider::new(HandedKeys).child((*props.child).clone());
+    let keys = Provider::new(HandedKeys)
+        .child(Provider::new(props.notes.clone()).child((*props.child).clone()));
     // The config's `timezone`, for every time the tree shows.
     let zoned = Provider::new(props.slot.zone.get()).child(keys);
     Element::from(ThemeProvider::new(theme).child(zoned)).transparent()

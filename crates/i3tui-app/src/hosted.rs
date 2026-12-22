@@ -28,6 +28,8 @@ pub(crate) struct Hosted {
     exiting: bool,
     /// The app's units, stopped however the run ends.
     runtime: Runtime,
+    /// Told where the focus is after each frame, when linked to a host.
+    focus_to: Option<crate::linked::FocusTo>,
 }
 
 impl Hosted {
@@ -49,7 +51,14 @@ impl Hosted {
             quit,
             exiting: false,
             runtime,
+            focus_to: None,
         }
+    }
+
+    /// Telling `focus_to` where the focus is after each frame.
+    pub(crate) fn focus_to(mut self, focus_to: Option<crate::linked::FocusTo>) -> Self {
+        self.focus_to = focus_to;
+        self
     }
 
     /// Sets the kernel's clock to `now`.
@@ -93,6 +102,9 @@ impl Turned for Hosted {
             self.kernel.resize(self.view, viewport);
         }
         self.kernel.frame(self.view, frame.buffer_mut());
+        if let Some(focus_to) = &self.focus_to {
+            focus_to.focused(self.kernel.focused(self.view));
+        }
     }
 
     fn take_clipboard(&mut self) -> Option<String> {

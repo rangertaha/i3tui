@@ -81,6 +81,32 @@ pub struct HelpRow {
     pub action: String,
 }
 
+/// The focused pane's keys beyond its keymaps (a linked program's), and
+/// what its marks mean.
+fn pane_notes<A: App>(manager: &Manager<A>, out: &mut Vec<HelpRow>) {
+    if let Some((title, ..)) = manager.focused_keymaps() {
+        // Keys it takes beyond its keymaps: a linked program's.
+        for (keys, does) in manager.focused_own_keys() {
+            out.push(HelpRow {
+                place: title.clone(),
+                keys,
+                does,
+                tab: HelpTab::Pane,
+                action: String::new(),
+            });
+        }
+        for (mark, means) in manager.focused_legend() {
+            out.push(HelpRow {
+                place: title.clone(),
+                keys: mark,
+                does: means,
+                tab: HelpTab::Marks,
+                action: String::new(),
+            });
+        }
+    }
+}
+
 /// Every key and command there is now: the focused pane's, the tree's in
 /// binding mode `mode`, the leader's, and the commands.
 pub(crate) fn rows<A: App>(manager: &Manager<A>, mode: &str) -> Vec<HelpRow> {
@@ -110,17 +136,7 @@ pub(crate) fn rows<A: App>(manager: &Manager<A>, mode: &str) -> Vec<HelpRow> {
             }
         }
     }
-    if let Some((title, ..)) = manager.focused_keymaps() {
-        for (mark, means) in manager.focused_legend() {
-            out.push(HelpRow {
-                place: title.clone(),
-                keys: mark,
-                does: means,
-                tab: HelpTab::Marks,
-                action: String::new(),
-            });
-        }
-    }
+    pane_notes(manager, &mut out);
     // A mode's keys, and its sequences (`]e`) by the key they start with.
     // One row for each command, its keys joined (`←|h`, `Alt+←|Alt+h`).
     let mut bound = |place: &str, of_mode: &str, with_mod: bool| {

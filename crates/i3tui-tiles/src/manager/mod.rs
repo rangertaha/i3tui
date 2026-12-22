@@ -1038,6 +1038,15 @@ impl<A: App> Manager<A> {
         out
     }
 
+    /// The keys the focused pane takes beyond its keymaps, for help.
+    pub(crate) fn focused_own_keys(&self) -> Vec<(String, String)> {
+        self.tree
+            .focused()
+            .and_then(|id| self.panes.get(&id))
+            .map(|pane| pane.instance.own_keys())
+            .unwrap_or_default()
+    }
+
     /// The focused pane's marks and what they mean.
     pub(crate) fn focused_legend(&self) -> Vec<(String, String)> {
         self.tree

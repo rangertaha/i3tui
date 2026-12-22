@@ -240,9 +240,13 @@ impl Builder {
             }
             (None, Some(_)) => None,
         };
-        let root = match at {
-            Some(at) => crate::linked::linked(root, at, self.name.unwrap_or_else(app_name)),
-            None => root,
+        let (root, focus_to) = match at {
+            Some(at) => {
+                let (root, focus) =
+                    crate::linked::linked(root, at, self.name.unwrap_or_else(app_name));
+                (root, Some(focus))
+            }
+            None => (root, None),
         };
         let root = compose(
             root,
@@ -259,7 +263,7 @@ impl Builder {
             size.unwrap_or_else(|| ratatui::crossterm::terminal::size().unwrap_or((80, 24)));
         let viewport = Viewport::new(width, height);
         let view = kernel.add_view(root, viewport);
-        Ok(Hosted::new(kernel, view, viewport, quit, self.runtime))
+        Ok(Hosted::new(kernel, view, viewport, quit, self.runtime).focus_to(focus_to))
     }
 }
 

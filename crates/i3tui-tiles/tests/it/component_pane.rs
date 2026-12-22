@@ -478,3 +478,24 @@ fn a_hosted_tree_is_told_tiling_kept_its_own_keys() {
     let drawn = screen(&mut m, 60, 12);
     assert!(drawn.contains("handed"), "{drawn}");
 }
+
+/// The keys the tree says it takes, beyond the pane's keymaps (a linked
+/// program's), are listed in help as the pane's own.
+#[test]
+fn keys_the_tree_tells_are_listed_in_help() {
+    fn telling(cx: &mut Cx, (): &()) -> Element {
+        if let Some(notes) = cx.peek_context::<i3tui_components::PaneNotes>() {
+            notes.set_keys(vec![("g o".to_owned(), "go to the order".to_owned())]);
+        }
+        Text::new("orders").into()
+    }
+    let mut m = hosting(|| ComponentPane::new("Orders", component(telling, ())));
+    let _ = screen(&mut m, 60, 12);
+    let rows = m.help();
+    assert!(
+        rows.iter()
+            .any(|row| row.keys == "g o" && row.does == "go to the order"),
+        "{:?}",
+        rows.iter().map(|r| (&r.place, &r.keys)).collect::<Vec<_>>()
+    );
+}

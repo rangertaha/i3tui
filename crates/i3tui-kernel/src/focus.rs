@@ -665,8 +665,10 @@ impl Tree {
 }
 
 impl Kernel {
-    /// The focused container's path in `view`.
-    pub(crate) fn focused(&self, view: ViewId) -> Option<&str> {
+    /// The focused container's path in `view`, `None` when nothing has
+    /// focus.
+    #[must_use]
+    pub fn focused(&self, view: ViewId) -> Option<&str> {
         let node = self.views.get(view)?.focus.node?;
         self.tree.get(node).map(|node| &*node.path)
     }

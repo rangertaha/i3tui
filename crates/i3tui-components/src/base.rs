@@ -300,6 +300,32 @@ impl Common {
     }
 }
 
+/// What the components in a pane tell its host about it: given with a
+/// [`Provider`](i3tui_kernel::Provider) above them, by the tiling pane
+/// they're in, which lists the keys in its help. A linked Terminal fills
+/// it with its program's keys.
+#[derive(Clone, Default)]
+pub struct PaneNotes(Rc<std::cell::RefCell<Vec<(String, String)>>>);
+
+impl PartialEq for PaneNotes {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl PaneNotes {
+    /// The keys the pane takes now, each with what it does.
+    #[must_use]
+    pub fn keys(&self) -> Vec<(String, String)> {
+        self.0.borrow().clone()
+    }
+
+    /// Says the pane now takes `keys`, each with what it does.
+    pub fn set_keys(&self, keys: Vec<(String, String)>) {
+        *self.0.borrow_mut() = keys;
+    }
+}
+
 /// What a host has set of the components below it, by id: given with a
 /// [`Provider`](i3tui_kernel::Provider), each component with that
 /// `.id(..)` takes it. A value goes to a component that has one (an

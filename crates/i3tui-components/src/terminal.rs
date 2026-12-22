@@ -714,6 +714,7 @@ mod imp {
                 *sent.borrow_mut() = sets.clone();
             });
             let report = p.report.sender(cx);
+            let notes = cx.peek_context::<crate::PaneNotes>();
             // Sudo asking for the password, as its thread says.
             let asking = cx.use_state(|| false);
             // Each ask's field is new, so nothing typed at the last is kept.
@@ -738,6 +739,12 @@ mod imp {
                         }
                         i3tui_link::Message::Event { event } => {
                             report.send_inner(&event.id, &event.event, event.value);
+                        }
+                        i3tui_link::Message::Keys { keys } => {
+                            if let Some(notes) = &notes {
+                                notes
+                                    .set_keys(keys.into_iter().map(|k| (k.keys, k.does)).collect());
+                            }
                         }
                         _ => {}
                     },

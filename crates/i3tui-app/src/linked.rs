@@ -31,8 +31,54 @@ enum Heard {
 enum Out {
     /// A component's event.
     Event(ComponentEvent),
+    /// The keys of the component with the focus now.
+    Keys(Vec<i3tui_link::Key>),
     /// The app is going.
     Bye,
+}
+
+/// Keys, each with what it does.
+type KeyList = Vec<(String, String)>;
+
+/// Where the app's loop says the focus moved, so the host's help lists
+/// the focused component's keys.
+#[derive(Clone, Default)]
+pub(crate) struct FocusTo {
+    out: std::rc::Rc<std::cell::RefCell<Option<mpsc::Sender<Out>>>>,
+    /// The keys last sent, so the same aren't sent again.
+    sent: std::rc::Rc<std::cell::RefCell<Option<KeyList>>>,
+}
+
+impl FocusTo {
+    /// The focus is on the container at `path`: the keys of the nearest
+    /// component on it that lists its keys go to the host.
+    pub(crate) fn focused(&self, path: Option<&str>) {
+        let keys: KeyList = path
+            .into_iter()
+            .flat_map(|path| path.rsplit('/'))
+            .map(|segment| segment.split('#').next().unwrap_or(segment))
+            .map(i3tui_components::keys_of)
+            .find(|keys| !keys.is_empty())
+            .unwrap_or_default()
+            .iter()
+            .map(|k| (k.keys.to_owned(), k.does.to_owned()))
+            .collect();
+        if self.sent.borrow().as_ref() == Some(&keys) {
+            return;
+        }
+        if let Some(tx) = self.out.borrow().as_ref() {
+            let message = keys
+                .iter()
+                .map(|(keys, does)| i3tui_link::Key {
+                    keys: keys.clone(),
+                    does: does.clone(),
+                })
+                .collect();
+            if tx.send(Out::Keys(message)).is_ok() {
+                *self.sent.borrow_mut() = Some(keys);
+            }
+        }
+    }
 }
 
 /// The app's root, linked to the host at `at`.
@@ -42,6 +88,7 @@ pub(crate) struct Linked {
     /// The child's name, as the host knows it.
     pub(crate) name: String,
     pub(crate) child: std::rc::Rc<Element>,
+    focus: FocusTo,
 }
 
 impl PartialEq for Linked {
@@ -52,29 +99,36 @@ impl PartialEq for Linked {
     }
 }
 
-/// `root` linked to the host at `at`, as the child named `name`.
-pub(crate) fn linked(root: Element, at: Address, name: String) -> Element {
-    component(
+/// `root` linked to the host at `at`, as the child named `name`, and
+/// where the app's loop tells it the focus moved.
+pub(crate) fn linked(root: Element, at: Address, name: String) -> (Element, FocusTo) {
+    let focus = FocusTo::default();
+    let root = component(
         render,
         Linked {
             at,
             name,
             child: std::rc::Rc::new(root),
+            focus: focus.clone(),
         },
-    )
+    );
+    (root, focus)
 }
 
 fn render(cx: &mut Cx, p: &Linked) -> Element {
     let (sender, heard) = cx.use_stream::<Heard>(Stream::default());
-    let out = cx.use_ref(|| None::<mpsc::Sender<Out>>);
+    let out = std::rc::Rc::clone(&p.focus.out);
+    let sent_keys = std::rc::Rc::clone(&p.focus.sent);
     let theme = cx.use_state(|| None::<Theme>);
     let look = cx.use_state(|| None::<Look>);
     let remote = cx.use_state(Remote::default);
     let base = i3tui_theme::use_theme(cx);
-    let start_out = out.clone();
+    let start_out = std::rc::Rc::clone(&out);
     cx.use_effect((p.at.clone(), p.name.clone()), move |(at, name)| {
         let (tx, rx) = mpsc::channel();
         *start_out.borrow_mut() = Some(tx.clone());
+        // A new link is told the keys again.
+        sent_keys.borrow_mut().take();
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = Arc::clone(&stop);
         let (at, name) = (at.clone(), name.clone());
@@ -104,7 +158,7 @@ fn render(cx: &mut Cx, p: &Linked) -> Element {
             } => remote.set(remote.get().set(&id, value, focus, hidden)),
         }
     }
-    let tap_out = out.clone();
+    let tap_out = std::rc::Rc::clone(&out);
     let tap = EventTap::new(move |event| {
         if let Some(tx) = tap_out.borrow().as_ref() {
             let _ = tx.send(Out::Event(event.clone()));
@@ -139,10 +193,12 @@ fn keep_joined(
         can: vec!["config".to_owned()],
     };
     let mut rejoin = Rejoin::default();
+    // The focused component's keys, told again on each join.
+    let mut keys = None;
     while !stop.load(Ordering::SeqCst) {
         let joined_at = Instant::now();
         if let Ok((link, _host)) = Link::join(at, &hello)
-            && talk(link, heard, out)
+            && talk(link, heard, out, &mut keys)
         {
             return;
         }
@@ -152,6 +208,7 @@ fn keep_joined(
         while let Some(left) = until.checked_duration_since(Instant::now()) {
             match out.recv_timeout(left) {
                 Ok(Out::Bye) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Ok(Out::Keys(now)) => keys = Some(now),
                 Ok(Out::Event(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
         }
@@ -161,11 +218,21 @@ fn keep_joined(
 /// One link's life: what the host says goes to the component, the
 /// component's events go to the host, a ping when there's nothing else.
 /// Whether the app is going.
-fn talk(link: Link, heard: &StreamSender<Heard>, out: &mpsc::Receiver<Out>) -> bool {
+fn talk(
+    link: Link,
+    heard: &StreamSender<Heard>,
+    out: &mpsc::Receiver<Out>,
+    keys: &mut Option<Vec<i3tui_link::Key>>,
+) -> bool {
     let Link {
         mut reader,
         mut writer,
     } = link;
+    if let Some(keys) = keys.clone()
+        && writer.send(&Message::Keys { keys }).is_err()
+    {
+        return false;
+    }
     let down = Arc::new(AtomicBool::new(false));
     let reading_down = Arc::clone(&down);
     let to_component = heard.clone();
@@ -215,6 +282,10 @@ fn talk(link: Link, heard: &StreamSender<Heard>, out: &mpsc::Receiver<Out>) -> b
                     value: event.value,
                 },
             }),
+            Ok(Out::Keys(now)) => {
+                *keys = Some(now.clone());
+                writer.send(&Message::Keys { keys: now })
+            }
             Ok(Out::Bye) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = writer.send(&Message::Bye {
                     why: "quit".to_owned(),

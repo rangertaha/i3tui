@@ -211,8 +211,13 @@ fn a_linked_program_joins_and_shows_as_the_apps_own() {
         .id("orders")
         .linked(true)
         .on_event(move |e| log.borrow_mut().push(e.clone()));
+    // In a pane that lists what it's told of its keys.
+    let notes = i3tui_components::PaneNotes::default();
+    let root: i3tui_kernel::Element = i3tui_kernel::Provider::new(notes.clone())
+        .child(term)
+        .into();
     // Wide enough for the border to show a title.
-    let mut t = app(term, 100, 8);
+    let mut t = app(root, 100, 8);
     assert!(frames_until(&mut t, "started"), "{}", t.screen());
     let said = std::fs::read_to_string(&told).unwrap_or_default();
     let Ok(at) = Address::parse(said.trim()) else {
@@ -242,6 +247,12 @@ fn a_linked_program_joins_and_shows_as_the_apps_own() {
         Message::Status {
             text: "3 open".to_owned(),
         },
+        Message::Keys {
+            keys: vec![i3tui_link::Key {
+                keys: "g o".to_owned(),
+                does: "go to the order".to_owned(),
+            }],
+        },
         Message::Event {
             event: Event {
                 id: "tickets/Button#send".to_owned(),
@@ -265,6 +276,10 @@ fn a_linked_program_joins_and_shows_as_the_apps_own() {
     let heard = heard.borrow();
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert_eq!(heard[0].id, "orders/tickets/Button#send");
+    assert_eq!(
+        notes.keys(),
+        [("g o".to_owned(), "go to the order".to_owned())]
+    );
     assert_eq!(heard[0].event, "press");
 }
 

@@ -921,6 +921,13 @@ pub trait Component<A: App = NoApp> {
         false
     }
 
+    /// Keys it takes that aren't in its keymaps, each with what it does,
+    /// for help: a linked program's, say. Listed, never bound. None by
+    /// default.
+    fn own_keys(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     /// What its marks mean (a glyph, what it says: `●`, new since seen),
     /// for help's and the leader's Marks tab. None by default.
     fn legend(&self) -> Vec<(String, String)> {

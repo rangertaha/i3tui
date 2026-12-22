@@ -168,3 +168,36 @@ fn the_host_sets_a_components_value_by_its_id() {
     }
     assert!(app.screen().contains("2500"), "{}", app.screen());
 }
+
+/// The host is told the keys of the component with the focus, for its
+/// help.
+#[test]
+fn a_linked_app_tells_the_host_the_focused_components_keys() {
+    let at = socket("keys");
+    let Ok(listener) = Listener::bind(&at) else {
+        panic!("listens")
+    };
+    let builder = App::builder()
+        .root(i3tui_components::ButtonGroup::new(["Buy", "Sell"]).autofocus(true))
+        .link(at);
+    let Ok(mut app) = Terminal::app(builder, 30, 3) else {
+        panic!("runs")
+    };
+    let (mut host, _) = joined(&listener, &mut app);
+    // The focus lands as it first shows; then its keys go.
+    for _ in 0..5 {
+        app.send([]);
+    }
+    let keys = loop {
+        match host.reader.recv() {
+            Ok(Some(Message::Keys { keys })) if !keys.is_empty() => break keys,
+            Ok(Some(_)) => {}
+            other => panic!("no keys came: {other:?}"),
+        }
+    };
+    assert!(
+        keys.iter()
+            .any(|k| k.keys == "h, l" && k.does.contains("before")),
+        "{keys:?}"
+    );
+}

@@ -101,8 +101,8 @@ An operator's child runs in the operator's terminal, so the host has no screen o
 ## Building it
 
 - `i3tui-link` (built): the messages as Rust types, their version, and the link over a unix socket or TCP, with the waits above.
-- An app built with i3tui joins from `--link` or `I3TUI_LINK` as it starts (or `App::builder().link(..)`), takes `config`'s colours and look, sends its components' events, and joins again as the same run when the host comes back (built); and takes `set`: a component's value (an `Input`'s so far), the focus, or hiding it, by id (built); its keys, to come.
-- A Terminal `.linked(true)` gives its program a socket of its own in `I3TUI_LINK`, sends it the app's colours and look (again on each change), shows its title and status on the border, and passes its events on as its own, and sends what the app sets with `.sets(remote)`; program panes opened from the picker are linked (built). Its keys in help, a badge, and starting it through a keeper, to come.
+- An app built with i3tui joins from `--link` or `I3TUI_LINK` as it starts (or `App::builder().link(..)`), takes `config`'s colours and look, sends its components' events, and joins again as the same run when the host comes back (built); takes `set`: a component's value (an `Input`'s so far), the focus, or hiding it, by id, and tells the host the keys of the component with the focus (built).
+- A Terminal `.linked(true)` gives its program a socket of its own in `I3TUI_LINK`, sends it the app's colours and look (again on each change), shows its title and status on the border, and passes its events on as its own, and sends what the app sets with `.sets(remote)`; program panes opened from the picker are linked (built). The program's keys are listed in the pane's help (built). Starting it through a keeper, to come.
 - The keeper.
 - Terminal answering colour questions with the theme's colours.
 
