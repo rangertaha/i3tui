@@ -144,7 +144,7 @@ pub fn pictures() -> Vec<Picture> {
     all.extend(live());
     all.extend(charts());
     all.extend(navigation());
-    all.extend(lines_and_links());
+    all.extend(lines_and_links().into_iter().chain(window_manager()));
     all.extend(forms());
     all.extend(files_and_text());
     all.extend(work_and_tools());
@@ -484,6 +484,104 @@ fn lines_and_links() -> Vec<Picture> {
             link(),
             56,
             4,
+        ),
+    ]
+}
+
+/// A made-up i3 for the window manager's pictures: two outputs'
+/// workspaces as it loads, and answers to the tree and the mode.
+struct FakeI3;
+
+impl i3tui_runtime::Plugin for FakeI3 {
+    fn load(&mut self, cx: &i3tui_runtime::PluginCx) -> Result<(), String> {
+        let space = |name: &str, num: i64, output: &str, x: i64, on: [bool; 3]| {
+            json!({"key": name, "name": name, "num": num, "output": output,
+                   "focused": on[0], "visible": on[1], "urgent": on[2],
+                   "rect": {"x": x, "y": 0}})
+        };
+        cx.emit(&json!({"topic": "workspaces", "rows": [
+            space("1: term", 1, "eDP-1", 0, [true, true, false]),
+            space("2: web", 2, "eDP-1", 0, [false, false, false]),
+            space("3: chat", 3, "eDP-1", 0, [false, false, true]),
+            space("4: mail", 4, "HDMI-1", 1920, [false, true, false]),
+            space("5", 5, "HDMI-1", 1920, [false, false, false]),
+        ]}));
+        let window = |id: i64, name: &str, class: &str, focused: bool| {
+            json!({"id": id, "type": "con", "name": name, "window": id,
+                   "window_properties": {"class": class}, "focused": focused})
+        };
+        let tree = json!({"type": "root", "nodes": [
+            {"type": "workspace", "name": "1: term", "nodes": [
+                window(1, "~/src/i3tui: cargo test", "kitty", true),
+                window(2, "htop", "kitty", false)]},
+            {"type": "workspace", "name": "2: web", "nodes": [
+                window(3, "i3: i3 User's Guide - Firefox", "firefox", false)]},
+            {"type": "workspace", "name": "4: mail", "nodes": [
+                window(4, "Inbox (3) - Thunderbird", "thunderbird", false)]},
+        ]});
+        let cx = cx.clone();
+        std::thread::spawn(move || {
+            let end = std::time::Instant::now() + Duration::from_secs(20);
+            while std::time::Instant::now() < end {
+                let Some(asked) = cx.next_event(Duration::from_millis(10)) else {
+                    continue;
+                };
+                match asked["get"].as_str() {
+                    Some("tree") => cx.emit(&json!({"topic": "tree", "reply": tree})),
+                    Some("binding_state") => {
+                        cx.emit(&json!({"topic": "binding_state", "reply": {"name": "resize"}}));
+                    }
+                    _ => {}
+                }
+            }
+        });
+        Ok(())
+    }
+}
+
+/// What watches i3 or sway: its workspaces, its windows and its mode,
+/// each fed by the made-up i3 above.
+fn window_manager() -> Vec<Picture> {
+    use i3tui_components::{Mode, Windows, Workspaces};
+    let theme = Theme::default();
+    let one = |name, title, root: Element, (width, height), words: &'static [&'static str]| {
+        let rt = i3tui_runtime::Runtime::new();
+        if rt.add_source("i3", "rust:i3").is_ok() {
+            rt.plugin("i3", FakeI3);
+            rt.launch();
+        }
+        let root = Provider::new(rt.clone()).child(root).into();
+        let buffer = run_with(root, &theme, width, height, |kernel, view, buffer| {
+            frame_until(kernel, view, buffer, words);
+        });
+        rt.stop_all();
+        Picture {
+            name,
+            title,
+            buffer: trim(&buffer, &theme),
+        }
+    };
+    vec![
+        one(
+            "component-workspaces",
+            "Workspaces: two outputs' workspaces, the focused one lit, an urgent one in red",
+            Workspaces::new().into(),
+            (64, 1),
+            &["5", "live"],
+        ),
+        one(
+            "component-windows",
+            "Windows: i3's windows by workspace, the focused one marked",
+            Windows::new().into(),
+            (64, 6),
+            &["Thunderbird", "live"],
+        ),
+        one(
+            "component-mode",
+            "Mode: i3's binding mode as a badge, beside its source's",
+            Mode::new().into(),
+            (24, 1),
+            &["resize", "live"],
         ),
     ]
 }

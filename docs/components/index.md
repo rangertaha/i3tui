@@ -71,6 +71,14 @@ Form controls have their own section: [Forms](../forms/index.md).
 - [Script run](script-run.md): run a script, see its progress, get a toast when it's done
 - [Quit ask](quit-ask.md): quitting with work in flight asks first
 
+## Window manager
+
+What watches i3 or sway, through the [i3 source](../customize/connector.md#i3-and-sway):
+
+- [Workspaces](workspaces.md): the workspaces as chips, the focused one lit, a click to switch
+- [Windows](windows.md): the windows by workspace, Enter to focus one
+- [Mode](mode.md): the binding mode as a badge
+
 ## Chrome
 
 - [Chrome](chrome.md): the status bar, command line, menu, picker, help, leader keys, settings and map that come with the tiling module
@@ -146,5 +154,8 @@ source-badge
 failed-units
 script-run
 quit-ask
+workspaces
+windows
+mode
 chrome
 ```

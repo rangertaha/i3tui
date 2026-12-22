@@ -12,7 +12,7 @@ use i3tui_components::{
     Heatmap, History, Input, Inspector, Kanban, Ladder, Link, List, LogView, Markdown, Menu, Nav,
     Navbar, OrderTicket, Pagination, Popover, Qr, Radio, Range, Select, SourceBadge, Stepper,
     StreamTable, Switch, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tooltip,
-    Tree, Treemap,
+    Tree, Treemap, Windows, Workspaces,
 };
 use std::fmt::Write as _;
 
@@ -110,6 +110,13 @@ const COMPONENTS: &[Entry] = &[
         Markdown::KEYS,
     ),
     ("components/menu.md", "Menu", "menu", Menu::KEYS),
+    // Mode takes no keys of its own: Tab lands on its source badge.
+    (
+        "components/mode.md",
+        "SourceBadge",
+        "sourcebadge",
+        SourceBadge::KEYS,
+    ),
     ("components/navbar.md", "Navbar", "navbar", Navbar::KEYS),
     ("components/nav-tabs.md", "Nav", "nav", Nav::KEYS),
     ("components/nav-tabs.md", "Tabs", "tabs", Tabs::KEYS),
@@ -161,6 +168,14 @@ const COMPONENTS: &[Entry] = &[
     ("components/tooltip.md", "Popover", "popover", Popover::KEYS),
     ("components/tree.md", "Tree", "tree", Tree::<String>::KEYS),
     ("components/treemap.md", "Treemap", "treemap", Treemap::KEYS),
+    // A List, so its keys remap under the List's kind.
+    ("components/windows.md", "Windows", "list", Windows::KEYS),
+    (
+        "components/workspaces.md",
+        "Workspaces",
+        "workspaces",
+        Workspaces::KEYS,
+    ),
     ("forms/check.md", "Check", "check", Check::KEYS),
     ("forms/check.md", "Switch", "switch", Switch::KEYS),
     ("forms/check.md", "Radio", "radio", Radio::KEYS),

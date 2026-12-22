@@ -54,6 +54,7 @@ mod heatmap;
 mod history;
 #[cfg(all(unix, feature = "terminal"))]
 mod hosting;
+pub mod i3;
 #[cfg(feature = "images")]
 mod image;
 mod input;
@@ -68,6 +69,7 @@ mod log_view;
 mod markdown;
 mod menu;
 mod modal;
+mod mode;
 mod navbar;
 pub mod notifications;
 mod offcanvas;
@@ -102,6 +104,8 @@ mod tree;
 mod treemap;
 mod units;
 mod vim;
+mod windows;
+mod workspaces;
 
 /// What a component crate built on this one uses to keep the contract
 /// (docs/extend/contract.md) and draw as these do: the shared options
@@ -166,6 +170,7 @@ pub use log_view::{LONGEST_LOG_LINE, Levels, LogLine, LogView};
 pub use markdown::Markdown;
 pub use menu::{Menu, MenuItem};
 pub use modal::{Answer, Modal, ModalSize};
+pub use mode::Mode;
 pub use navbar::{NavLink, Navbar};
 pub use notifications::{Notifications, use_notifications};
 pub use offcanvas::Offcanvas;
@@ -203,3 +208,5 @@ pub use tooltip::{CloseReason, Opens, Popover, Tooltip, WithTooltip};
 pub use tree::Tree;
 pub use treemap::{GroupClosed, GroupOpened, Scale, TilePicked, TileSelected, Treemap};
 pub use units::{FailedUnits, ScriptRun, SourceBadge, UnitDetail, UnitsPanel, uptime};
+pub use windows::Windows;
+pub use workspaces::Workspaces;

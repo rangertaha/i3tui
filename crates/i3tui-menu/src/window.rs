@@ -2,30 +2,9 @@
 //! picked focused. [`Windows`] is what it needs of the window manager;
 //! [`I3`] gives it over i3's IPC socket, sway's too.
 
-use serde_json::Value;
-
 use crate::mode::{Choice, Mode, Picked};
 
-/// A window, as the window manager's tree has it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    /// The container's id, to focus it by (`[con_id=…] focus`).
-    pub id: i64,
-    /// Its title.
-    pub title: String,
-    /// Its class or app id, shown before the title.
-    pub class: String,
-    /// The workspace it's on.
-    pub workspace: String,
-}
-
-impl Window {
-    /// How its row reads: the workspace, the class, the title.
-    #[must_use]
-    pub fn row(&self) -> String {
-        format!("{}  {}  {}", self.workspace, self.class, self.title)
-    }
-}
+pub use i3tui_components::i3::{Window, windows_in};
 
 /// What the window mode needs of the window manager.
 pub trait Windows {
@@ -79,54 +58,6 @@ impl Windows for I3 {
                 .error
                 .unwrap_or_else(|| "i3 refused the focus".to_owned())),
             None => Ok(()),
-        }
-    }
-}
-
-/// Every window in an i3 or sway tree, in its order: a node with an X
-/// window (i3, Xwayland) or an app id (sway), on the workspace above it.
-/// A bar docked outside every workspace isn't one.
-#[must_use]
-pub fn windows_in(tree: &Value) -> Vec<Window> {
-    let mut found = Vec::new();
-    walk(tree, "", &mut found);
-    found
-}
-
-/// [`windows_in`] from `node` down, on workspace `workspace`.
-fn walk(node: &Value, workspace: &str, found: &mut Vec<Window>) {
-    let text = |key: &str| node.get(key).and_then(Value::as_str);
-    let workspace = if text("type") == Some("workspace") {
-        text("name").unwrap_or(workspace)
-    } else {
-        workspace
-    };
-    let x_window = node.get("window").is_some_and(|w| !w.is_null());
-    let app_id = text("app_id").filter(|id| !id.is_empty());
-    if let (Some(id), true) = (
-        node.get("id").and_then(Value::as_i64),
-        (x_window || app_id.is_some()) && !workspace.is_empty(),
-    ) {
-        let class = node
-            .pointer("/window_properties/class")
-            .and_then(Value::as_str)
-            .or(app_id)
-            .unwrap_or_default();
-        found.push(Window {
-            id,
-            title: text("name").unwrap_or_default().to_owned(),
-            class: class.to_owned(),
-            workspace: workspace.to_owned(),
-        });
-    }
-    for key in ["nodes", "floating_nodes"] {
-        for child in node
-            .get(key)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            walk(child, workspace, found);
         }
     }
 }
@@ -190,6 +121,7 @@ mod tests {
                     title: "~".into(),
                     class: class.into(),
                     workspace: "1".into(),
+                    focused: false,
                 })
                 .to_vec())
         }

@@ -1,11 +1,16 @@
 //! What every component fed by a source shares: the source named in code
 //! or in its config section, its badge, and where its events go back to.
 
+use std::future::poll_fn;
+use std::pin::Pin;
+use std::task::Poll;
+
 use chrono::NaiveDateTime;
+use futures_core::Stream as _;
 use i3tui_config::{Config, UseConfig};
 use i3tui_kernel::{Children, Cx, Element, Layout, Limits, Size, Stack, Stream};
 use i3tui_rows::Row;
-use i3tui_runtime::{Runtime, SourceRef, unit_of};
+use i3tui_runtime::{Runtime, SourceRef, Subscription, unit_of};
 use ratatui_core::layout::Rect;
 use serde_json::{Value, json};
 
@@ -53,6 +58,74 @@ pub(crate) fn events_to(cx: &mut Cx, feed: &Feed, to: Option<&str>) -> Option<So
     let runtime = cx.use_context::<Runtime>()?;
     let name = to.or_else(|| feed.source_name())?;
     Some(runtime.source(name))
+}
+
+/// The lines of the runtime's sources `names` that came since the last
+/// frame, each with the place in `names` of the one it came on, as JSON
+/// with its topic taken out. For a component that reads a source's own
+/// lines, not rows: an event, an answer. Nothing with no runtime above.
+/// It's registered as `user`'s, else its path's, use of each unit. It's
+/// a hook, call it at the top of a render.
+pub(crate) fn use_source_lines(
+    cx: &mut Cx,
+    names: &[String],
+    user: Option<&str>,
+) -> Vec<(usize, Value)> {
+    let runtime = cx.use_context::<Runtime>();
+    let (sender, batch) = cx.use_stream::<(usize, Value)>(Stream::default());
+    let user = user.map_or_else(|| cx.path().to_owned(), str::to_owned);
+    let units: Vec<String> = names.iter().map(|n| unit_of(n).to_owned()).collect();
+    // The units panel says who uses each unit.
+    cx.use_effect((runtime.clone(), units, user), |(runtime, units, user)| {
+        let registered = runtime.clone().map(|rt| {
+            let mut units = units.clone();
+            units.sort();
+            units.dedup();
+            for unit in &units {
+                rt.register_user(unit, user);
+            }
+            (rt, units, user.clone())
+        });
+        move || {
+            if let Some((rt, units, user)) = registered {
+                for unit in &units {
+                    rt.unregister_user(unit, &user);
+                }
+            }
+        }
+    });
+    let _ = cx.use_task((names.to_vec(), runtime), move |(names, runtime)| {
+        let mut subs: Vec<Subscription> = runtime
+            .iter()
+            .flat_map(|rt| names.iter().map(|name| rt.source(name).subscribe()))
+            .collect();
+        async move {
+            if subs.is_empty() {
+                return;
+            }
+            loop {
+                let next = poll_fn(|cx| {
+                    for (at, sub) in subs.iter_mut().enumerate() {
+                        if let Poll::Ready(item) = Pin::new(sub).poll_next(cx) {
+                            return Poll::Ready(item.map(|item| (at, item)));
+                        }
+                    }
+                    Poll::Pending
+                })
+                .await;
+                let Some((at, item)) = next else {
+                    break;
+                };
+                let Some(Ok(line)) = subs[at].read(item) else {
+                    continue;
+                };
+                if sender.send((at, line)).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    batch
 }
 
 /// `body` with a [`SourceBadge`] when it's fed by a source, as it is
