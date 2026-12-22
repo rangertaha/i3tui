@@ -144,6 +144,7 @@ struct Props {
     numbers: Numbers,
     new_for: Duration,
     selected: Option<usize>,
+    from_bottom: bool,
     multi: bool,
     border: Border,
     keep: Option<usize>,
@@ -179,6 +180,7 @@ impl List {
                 numbers: Numbers::Off,
                 new_for: Duration::from_secs(4),
                 selected: None,
+                from_bottom: false,
                 multi: false,
                 border: Border::Auto,
                 keep: None,
@@ -247,6 +249,16 @@ impl List {
     #[must_use]
     pub fn new_for(mut self, time: Duration) -> Self {
         self.props.new_for = time;
+        self
+    }
+
+    /// Its rows run up from the bottom: the first on the last line, the
+    /// next above it, as a finder lists its matches over its prompt. Up and
+    /// `k` go to the next row, Down and `j` to the one before. The heading
+    /// band stays on top. Down from the top unless set.
+    #[must_use]
+    pub fn from_bottom(mut self, on: bool) -> Self {
+        self.props.from_bottom = on;
         self
     }
 
@@ -408,11 +420,32 @@ struct Body {
     numbers: u16,
     /// The cells the rows keep while levels are open over them.
     collapsed: Option<u16>,
+    /// The rows run up from the bottom.
+    from_bottom: bool,
     looks: Looks,
     size: Size,
 }
 
 impl Body {
+    /// The line the `at`th of the lines goes on, inside `inside`: down
+    /// from the top, or with the rows from the bottom, up from the last
+    /// line, a heading band kept on top.
+    fn line_y(&self, inside: Rect, at: usize) -> Option<u16> {
+        let at = u16::try_from(at).ok()?;
+        if at >= inside.height {
+            return None;
+        }
+        if !self.from_bottom {
+            return Some(inside.y + at);
+        }
+        let banded = self.header.is_some();
+        if banded && at == 0 {
+            return Some(inside.y);
+        }
+        let from_end = at - u16::from(banded);
+        Some(inside.bottom() - 1 - from_end)
+    }
+
     /// A row behind open levels: its colour and, with room, its text,
     /// nothing else.
     fn draw_collapsed(c: &mut Canvas<'_>, line: &Line) {
@@ -521,6 +554,22 @@ pub(crate) const ROW: &str = "row";
 /// The heading band over a List's or a `StreamTable`'s first line.
 pub(crate) const HEADER: PartId = PartId::named("header");
 
+/// `key` as a List with its rows run up from the bottom takes it: up is
+/// the next row, down the one before.
+fn upside_down(key: &i3tui_kernel::KeyEvent) -> i3tui_kernel::KeyEvent {
+    use i3tui_kernel::{KeyCode, KeyEvent};
+    let code = match key.code {
+        KeyCode::Up => KeyCode::Down,
+        KeyCode::Down => KeyCode::Up,
+        KeyCode::PageUp => KeyCode::PageDown,
+        KeyCode::PageDown => KeyCode::PageUp,
+        KeyCode::Char('k') => KeyCode::Char('j'),
+        KeyCode::Char('j') => KeyCode::Char('k'),
+        other => other,
+    };
+    KeyEvent { code, ..*key }
+}
+
 /// What a click on a List or a `StreamTable` landed on.
 pub(crate) enum RowHit {
     /// The heading band.
@@ -561,7 +610,10 @@ impl Body {
             Some(cells) => cells.min(inside.width),
             None => inside.width - u16::from(thumb.is_some() && inside.width > 0),
         };
-        for (at, (line, y)) in self.lines.iter().zip(inside.y..inside.bottom()).enumerate() {
+        for (at, line) in self.lines.iter().enumerate() {
+            let Some(y) = self.line_y(inside, at) else {
+                break;
+            };
             let row = Rect::new(inside.x, y, across, 1);
             if at == 0 && self.header.is_some() {
                 let _ = c.part(HEADER, row);
@@ -604,7 +656,10 @@ impl Draw for Body {
         let thumb = self.thumb.filter(|_| self.collapsed.is_none());
         let right = inside.right() - u16::from(thumb.is_some());
         let row_w = right.saturating_sub(inside.x);
-        for (line, y) in self.lines.iter().zip(inside.y..inside.bottom()) {
+        for (at, line) in self.lines.iter().enumerate() {
+            let Some(y) = self.line_y(inside, at) else {
+                break;
+            };
             let Some(line) = line else {
                 continue;
             };
@@ -618,6 +673,12 @@ impl Draw for Body {
         }
         if let Some((at, len)) = thumb {
             let mut bar = c.within(Rect::new(inside.right() - 1, inside.y, 1, inside.height));
+            // Run up from the bottom, the rows' scrollbar does too.
+            let at = if self.from_bottom {
+                inside.height.saturating_sub(at + len)
+            } else {
+                at
+            };
             for r in 0..inside.height {
                 let (glyph, style) = if r >= at && r < at + len {
                     ("┃", self.looks.thumb)
@@ -1413,6 +1474,7 @@ mod imp {
                 band: tally,
                 numbers: digits,
                 collapsed,
+                from_bottom: p.from_bottom,
                 looks: Looks {
                     bar: skin.ink(skin.glow()),
                     number: skin.muted(),
@@ -1441,9 +1503,16 @@ mod imp {
                 move |mouse: &MouseEvent| stage_clicks.stage_click(mouse),
                 move |mouse: &MouseEvent| stage_wheel.stage_wheel(mouse),
             );
+            let from_bottom = p.from_bottom;
             let rows = leaf(body)
                 .focusable(focusable)
-                .on_key(move |key: &KeyEvent| keys.key(key))
+                .on_key(move |key: &KeyEvent| {
+                    if from_bottom {
+                        keys.key(&super::upside_down(key))
+                    } else {
+                        keys.key(key)
+                    }
+                })
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
             let list = Element::from(

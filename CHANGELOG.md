@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `List::from_bottom(true)`: its rows run up from the bottom, the first on the last line, Up going to the next, as a finder lists its matches over its prompt.
 - A host sets the value of every component that has one, not only `Input`: `Textarea`, `Range`, `Check`, `Switch`, `Radio`, `Select`, `Tabs`, `ButtonGroup` and `List`, each showing whichever changed last, its own value or the host's.
 - A linked app tells its host the keys of the component with the focus, and the host lists them in the pane's help. New `PaneNotes`, where components in a tiling pane tell it their keys, and `Kernel::focused` is public.
 - Terminal answers a program asking for its colours (OSC 10, 11 and 4) with the theme's text, ground and sixteen named colours, so editors and prompts pick their look from the theme.

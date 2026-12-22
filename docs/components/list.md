@@ -443,6 +443,7 @@ A variant colours the row's text, and its badge takes the same colour and a lett
 | `.numbers(n)` | `Numbers` | `Off` | row numbers: `Off`, `On` or `Relative` |
 | `.new_for(d)` | `Duration` | 4 s | how long a new row's tag shows |
 | `.selected(i)` | `usize` | `0` | the place the cursor starts on, once there are rows |
+| `.from_bottom(on)` | `bool` | `false` | its rows run up from the bottom, the first on the last line, as a finder lists its matches over its prompt: Up and `k` go to the next row, Down and `j` to the one before, and the heading band stays on top |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.keep_last(n)` | `usize` | every row | only the newest `n`, for a feed that runs on: the oldest go together once a sixteenth more have come |
 | `.flush(b)` | `bool` | `false` | the same as `.border(Border::None)` |

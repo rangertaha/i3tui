@@ -95,3 +95,57 @@ fn a_mark_past_the_cut_isnt_drawn() {
         }
     }
 }
+
+/// Run up from the bottom, the first row is on the last line and the
+/// next above it; Up goes to the next row, as in a finder, and a click
+/// picks the row drawn where it lands.
+#[test]
+fn from_the_bottom_the_first_row_is_last_and_up_goes_to_the_next() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use i3tui_components::ListItem;
+    use i3tui_kernel::KeyCode;
+
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&picked);
+    let list = List::new([
+        ListItem::new("first"),
+        ListItem::new("second"),
+        ListItem::new("third"),
+    ])
+    .border(i3tui_components::Border::None)
+    .from_bottom(true)
+    .on_select(move |key| log.borrow_mut().push(key.to_owned()))
+    .autofocus(true);
+    let mut t = app(list, 30, 8);
+    t.frame();
+    t.frame();
+    let row = |t: &i3tui_kernel::testing::TestApp, word| find_on_screen(t, word).map(|(_, y)| y);
+    let (Some(a), Some(b), Some(c)) = (row(&t, "first"), row(&t, "second"), row(&t, "third"))
+    else {
+        panic!("{}", t.screen())
+    };
+    assert_eq!(
+        (a, b, c),
+        (7, 6, 5),
+        "up from the last line:\n{}",
+        t.screen()
+    );
+    t.press(KeyCode::Up);
+    t.frame();
+    assert_eq!(
+        picked.borrow().last().map(String::as_str),
+        Some("1"),
+        "{:?}",
+        picked.borrow()
+    );
+    t.click(3, 5);
+    t.frame();
+    assert_eq!(
+        picked.borrow().last().map(String::as_str),
+        Some("2"),
+        "{:?}",
+        picked.borrow()
+    );
+}
