@@ -45,7 +45,7 @@ mod unit;
 pub use config::{Problem, read as read_config};
 pub use hook::{RuntimeProvider, UseRuntime};
 pub use plugin::{Plugin, PluginCx};
-pub use process::{Exit, ExitWatch, LONGEST_LINE, OwnedChild, Program, output};
+pub use process::{Exit, ExitWatch, LONGEST_LINE, OwnedChild, Program, launch, output};
 #[cfg(feature = "pty")]
 pub use process::{Pty, start_pty};
 pub use runtime::{Active, GRACE, RunId, RunInfo, Runtime, UnitRef, Work};

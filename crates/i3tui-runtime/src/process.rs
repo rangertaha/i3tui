@@ -472,6 +472,36 @@ pub(crate) fn start(program: &Program, sink: &Sink, io: Io) -> io::Result<OwnedC
     Ok(owned)
 }
 
+/// Starts `program` and lets it go: its input and output closed, in a
+/// process group of its own, not owned, so it runs on after the app
+/// ends. For a launcher, whose picks outlive it.
+///
+/// # Errors
+///
+/// It didn't start.
+#[track_caller]
+pub fn launch(program: &Program) -> io::Result<()> {
+    i3tui_text::render::check_no_io("a program launched");
+    if program.command.trim().is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "no command"));
+    }
+    let mut command = Command::new(&program.command);
+    command
+        .args(&program.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(cwd) = &program.cwd {
+        command.current_dir(cwd);
+    }
+    for (key, value) in &program.env {
+        command.env(key, value);
+    }
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command.spawn().map(drop)
+}
+
 /// What a fixed program wrote, read whole up to `most` bytes, with how
 /// it ended. For a short command with set arguments, like `git status`.
 /// It's killed with its group if it runs past `within`.

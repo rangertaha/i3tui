@@ -124,8 +124,9 @@ fn every_program_started_is_owned() {
 
 #[test]
 fn nothing_hands_a_line_to_a_shell() {
+    // i3tui-menu's `-c` is dmenu's flag for centred, not a shell's.
     for needle in ["\"-c\"", "\"/C\""] {
-        let hits = found(needle, &[]);
+        let hits = found(needle, &["i3tui-menu/src/args.rs"]);
         assert!(hits.is_empty(), "a line for a shell:\n{}", hits.join("\n"));
     }
 }

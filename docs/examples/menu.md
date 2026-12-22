@@ -64,12 +64,12 @@ What you type is matched the way every i3tui finder matches, fzf's extended sear
 | mode | lists | a pick |
 |---|---|---|
 | `dmenu` | the lines on stdin | is printed |
-| `run` | the programs on `$PATH`, each once, sorted | runs by `sh -c`, apart from the menu: its input and output let go, in a process group of its own, so it lives on when the terminal closes |
+| `run` | the programs on `$PATH`, each once, sorted | runs apart from the menu: its input and output let go, in a process group of its own, so it lives on when the terminal closes |
 | `window` | the i3 or sway windows | focuses the window |
 
 Without `-show` or `-modi`, it starts in `dmenu` when stdin is a pipe and in `run` when it's a terminal. `-modi` gives the modes Tab goes through, and with a pipe it starts in `dmenu` if that's one of them. A `-show` not in `-modi` goes first. With one mode, Tab types the cursor's row in, as dmenu's does.
 
-In `run`, what you type with Alt+Enter is a command line: `firefox --private-window`.
+In `run`, what you type with Alt+Enter is a program and its arguments, split at spaces: `firefox --private-window`. No shell reads it, so quotes, pipes and `$HOME` reach the program as typed.
 
 ### The window mode
 

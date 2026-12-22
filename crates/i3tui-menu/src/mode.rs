@@ -4,7 +4,8 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::{self, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+
+use i3tui_runtime::{Program, launch};
 
 /// What was picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,21 +128,14 @@ impl Run {
         Self { path }
     }
 
-    /// The command a pick runs: `sh -c TEXT`, its input and output let
-    /// go and in a process group of its own, so the terminal closing as
-    /// the menu ends doesn't take it with it.
+    /// The program a pick runs: its first word, the rest its arguments,
+    /// split at spaces. Nothing reads it as a shell would: quotes, `|`
+    /// and `$HOME` reach the program as typed.
     #[must_use]
-    pub fn command(choice: &Choice) -> Command {
-        let mut command = Command::new("sh");
-        command
-            .arg("-c")
-            .arg(choice.text())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        command
+    pub fn program(choice: &Choice) -> Option<Program> {
+        let mut words = choice.text().split_whitespace();
+        let command = words.next()?;
+        Some(Program::new(command).args(words))
     }
 }
 
@@ -173,12 +167,10 @@ impl Mode for Run {
     }
 
     fn pick(&mut self, choice: &Choice) -> Result<Picked, String> {
-        if choice.text().trim().is_empty() {
+        let Some(program) = Self::program(choice) else {
             return Ok(Picked::Done);
-        }
-        Self::command(choice)
-            .spawn()
-            .map_err(|why| format!("{}: {why}", choice.text()))?;
+        };
+        launch(&program).map_err(|why| format!("{}: {why}", choice.text()))?;
         Ok(Picked::Done)
     }
 }
@@ -264,11 +256,12 @@ mod tests {
     }
 
     #[test]
-    fn run_runs_through_sh_apart() {
-        let command = Run::command(&Choice::Typed("firefox --private-window".into()));
-        assert_eq!(command.get_program(), "sh");
-        let args: Vec<_> = command.get_args().collect();
-        assert_eq!(args, ["-c", "firefox --private-window"]);
+    fn run_splits_a_line_at_spaces_and_no_shell_reads_it() {
+        let program = Run::program(&Choice::Typed("firefox  --private-window '$HOME'".into()));
+        let program = program.unwrap_or_else(|| Program::new(""));
+        assert_eq!(program.command, "firefox");
+        assert_eq!(program.args, ["--private-window", "'$HOME'"]);
+        assert!(Run::program(&Choice::Typed("  ".into())).is_none());
         let mut run = Run::with_path(OsString::new());
         assert_eq!(run.pick(&Choice::Typed("  ".into())), Ok(Picked::Done));
     }
