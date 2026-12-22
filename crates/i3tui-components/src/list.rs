@@ -28,6 +28,7 @@ pub struct ListItem {
     key: Option<Key>,
     marks: Vec<usize>,
     detail: Option<String>,
+    chip: Option<(String, Variant)>,
 }
 
 impl ListItem {
@@ -41,7 +42,16 @@ impl ListItem {
             key: None,
             marks: Vec::new(),
             detail: None,
+            chip: None,
         }
+    }
+
+    /// A word before its text on `variant`'s colour: a state, `running`
+    /// or `failed`. Every chip in a list is as wide as the widest.
+    #[must_use]
+    pub fn chip(mut self, word: impl Into<String>, variant: Variant) -> Self {
+        self.chip = Some((word.into(), variant));
+        self
     }
 
     /// A word or two at the right, muted: where the row is from, what
@@ -103,6 +113,10 @@ impl ListItem {
         if let Some(detail) = &self.detail {
             row["detail"] = json!(detail);
         }
+        if let Some((word, variant)) = &self.chip {
+            row["chip"] = json!(word);
+            row["chip_variant"] = json!(variant.name());
+        }
         row
     }
 }
@@ -115,6 +129,8 @@ fn item_schema() -> Value {
         { "key": "variant" },
         { "key": "marks" },
         { "key": "detail" },
+        { "key": "chip" },
+        { "key": "chip_variant" },
     ] })
 }
 
@@ -416,6 +432,8 @@ struct Line {
     badge_style: Style,
     /// Muted at the right, before the badge.
     detail: String,
+    /// A word before the text, on its colour.
+    chip: Option<(String, Style)>,
     arrow: Option<(&'static str, Style)>,
     /// A toggle's `on` or `off`, so the state reads without colour.
     word: Option<(&'static str, Style)>,
@@ -458,6 +476,8 @@ struct Body {
     thumb: Option<(u16, u16)>,
     band: Option<String>,
     numbers: u16,
+    /// How wide the widest chip is: none, 0.
+    chips: u16,
     /// The cells the rows keep while levels are open over them.
     collapsed: Option<u16>,
     /// The rows run up from the bottom.
@@ -536,6 +556,14 @@ impl Body {
         if let Some(checked) = line.checked {
             let mark = if checked { "[x] " } else { "[ ] " };
             x += write(c, (x, y), mark, 4, line.style);
+        }
+        if self.chips > 0 {
+            // Every row past the chips' column, one with none too.
+            if let Some((word, style)) = &line.chip {
+                let pad = " ".repeat(usize::from(self.chips.saturating_sub(width(word).get())));
+                write(c, (x, y), &format!(" {word}{pad} "), self.chips + 2, *style);
+            }
+            x = x.saturating_add(self.chips + 3);
         }
         let mut end = row.right();
         if let Some((arrow, style)) = line.arrow {
@@ -1413,6 +1441,15 @@ mod imp {
                     ground,
                     badge,
                     badge_style: skin.block(badge_colour),
+                    chip: row.cells.get("chip").and_then(Value::as_str).map(|word| {
+                        let colour = row
+                            .cells
+                            .get("chip_variant")
+                            .and_then(Value::as_str)
+                            .and_then(Variant::named)
+                            .map_or_else(|| skin.shade(), |v| skin.variant(v));
+                        (word.to_owned(), skin.block(colour))
+                    }),
                     detail: row
                         .cells
                         .get("detail")
@@ -1529,6 +1566,13 @@ mod imp {
                 fire(p.on_select.as_ref(), key);
             }
 
+            let chips = lines
+                .iter()
+                .flatten()
+                .filter_map(|line| line.chip.as_ref())
+                .map(|(word, _)| width(word).get())
+                .max()
+                .unwrap_or(0);
             let body = Body {
                 frame: outline,
                 header,
@@ -1536,6 +1580,7 @@ mod imp {
                 thumb,
                 band: tally,
                 numbers: digits,
+                chips,
                 collapsed,
                 from_bottom: p.from_bottom,
                 looks: Looks {

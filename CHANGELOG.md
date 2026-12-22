@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `ListItem::chip(word, variant)`: a word before a row's text on the variant's colour, every chip as wide as the widest.
 - The picker is drawn as components, as help is: its rows by the prompt, a pane's last screen or the row's lines beside them; a click picks a row or a tab, the wheel moves the row on.
 - Help is drawn as components: a Card for its prompt, a List for its rows, the tab strip, a preview beside them. A click picks a row or a tab, the wheel moves the row on, and `client.selected` still colours the row you're on.
 - `ListItem::detail(text)`: a word or two at a row's right, muted, giving way on a narrow row.

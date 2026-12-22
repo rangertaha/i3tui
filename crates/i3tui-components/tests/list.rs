@@ -231,3 +231,32 @@ fn from_the_bottom_a_click_picks_the_row_drawn_there() {
     t.frame();
     assert_eq!(*picked.borrow(), ["1"], "{}", t.screen());
 }
+
+/// A chip is a word before the text on its variant's colour; the texts
+/// of every row line up past the widest chip.
+#[test]
+fn a_chip_sits_before_the_text_and_the_texts_line_up() {
+    use i3tui_components::ListItem;
+    use i3tui_theme::Variant;
+    let list = List::new([
+        ListItem::new("web").chip("running", Variant::Success),
+        ListItem::new("db").chip("off", Variant::Danger),
+        ListItem::new("cache"),
+    ])
+    .border(i3tui_components::Border::None);
+    let mut t = app(list, 30, 4);
+    t.frame();
+    let at =
+        |word: &str| find_on_screen(&t, word).unwrap_or_else(|| panic!("{word}: {}", t.screen()));
+    let ((run_x, y), (web_x, _), (db_x, _), (cache_x, _)) =
+        (at("running"), at("web"), at("db"), at("cache"));
+    assert!(run_x < web_x, "the chip first:\n{}", t.screen());
+    assert_eq!(
+        (web_x, db_x),
+        (cache_x, cache_x),
+        "lined up:\n{}",
+        t.screen()
+    );
+    let buf = t.buffer();
+    assert_ne!(buf[(run_x, y)].bg, buf[(web_x, y)].bg, "on its colour");
+}
