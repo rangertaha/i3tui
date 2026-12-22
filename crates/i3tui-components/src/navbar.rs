@@ -7,6 +7,7 @@ use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 
 use crate::base::{Common, Slot, common_options};
+use i3tui_kernel::KeyAction;
 
 /// The app's name, links to its main views and content at the right, on
 /// one shaded row. Below its collapse breakpoint the links fold into a
@@ -34,6 +35,16 @@ impl Default for Navbar {
 }
 
 impl Navbar {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j", "Down"], "the link below, in the folded menu"),
+        KeyAction::new("prev", &["k", "Up"], "the link above, in the folded menu"),
+        KeyAction::new("first", &["Home"], "the first link"),
+        KeyAction::new("last", &["End", "G"], "the last link"),
+        KeyAction::new("go", &["Enter", "Space"], "go to it"),
+        KeyAction::new("link", &["g 1-9"], "the link at that place"),
+    ];
+
     /// An empty bar.
     #[must_use]
     pub fn new() -> Self {
@@ -127,6 +138,8 @@ mod imp {
 
     impl Component for Navbar {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Navbar::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

@@ -5,6 +5,7 @@ use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
 use crate::form::Field;
+use i3tui_kernel::KeyAction;
 
 /// A yes or no box.
 #[derive(Clone)]
@@ -37,6 +38,10 @@ impl CheckProps {
 }
 
 impl Check {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] =
+        &[KeyAction::new("toggle", &["Space"], "tick or untick it")];
+
     /// A box labelled `label`, ticked when `on`.
     #[must_use]
     pub fn new(label: &str, on: bool) -> Self {
@@ -91,6 +96,10 @@ pub struct Switch {
 }
 
 impl Switch {
+    /// What it does from the keyboard, and with which keys: a check's,
+    /// remapped under `[keys.check]`.
+    pub const KEYS: &'static [KeyAction] = Check::KEYS;
+
     /// A toggle labelled `label`, on when `on`.
     #[must_use]
     pub fn new(label: &str, on: bool) -> Self {
@@ -147,6 +156,15 @@ struct RadioProps {
 }
 
 impl Radio {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j", "Down", "l", "Right"], "the option after"),
+        KeyAction::new("prev", &["k", "Up", "h", "Left"], "the option before"),
+        KeyAction::new("first", &["Home"], "the first option"),
+        KeyAction::new("last", &["End", "G"], "the last option"),
+        KeyAction::new("choose", &["Space"], "choose it"),
+    ];
+
     /// One choice per label.
     #[must_use]
     pub fn new<'a>(labels: impl IntoIterator<Item = &'a str>) -> Self {
@@ -224,6 +242,8 @@ mod imp {
     impl Component for Check {
         type Props = CheckProps;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Check::KEYS;
+
         fn render(&self, cx: &mut Cx, p: &CheckProps) -> Element {
             let skin = Skin::of(cx);
             let on = crate::base::use_follow_remote(cx, &p.on, serde_json::Value::as_bool);
@@ -279,6 +299,8 @@ mod imp {
 
     impl Component for Radio {
         type Props = RadioProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Radio::KEYS;
 
         fn render(&self, cx: &mut Cx, p: &RadioProps) -> Element {
             let skin = Skin::of(cx);

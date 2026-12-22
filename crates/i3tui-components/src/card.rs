@@ -12,6 +12,7 @@ use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
 use crate::base::{Common, Fill, Outline, Shrink, Slot, common_options, write, write_fit};
+use i3tui_kernel::KeyAction;
 use i3tui_text::cells::width;
 
 /// A card's lines.
@@ -92,6 +93,13 @@ impl Default for Card {
 }
 
 impl Card {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new(
+        "press",
+        &["Enter"],
+        "press it, when it has an on_press",
+    )];
+
     /// An empty card with plain lines.
     #[must_use]
     pub fn new() -> Self {
@@ -565,6 +573,8 @@ mod imp {
 
     impl Component for Card {
         type Props = Given;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Card::KEYS;
 
         fn render(&self, cx: &mut Cx, p: &Given) -> Element {
             let skin = Skin::of(cx);

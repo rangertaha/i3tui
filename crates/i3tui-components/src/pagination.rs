@@ -6,6 +6,7 @@ use i3tui_layout::Breakpoint;
 use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
+use i3tui_kernel::KeyAction;
 
 /// Page numbers with previous and next, for results split into pages or
 /// the steps of a wizard.
@@ -26,6 +27,14 @@ struct Props {
 }
 
 impl Pagination {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("prev", &["h", "Left"], "the page before"),
+        KeyAction::new("next", &["l", "Right"], "the page after"),
+        KeyAction::new("first", &["Home", "g g"], "the first page"),
+        KeyAction::new("last", &["End", "G"], "the last page"),
+    ];
+
     /// `pages` pages, on the first.
     #[must_use]
     pub fn new(pages: usize) -> Self {
@@ -145,6 +154,8 @@ mod imp {
 
     impl Component for Pagination {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Pagination::KEYS;
 
         fn render(&self, cx: &mut Cx, props: &Props) -> Element {
             let skin = Skin::of(cx);

@@ -11,6 +11,7 @@ use i3tui_kernel::{Coalesce, Element, element};
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
+use i3tui_kernel::KeyAction;
 
 /// Whether a timer is running.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -109,6 +110,15 @@ struct Props {
 }
 
 impl Timer {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("toggle", &["Space"], "start or pause it"),
+        KeyAction::new("restart", &["r"], "start it again"),
+        KeyAction::new("more", &["+", "="], "more time, counting down"),
+        KeyAction::new("less", &["-"], "less time, counting down"),
+        KeyAction::new("lap", &["l"], "a lap, counting up"),
+    ];
+
     fn with(way: Way) -> Self {
         Self {
             props: Props {
@@ -275,6 +285,8 @@ mod imp {
 
     impl Component for Timer {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Timer::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

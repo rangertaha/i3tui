@@ -11,6 +11,7 @@ use i3tui_theme::Variant;
 
 use crate::base::{Common, Slot, common_options};
 use crate::layer::Placement;
+use i3tui_kernel::KeyAction;
 
 /// A line or two about what the pointer rests on or what has focus.
 /// Give it to a target with [`WithTooltip::tooltip`].
@@ -27,6 +28,9 @@ pub struct Tooltip {
 }
 
 impl Tooltip {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new("close", &["Esc"], "hide it")];
+
     /// A tooltip whose first line is `text`.
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
@@ -97,7 +101,7 @@ pub trait WithTooltip: Into<Element> {
     /// This, with `tip` shown next to it.
     fn tooltip(self, tip: Tooltip) -> Element {
         element(
-            imp::Tipped,
+            imp::Tooltip,
             TipProps {
                 target: Slot::new(vec![self.into()]),
                 tip,
@@ -164,6 +168,16 @@ struct PopProps {
 }
 
 impl Popover {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new(
+            "open",
+            &["Enter", "Space"],
+            "open or close it, when it opens on a click",
+        ),
+        KeyAction::new("close", &["Esc"], "close it"),
+    ];
+
     /// A closed popover titled `title`.
     #[must_use]
     pub fn new(title: impl Into<String>) -> Self {
@@ -306,10 +320,12 @@ mod imp {
         now >= start + delay
     }
 
-    pub(super) struct Tipped;
+    pub(super) struct Tooltip;
 
-    impl Component for Tipped {
+    impl Component for Tooltip {
         type Props = TipProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Tooltip::KEYS;
 
         fn render(&self, cx: &mut Cx, p: &TipProps) -> Element {
             let skin = Skin::of(cx);
@@ -378,6 +394,8 @@ mod imp {
 
     impl Component for Popover {
         type Props = PopProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Popover::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &PopProps) -> Element {

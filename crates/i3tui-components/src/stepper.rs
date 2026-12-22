@@ -7,6 +7,7 @@ use i3tui_kernel::{Callback, Element, element};
 
 use crate::base::{Common, common_options};
 use crate::field::FieldError;
+use i3tui_kernel::KeyAction;
 
 /// A check of a whole step, past its fields' own.
 type StepCheck = Rc<dyn Fn() -> Result<(), String>>;
@@ -130,6 +131,13 @@ impl Default for Stepper {
 }
 
 impl Stepper {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["Enter"], "the next step, or finish on the last"),
+        KeyAction::new("finish", &["Ctrl-s"], "finish, on the last step"),
+        KeyAction::new("cancel", &["Esc"], "cancel"),
+    ];
+
     /// A stepper with no steps.
     #[must_use]
     pub fn new() -> Self {
@@ -232,6 +240,8 @@ mod imp {
 
     impl Component for Stepper {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Stepper::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

@@ -9,6 +9,7 @@ use ratatui_core::style::{Modifier, Style};
 
 use crate::base::{Common, common_options};
 use crate::form::Field;
+use i3tui_kernel::KeyAction;
 
 /// A slider for a number between a least and a most.
 #[derive(Clone)]
@@ -31,6 +32,16 @@ struct Props {
 }
 
 impl Range {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("less", &["h", "Left"], "a step down"),
+        KeyAction::new("more", &["l", "Right"], "a step up"),
+        KeyAction::new("less-10", &["PageDown"], "ten steps down"),
+        KeyAction::new("more-10", &["PageUp"], "ten steps up"),
+        KeyAction::new("least", &["Home"], "the least"),
+        KeyAction::new("most", &["End", "G"], "the most"),
+    ];
+
     /// A slider from the least to the most of `bounds`. A NaN least is
     /// 0, a NaN most the least, and an infinity the largest finite
     /// number.
@@ -192,6 +203,8 @@ mod imp {
 
     impl Component for Range {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Range::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

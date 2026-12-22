@@ -21,6 +21,7 @@ use crate::card::Border;
 use crate::date_picker::{Date, DateTime};
 use crate::plot::{Broadcast, Given};
 use crate::rows::{Feed, on_channel};
+use i3tui_kernel::KeyAction;
 
 /// The view a calendar shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -231,6 +232,27 @@ struct Props {
 }
 
 impl Calendar {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("left", &["h", "Left"], "the day before"),
+        KeyAction::new("right", &["l", "Right"], "the day after"),
+        KeyAction::new("down", &["j", "Down"], "a week on, or the next event"),
+        KeyAction::new("up", &["k", "Up"], "a week back, or the event before"),
+        KeyAction::new(
+            "month-back",
+            &["H"],
+            "a month back, a week in the week view",
+        ),
+        KeyAction::new("month-on", &["L"], "a month on, a week in the week view"),
+        KeyAction::new("today", &["t"], "today"),
+        KeyAction::new("month", &["m"], "the month"),
+        KeyAction::new("week", &["w"], "the week"),
+        KeyAction::new("agenda", &["a"], "the agenda"),
+        KeyAction::new("view", &["v"], "the next view"),
+        KeyAction::new("open", &["Enter"], "open the event, or the day's events"),
+        KeyAction::new("close", &["Esc"], "close what's open"),
+    ];
+
     fn of(view: View) -> Self {
         Self {
             events: Vec::new(),
@@ -711,6 +733,8 @@ mod imp {
 
     impl Component for Calendar {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Calendar::KEYS;
 
         #[allow(
             clippy::too_many_lines,

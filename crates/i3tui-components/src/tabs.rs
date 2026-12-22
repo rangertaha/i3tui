@@ -6,6 +6,7 @@ use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 
 use crate::base::{Common, Slot, common_options};
+use i3tui_kernel::KeyAction;
 
 /// How the tab row looks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -96,6 +97,27 @@ macro_rules! row_options {
 }
 
 impl Tabs {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("prev", &["h", "Left"], "the tab before, tabs in a row"),
+        KeyAction::new("next", &["l", "Right"], "the tab after, tabs in a row"),
+        KeyAction::new("up", &["k", "Up"], "the tab above, tabs down the side"),
+        KeyAction::new("down", &["j", "Down"], "the tab below, tabs down the side"),
+        KeyAction::new("first", &["Home"], "the first tab"),
+        KeyAction::new("last", &["End", "G"], "the last tab"),
+        KeyAction::new(
+            "next-tab",
+            &["Ctrl-PageDown", "g t"],
+            "the next tab, from inside it",
+        ),
+        KeyAction::new(
+            "prev-tab",
+            &["Ctrl-PageUp", "g T"],
+            "the tab before, from inside it",
+        ),
+        KeyAction::new("pick", &["1-9"], "the tab at that place"),
+    ];
+
     /// No tabs yet.
     #[must_use]
     pub fn new() -> Self {
@@ -168,6 +190,27 @@ struct NavProps {
 }
 
 impl Nav {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("prev", &["h", "Left"], "the tab before, tabs in a row"),
+        KeyAction::new("next", &["l", "Right"], "the tab after, tabs in a row"),
+        KeyAction::new("up", &["k", "Up"], "the tab above, tabs down the side"),
+        KeyAction::new("down", &["j", "Down"], "the tab below, tabs down the side"),
+        KeyAction::new("first", &["Home"], "the first tab"),
+        KeyAction::new("last", &["End", "G"], "the last tab"),
+        KeyAction::new(
+            "next-tab",
+            &["Ctrl-PageDown", "g t"],
+            "the next tab, from inside it",
+        ),
+        KeyAction::new(
+            "prev-tab",
+            &["Ctrl-PageUp", "g T"],
+            "the tab before, from inside it",
+        ),
+        KeyAction::new("pick", &["1-9"], "the tab at that place"),
+    ];
+
     /// One tab per label.
     #[must_use]
     pub fn new(labels: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -511,6 +554,8 @@ mod imp {
     impl Component for Tabs {
         type Props = TabsProps;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Tabs::KEYS;
+
         fn render(&self, cx: &mut Cx, p: &TabsProps) -> Element {
             let skin = Skin::of(cx);
             let n = p.labels.len();
@@ -575,6 +620,8 @@ mod imp {
 
     impl Component for Nav {
         type Props = NavProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Nav::KEYS;
 
         fn render(&self, cx: &mut Cx, p: &NavProps) -> Element {
             let skin = Skin::of(cx);
