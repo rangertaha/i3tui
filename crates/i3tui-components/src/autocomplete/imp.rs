@@ -12,7 +12,7 @@ use i3tui_text::Editor;
 use serde_json::{Value, json};
 
 use super::{Answered, Props, Reply, Tell};
-use crate::base::{Cap, Column, Flow, Shared, Skin, clicked, use_follow_remote};
+use crate::base::{Cap, Column, Flow, Grow, Shared, Skin, Strip, clicked, use_follow_remote};
 use crate::card::Border;
 use crate::field::{Dress, FieldCx, TextLine, dress, is_ctrl, press, use_field};
 use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
@@ -169,6 +169,8 @@ struct Ctl {
     answers: StreamSender<Answered>,
     out: Option<SourceRef>,
     tell: Tell,
+    /// The chip the keys are on, none while they're in the text.
+    chip_at: State<Option<usize>>,
 }
 
 impl Ctl {
@@ -317,10 +319,60 @@ impl Ctl {
             self.choose(now);
         }
     }
+
+    /// The `×`: no value, nothing typed.
+    fn clear(&self) {
+        self.ed.borrow_mut().clear();
+        self.dirty.set(false);
+        self.cursor.set(None);
+        self.chip_at.set(None);
+        if self.p.multiple {
+            if !self.values.get().is_empty() {
+                self.choose(Vec::new());
+            }
+        } else {
+            self.change(Vec::new());
+        }
+        self.bump();
+    }
+
+    /// Whether the `×` shows: there's something to clear.
+    fn clears(&self) -> bool {
+        self.p.clearable && (!self.values.get().is_empty() || !self.text().is_empty())
+    }
+}
+
+/// A key while the keys are on chip `i` of `len`.
+fn on_chip(ctl: &Ctl, i: usize, len: usize, key: &KeyEvent) -> Handled {
+    match key.code {
+        KeyCode::Left => ctl.chip_at.set(Some(i.saturating_sub(1))),
+        KeyCode::Right => ctl.chip_at.set((i + 1 < len).then_some(i + 1)),
+        KeyCode::Delete | KeyCode::Backspace => {
+            ctl.remove(i);
+            let left = len - 1;
+            ctl.chip_at.set((left > 0).then(|| i.min(left - 1)));
+        }
+        KeyCode::Tab | KeyCode::BackTab => {
+            ctl.chip_at.set(None);
+            return Handled::No;
+        }
+        KeyCode::Esc => ctl.chip_at.set(None),
+        // A character or anything else goes back to the text.
+        _ => {
+            ctl.chip_at.set(None);
+            return type_in(ctl, key);
+        }
+    }
+    ctl.bump();
+    Handled::Yes
 }
 
 /// What it does with a key, `on` the option the arrows are on.
 fn on_key(ctl: &Ctl, list: &[Listed], on: Option<usize>, above: bool, key: &KeyEvent) -> Handled {
+    let len = ctl.values.get().len();
+    if let Some(i) = ctl.chip_at.get().filter(|i| ctl.p.multiple && *i < len) {
+        return on_chip(ctl, i, len, key);
+    }
     let open = ctl.open.get();
     let forward = match key.code {
         KeyCode::Down if key.mods.is_empty() => Some(onward(above, true)),
@@ -366,6 +418,17 @@ fn on_key(ctl: &Ctl, list: &[Listed], on: Option<usize>, above: bool, key: &KeyE
             }
             ctl.open.set(false);
             Handled::No
+        }
+        KeyCode::Left
+            if key.mods.is_empty()
+                && ctl.p.multiple
+                && len > 0
+                && ctl.ed.borrow().cursor().1 == 0 =>
+        {
+            ctl.open.set(false);
+            ctl.chip_at.set(Some(len - 1));
+            ctl.bump();
+            Handled::Yes
         }
         KeyCode::Backspace if key.mods.is_empty() && ctl.p.multiple && ctl.text().is_empty() => {
             let n = ctl.values.get().len();
@@ -418,22 +481,27 @@ fn field_box(skin: &Skin, ctl: &Ctl, field: &FieldCx, left: Shared<Scroll>) -> E
         style: skin.text(),
         muted: skin.muted(),
         bar: skin.ink(skin.glow()),
-        right: "▾".into(),
+        right: if ctl.clears() { "× ▾" } else { "▾" }.into(),
         left,
     };
+    let line = clear_on_click(Element::from(line), ctl);
     let inside = if p.multiple {
+        let here = ctl.chip_at.get();
         let mut row: Vec<Element> = now
             .iter()
             .enumerate()
             .map(|(i, tag)| {
                 let ctl = ctl.clone();
-                clicked(chip(skin, tag, false, false, true), move || ctl.remove(i))
+                let chip = chip(skin, tag, here == Some(i), false, true);
+                clicked(chip, move || ctl.remove(i))
             })
             .collect();
-        row.push(line.into());
+        // The text takes the rest of the row, so its `×` and `▾` sit at
+        // the right end.
+        row.push(line.hint(Grow));
         Flow::row(1).wrap().of(row)
     } else {
-        line.into()
+        line
     };
     let label = field.label(p.label.as_deref());
     dress(
@@ -448,6 +516,27 @@ fn field_box(skin: &Skin, ctl: &Ctl, field: &FieldCx, left: Shared<Scroll>) -> E
         },
         inside,
     )
+}
+
+/// The text line, a click on its `×` clearing the field.
+fn clear_on_click(line: Element, ctl: &Ctl) -> Element {
+    if !ctl.clears() {
+        return line;
+    }
+    let ctl = ctl.clone();
+    line.on_click(move |mouse: &MouseEvent| {
+        let Some((x, _)) = mouse.local() else {
+            return Handled::No;
+        };
+        // `× ▾` at the right end: the `×` three cells in, a cell either
+        // side of it taken too.
+        let w = mouse.area.width;
+        if mouse.kind != MouseKind::Down || x + 4 < w || x + 2 > w {
+            return Handled::No;
+        }
+        ctl.clear();
+        Handled::Yes
+    })
 }
 
 /// The open list, under the field or over it.
@@ -498,14 +587,33 @@ fn list_float(skin: &Skin, ctl: &Ctl, open: &Open) -> Floating {
             }
             Handled::Yes
         });
-    let place = Place {
-        anchor: Anchor::Beside(open.field_at, Placement::Below),
-        width: Want::Cells(open.field_at.width.max(10)),
-        height: Want::Measure(10),
+    // Below `Sm`, as Select's: across the screen, what's typed over it.
+    let small = skin.bp < Breakpoint::Sm;
+    let (el, place) = if small {
+        let label = ctl.p.label.clone().unwrap_or_default();
+        let typed = ctl.text();
+        let head = Strip::new().fit(label, skin.text().patch(crate::base::bold()));
+        let search = Strip::new().fit(
+            if typed.is_empty() { "_".into() } else { typed },
+            skin.text(),
+        );
+        let place = Place {
+            anchor: Anchor::Center,
+            width: Want::Fill,
+            height: Want::Measure(u16::MAX),
+        };
+        (Column::of([head.into(), search.into(), el]), place)
+    } else {
+        let place = Place {
+            anchor: Anchor::Beside(open.field_at, Placement::Below),
+            width: Want::Cells(open.field_at.width.max(10)),
+            height: Want::Measure(10),
+        };
+        (el, place)
     };
     let mut floating = Floating::new(panel(skin, skin.glow(), el), place);
     floating.backdrop = true;
-    floating.dim = false;
+    floating.dim = small;
     let away = ctl.clone();
     floating.on_backdrop = Some(Callback::new(move |()| away.commit()));
     floating
@@ -546,6 +654,7 @@ impl Component for Autocomplete {
         let open = cx.use_state(|| false);
         let cursor = cx.use_state(|| None::<usize>);
         let dirty = cx.use_state(|| false);
+        let chip_at = cx.use_state(|| None::<usize>);
         let asked = cx.use_state(|| (0u64, String::new()));
         let answer = cx.use_state(|| None::<Answered>);
         let shown = cx.use_ref(Vec::<String>::new);
@@ -585,6 +694,7 @@ impl Component for Autocomplete {
                 p: props,
                 sender: p.report.sender(cx),
             },
+            chip_at,
         };
         follow_value(&ctl, &shown, field.focused);
         let waiting =
@@ -648,7 +758,7 @@ fn taking(
     Element::from(Stack::new().child(boxed))
         .part(FIELD)
         .focusable(true)
-        .typing(true)
+        .typing(ctl.chip_at.get().is_none())
         .on_key(move |key: &KeyEvent| on_key(&keys, &list, on, above, key))
         .on_click(move |mouse: &MouseEvent| {
             if mouse.kind != MouseKind::Down {

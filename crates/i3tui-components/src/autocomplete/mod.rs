@@ -57,6 +57,8 @@ pub struct Autocomplete {
     common: Common,
 }
 
+// Each bool is an option of its own, off or on, as the builder sets it.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone)]
 struct Props {
     options: Vec<Suggestion>,
@@ -64,6 +66,7 @@ struct Props {
     multiple: bool,
     free_solo: bool,
     loading: bool,
+    clearable: bool,
     matcher: Matcher,
     label: Option<String>,
     placeholder: String,
@@ -90,6 +93,7 @@ impl PartialEq for Props {
             && self.multiple == o.multiple
             && self.free_solo == o.free_solo
             && self.loading == o.loading
+            && self.clearable == o.clearable
             && self.matcher == o.matcher
             && self.label == o.label
             && self.placeholder == o.placeholder
@@ -118,7 +122,14 @@ impl Autocomplete {
             &["Backspace"],
             "remove the last chip, nothing typed",
         ),
-        KeyAction::new("close", &["Esc"], "close the list"),
+        KeyAction::new(
+            "left",
+            &["Left"],
+            "to the chips from the start of the text, or the chip before",
+        ),
+        KeyAction::new("right", &["Right"], "the chip after, on the chips"),
+        KeyAction::new("remove", &["Delete"], "remove the chip, on the chips"),
+        KeyAction::new("close", &["Esc"], "close the list, or back from the chips"),
     ];
 
     /// A field offering `options`, nothing chosen.
@@ -135,6 +146,7 @@ impl Autocomplete {
                 multiple: false,
                 free_solo: false,
                 loading: false,
+                clearable: true,
                 matcher: Matcher::Fuzzy,
                 label: None,
                 placeholder: String::new(),
@@ -188,6 +200,14 @@ impl Autocomplete {
     #[must_use]
     pub fn multiple(mut self, multiple: bool) -> Self {
         self.props.multiple = multiple;
+        self
+    }
+
+    /// A `×` at the right while there's a value or text, a click on it
+    /// clearing both. On by default.
+    #[must_use]
+    pub fn clearable(mut self, clearable: bool) -> Self {
+        self.props.clearable = clearable;
         self
     }
 

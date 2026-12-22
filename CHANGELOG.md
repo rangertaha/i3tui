@@ -97,6 +97,7 @@
 
 ### Changes
 
+- Autocomplete: a `×` clears it (`.clearable(false)` to leave it out), `Left` from the start of the text goes to the chips to move along and `Delete` them, and below `Sm` the list goes across the screen as a Select's does. Its keys gained `left`, `right` and `remove`.
 - vt100 is used without its `std` feature, so a terminal's title (or any OSC string) never ended is held to 1024 bytes instead of growing without end. An app depending on vt100 with `std` itself still gets it.
 - FDC3: `Agent::set_starting_channels` starts over with a config's channels when it's read again: taken at once unless the user channels are the host's own, else what a reset goes back to.
 - FDC3: a handler can say why it has no result, `Client::reject`, the `error` field of `intentResultRequest` (an i3tui addition) or `error` in `fdc3.result`; the raiser hears it as its `raiseIntentResultResponse`'s error. `IntentResultRequest` has a new field, `error`.

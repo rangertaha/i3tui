@@ -79,7 +79,19 @@ fn listed(t: &TestApp) -> String {
 #[test]
 fn it_names_its_keys() {
     let names: Vec<&str> = Autocomplete::KEYS.iter().map(|k| k.action).collect();
-    assert_eq!(names, ["pick", "next", "prev", "remove-last", "close"]);
+    assert_eq!(
+        names,
+        [
+            "pick",
+            "next",
+            "prev",
+            "remove-last",
+            "left",
+            "right",
+            "remove",
+            "close"
+        ]
+    );
 }
 
 /// Typing filters fuzzily, with the matched letters lit, and Enter picks
@@ -465,4 +477,115 @@ fn options_from_a_source_are_asked_as_you_type() {
         Some("car")
     );
     rt.stop_all();
+}
+
+/// The `×` shows while there's something to clear, and a click on it
+/// clears the value and what's typed.
+#[test]
+fn the_cross_clears_it() {
+    let heard = Heard::default();
+    let mut t = focused(heard.on(Autocomplete::new(FRUIT).value("pear")));
+    assert!(t.screen().contains("× ▾"), "{}", t.screen());
+    let (x, y) = at(&t, "×").unwrap();
+    t.click(x, y);
+    t.frame();
+    assert_eq!(heard.last().as_deref(), Some("change "));
+    assert!(!t.screen().contains("pear"), "{}", t.screen());
+    assert!(!t.screen().contains('×'), "nothing left to clear");
+    // Not clearable: no `×`.
+    let t = focused(Autocomplete::new(FRUIT).value("pear").clearable(false));
+    assert!(!t.screen().contains('×'), "{}", t.screen());
+}
+
+/// Several: the cross clears every chip.
+#[test]
+fn the_cross_clears_the_chips() {
+    let heard = Heard::default();
+    let mut t = focused(
+        heard.on(Autocomplete::new(FRUIT)
+            .multiple(true)
+            .values(["pear", "plum"])),
+    );
+    t.press(KeyCode::Esc);
+    t.frame();
+    let (x, y) = at(&t, "×").unwrap();
+    t.click(x, y);
+    t.frame();
+    assert_eq!(heard.last().as_deref(), Some("choose "));
+}
+
+/// Left from the start of the text goes to the chips; Left and Right
+/// move along them, Delete removes the one it's on, Esc goes back.
+#[test]
+fn the_keys_move_along_the_chips() {
+    let heard = Heard::default();
+    let auto = Autocomplete::new(FRUIT)
+        .multiple(true)
+        .values(["apple", "pear", "plum"]);
+    let mut t = focused(heard.on(auto));
+    t.press(KeyCode::Esc);
+    t.press(KeyCode::Left);
+    t.frame();
+    assert!(
+        t.screen().contains(" plum x "),
+        "on the last: {}",
+        t.screen()
+    );
+    t.press(KeyCode::Left);
+    t.frame();
+    assert!(t.screen().contains(" pear x "), "{}", t.screen());
+    t.press(KeyCode::Delete);
+    t.frame();
+    assert_eq!(heard.last().as_deref(), Some("choose apple,plum"));
+    assert!(
+        t.screen().contains(" plum x "),
+        "the next moves in: {}",
+        t.screen()
+    );
+    t.press(KeyCode::Right);
+    t.press(KeyCode::Right);
+    t.frame();
+    assert!(
+        !t.screen().contains(" x "),
+        "back in the text: {}",
+        t.screen()
+    );
+    // Typing on a chip types into the text.
+    t.press(KeyCode::Left);
+    t.type_text("b");
+    t.frame();
+    assert!(!t.screen().contains(" plum x "), "{}", t.screen());
+    assert!(
+        t.screen().contains("banana"),
+        "the list for b: {}",
+        t.screen()
+    );
+}
+
+/// Below `Sm` the list goes across the screen, what's typed over it.
+#[test]
+fn on_a_small_screen_the_list_goes_across() {
+    let auto = Autocomplete::new(FRUIT).label("Fruit");
+    let mut t = app(auto, 30, 14);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.type_text("p");
+    t.frame();
+    let screen = t.screen();
+    let rows: Vec<&str> = screen.lines().collect();
+    // The panel's edges at the screen's.
+    let wide = rows
+        .iter()
+        .any(|r| r.starts_with("▏ pear") && r.trim_end().ends_with('▕'));
+    assert!(wide, "{}", t.screen());
+    assert!(
+        rows.iter().any(|r| r.starts_with("▏ Fruit")),
+        "{}",
+        t.screen()
+    );
+    assert!(
+        rows.iter().any(|r| r.starts_with("▏ p ")),
+        "what's typed: {}",
+        t.screen()
+    );
 }

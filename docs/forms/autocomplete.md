@@ -61,7 +61,7 @@ would run: git x
 
 ## Several
 
-With `.multiple(true)` each pick is a chip in the field, drawn as a [Tag input](tag-input.md)'s chips are. The list stays open, each option with a tick, and picking a ticked one takes it away. `Backspace` with nothing typed removes the last chip, and a click on a chip removes it. With `.free_solo(true)` too, `Enter` makes a chip of what's typed.
+With `.multiple(true)` each pick is a chip in the field, drawn as a [Tag input](tag-input.md)'s chips are. The list stays open, each option with a tick, and picking a ticked one takes it away. `Backspace` with nothing typed removes the last chip, and a click on a chip removes it. `Left` at the start of the text goes to the chips: `Left` and `Right` move along them, `Delete` or `Backspace` removes the one it's on, and `Esc`, or `Right` past the last, goes back to the text. With `.free_solo(true)` too, `Enter` makes a chip of what's typed.
 
 ```text
 Regions
@@ -120,6 +120,7 @@ An option made with `Suggestion::new(name).group(heading)` is listed under its h
 | `.values(vs)` | `impl IntoIterator<Item = impl Into<String>>` | none | the chips, when it's multiple |
 | `.multiple(b)` | `bool` | `false` | several, each a chip |
 | `.free_solo(b)` | `bool` | `false` | whatever is typed can be the value |
+| `.clearable(b)` | `bool` | `true` | a `×` at the right while there's a value or text; a click on it clears both |
 | `.matcher(m)` | `Matcher` | `Fuzzy` | `Fuzzy`, `Prefix` or `Contains` |
 | `.load(f)` | `Fn(&str, Reply)` | none | asks code for the options of each query |
 | `.source(name)` | `impl Into<String>` | none | asks the runtime's source for them |
@@ -135,7 +136,7 @@ A host sets its value by id (see [the contract](../extend/contract.md#values)): 
 
 ## Responsive
 
-The list opens under the field, as wide as it, or over it when there's no room below, the best match then next to the field. The field is as wide as its column, and stops at 40 columns from `Md` outside a Form. Notes beside the options show from `Lg`.
+The list opens under the field, as wide as it, or over it when there's no room below, the best match then next to the field. Below `Sm` it goes across the screen instead, as a Select's does, the label and what's typed over it. The field is as wide as its column, and stops at 40 columns from `Md` outside a Form. Notes beside the options show from `Lg`.
 
 ## Keys
 
@@ -146,7 +147,10 @@ The list opens under the field, as wide as it, or over it when there's no room b
 | `Up`, `Ctrl+p` | the option above; free solo, from the first back to what's typed |
 | `Enter` | pick the option, or take what's typed |
 | `Backspace` | a letter back; with none, the last chip, when it's multiple |
-| `Esc` | close the list, nothing changed |
+| `Left` | at the start of the text, to the chips; on them, the chip before |
+| `Right` | on the chips, the chip after, or back to the text past the last |
+| `Delete` | on the chips, remove the one it's on |
+| `Esc` | close the list, nothing changed; on the chips, back to the text |
 | `Tab` | take what's typed, and go on |
 
 <!-- actions: Autocomplete -->
@@ -158,7 +162,10 @@ The list opens under the field, as wide as it, or over it when there's no room b
 | `next` | `Down`, `Ctrl-n` | open the list, or the option below |
 | `prev` | `Up`, `Ctrl-p` | the option above |
 | `remove-last` | `Backspace` | remove the last chip, nothing typed |
-| `close` | `Esc` | close the list |
+| `left` | `Left` | to the chips from the start of the text, or the chip before |
+| `right` | `Right` | the chip after, on the chips |
+| `remove` | `Delete` | remove the chip, on the chips |
+| `close` | `Esc` | close the list, or back from the chips |
 <!-- /actions -->
 
 ## Events
@@ -174,8 +181,3 @@ Each also goes to `on_event`, as `change`, `choose` and `select`.
 ## Accessibility
 
 No meaning rests on colour alone: the option the arrows are on is bold on its own ground, reversed with `NO_COLOR`, the matched letters are bold as well as lit, a group's heading is bold, and a pick when it's multiple has a `[x]`. With `NO_COLOR` the chips are bracketed.
-
-:::{admonition} Not built yet
-:class: planned
-A clear button in the field, chips reached with `Left` and removed with `Delete` as a Tag input's are, and the full-width list a Select has below `Sm` aren't built yet.
-:::
