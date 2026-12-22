@@ -1200,6 +1200,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-fdc3-agent"
+version = "0.1.0"
+dependencies = [
+ "i3tui-fdc3",
+ "i3tui-runtime",
+ "i3tui-text",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "i3tui-kernel"
 version = "0.1.0"
 dependencies = [

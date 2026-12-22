@@ -1,0 +1,34 @@
+[package]
+name = "i3tui-fdc3-agent"
+description = "The desktop-wide FDC3 agent for i3tui, a framework for responsive terminal interfaces: the i3tui-fdc3 daemon on a unix socket, its apps started from the app directory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/i3tui-fdc3-agent"
+keywords = ["tui", "fdc3", "finance", "interop", "daemon"]
+categories = ["command-line-interface"]
+
+[[bin]]
+name = "i3tui-fdc3"
+path = "src/main.rs"
+
+[dependencies]
+# The agent, its wire and its client, without the kernel.
+i3tui-fdc3.workspace = true
+# An app the directory starts, as a path and its arguments, never a
+# shell line.
+i3tui-runtime.workspace = true
+# The one bounded line reader, for what a connection sends.
+i3tui-text.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
