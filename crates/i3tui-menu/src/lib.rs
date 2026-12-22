@@ -1,0 +1,157 @@
+//! i3tui-menu: a dmenu replacement with rofi's modes, run in a terminal.
+//!
+//! The choices come on stdin, one a line, and the one picked goes out on
+//! stdout: exit code 0 when something is picked, 1 on Esc. `-show` and
+//! `-modi` switch modes as rofi's do: `dmenu` (stdin), `run` (the
+//! programs on `$PATH`) and `window` (i3 or sway's windows, a seam for
+//! now). Matching is the finders' own, fzf's extended search, the
+//! letters matched lit. See docs/examples/menu.md.
+//!
+//! The binary is [`main`] in `src/main.rs`; this library is its parts,
+//! so the tests run the menu in the app's test terminal.
+#![cfg_attr(
+    test,
+    allow(clippy::disallowed_methods, reason = "tests write as they like")
+)]
+
+pub mod args;
+pub mod matching;
+pub mod menu;
+pub mod mode;
+#[cfg(unix)]
+pub mod tty;
+#[cfg(feature = "window")]
+pub mod window;
+
+use std::io::{Read, Write};
+
+use i3tui_app::{App, Builder};
+
+use crate::args::{Args, ModeName};
+use crate::menu::{Answer, Frame, Listed, Outcome, Setup};
+use crate::mode::{Dmenu, Mode, Picked, Run};
+
+/// The exit code when something is picked.
+pub const PICKED: u8 = 0;
+/// The exit code on Esc, or when the menu ended with nothing picked.
+pub const CANCELLED: u8 = 1;
+/// The exit code when it couldn't run, or a pick couldn't be done.
+pub const FAILED: u8 = 2;
+
+/// The modes `names` asks for, in order, dmenu's lines read from
+/// `stdin` (only when dmenu is among them).
+///
+/// # Errors
+///
+/// stdin couldn't be read, or a mode isn't there to have.
+pub fn modes(names: &[ModeName], stdin: impl Read) -> Result<Vec<Box<dyn Mode>>, String> {
+    let mut stdin = Some(stdin);
+    names
+        .iter()
+        .map(|name| -> Result<Box<dyn Mode>, String> {
+            match name {
+                ModeName::Dmenu => {
+                    let input = stdin.take().ok_or("dmenu twice")?;
+                    let lines = Dmenu::read(input).map_err(|why| format!("stdin: {why}"))?;
+                    Ok(Box::new(lines))
+                }
+                ModeName::Run => Ok(Box::new(Run::new())),
+                ModeName::Window => window_mode(),
+            }
+        })
+        .collect()
+}
+
+/// The window mode: where an i3 IPC client is wired in, as
+/// `Ok(Box::new(window::WindowMode::new(client)))` with the client
+/// implementing [`window::Windows`].
+#[cfg(feature = "window")]
+fn window_mode() -> Result<Box<dyn Mode>, String> {
+    Err("the window mode has no i3 IPC client wired in yet".to_owned())
+}
+
+/// The window mode isn't built in.
+#[cfg(not(feature = "window"))]
+fn window_mode() -> Result<Box<dyn Mode>, String> {
+    Err("built without the window mode (the `window` feature)".to_owned())
+}
+
+/// What the menu shows: each mode's items read, and the flags.
+///
+/// # Errors
+///
+/// A mode's items couldn't be read.
+pub fn setup(args: &Args, modes: &mut [Box<dyn Mode>], start: usize) -> Result<Setup, String> {
+    let listed = modes
+        .iter_mut()
+        .map(|mode| {
+            Ok(Listed {
+                name: mode.name().to_owned(),
+                items: mode
+                    .items()
+                    .map_err(|why| format!("{}: {why}", mode.name()))?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(Setup {
+        modes: listed,
+        start,
+        prompt: args.prompt.clone(),
+        frame: Frame {
+            lines: args.lines,
+            centred: args.centred,
+            bottom: args.bottom,
+        },
+        insensitive: args.insensitive,
+    })
+}
+
+/// The app to run, and where its answer will be. `theme` is one of
+/// i3tui's built-in themes; one it hasn't is left out, said on `err`.
+pub fn builder(setup: Setup, theme: Option<&str>, err: &mut impl Write) -> (Builder, Answer) {
+    let (root, answer) = menu::root(setup);
+    let mut builder = App::builder().root(root).name("i3tui-menu");
+    if let Some(theme) = theme {
+        if i3tui_theme::Theme::named(theme).is_some() {
+            builder = builder.theme(theme);
+        } else {
+            let _ = writeln!(
+                err,
+                "i3tui-menu: no built-in theme {theme:?}: {}",
+                i3tui_theme::THEMES.join(", ")
+            );
+        }
+    }
+    (builder, answer)
+}
+
+/// Does what the menu's `outcome` asks of its mode: the answer printed
+/// on `out`, a program run. The exit code: [`PICKED`], [`CANCELLED`]
+/// (Esc, or no outcome), or [`FAILED`] with why on `err`.
+pub fn finish(
+    outcome: Option<Outcome>,
+    modes: &mut [Box<dyn Mode>],
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> u8 {
+    let Some(Outcome::Picked { mode, choice }) = outcome else {
+        return CANCELLED;
+    };
+    let Some(mode) = modes.get_mut(mode) else {
+        return CANCELLED;
+    };
+    let done = match mode.pick(&choice) {
+        Ok(Picked::Print(text)) => writeln!(out, "{text}")
+            .and_then(|()| out.flush())
+            .map_err(|why| format!("stdout: {why}")),
+        Ok(Picked::Done) => Ok(()),
+        Err(why) => Err(why),
+    };
+    match done {
+        Ok(()) => PICKED,
+        Err(why) => {
+            let _ = writeln!(err, "i3tui-menu: {why}");
+            FAILED
+        }
+    }
+}

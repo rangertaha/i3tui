@@ -1,0 +1,55 @@
+[package]
+name = "i3tui-menu"
+description = "A dmenu replacement with rofi's modes, on i3tui: lines from stdin, the one picked on stdout, programs on $PATH run, in a terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-or-later"
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/i3tui-menu"
+keywords = ["tui", "dmenu", "rofi", "launcher", "i3"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "i3tui-menu"
+path = "src/main.rs"
+
+[dependencies]
+# The loop and the terminal.
+i3tui-app.workspace = true
+# The menu's container, its keys and its leaf.
+i3tui-kernel.workspace = true
+# The look the components go by (NO_COLOR).
+i3tui-components.workspace = true
+# The colours, by role.
+i3tui-theme.workspace = true
+# The matcher every finder uses, letters to light and all.
+i3tui-tiles.workspace = true
+# The typed line, readline's keys, and text measured in cells.
+i3tui-text.workspace = true
+# What ends the app once something is picked.
+i3tui-runtime.workspace = true
+# Rects and styles the leaf draws with.
+ratatui-core.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# The terminal put on stdin and stdout while it runs, the answer's
+# stdout kept apart, without unsafe code.
+rustix = { workspace = true, features = ["stdio"] }
+
+[dev-dependencies]
+# A folder of made-up programs for the run mode's tests.
+tempfile.workspace = true
+# The test terminal's keys, as crossterm names them.
+ratatui.workspace = true
+
+[features]
+# The i3/sway window mode: a seam for an IPC client, off until one is
+# wired in.
+window = []
+
+[lints]
+workspace = true

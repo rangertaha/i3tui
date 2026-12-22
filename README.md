@@ -46,6 +46,14 @@ make example NAME=coding
 make example NAME=desktop
 ```
 
+### Menu
+
+`i3tui-menu` is dmenu in a terminal, with rofi's modes: lines from stdin, the one picked on stdout, exit code 1 on Esc, so scripts written for dmenu work with it. `-show run` lists the programs on your `$PATH`. An i3 rule shows its terminal floating. [More](docs/examples/menu.md)
+
+```
+printf 'one\ntwo\n' | cargo run -p i3tui-menu -- -p pick: -l 10
+```
+
 ## Components
 
 These are the Bootstrap components, built on the kernel. Each one is a container you build with plain Rust, nest anywhere, and it takes the theme, the breakpoint and focus from the tree around it. Each name opens its page in [`docs/`](docs/components/index.md), where the ones not built yet sit under a "Not built yet" box.
@@ -170,6 +178,7 @@ Every component the docs design is built now, with the parts still to come under
 | `i3tui-tiles` | i3-style tiling and its chrome: bar, command line, menus, help, and split, tabbed, stacked and floating layouts |
 | `i3tui-data` | live data feeds, on tokio |
 | `i3tui-app` | the terminal runner, and the examples |
+| `i3tui-menu` | a dmenu replacement with rofi's modes, run in a terminal: lines from stdin, the one picked on stdout, the programs on `$PATH` run ([More](docs/examples/menu.md)) |
 
 ## Try it
 
