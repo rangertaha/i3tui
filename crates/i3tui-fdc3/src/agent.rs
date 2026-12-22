@@ -2,25 +2,16 @@
 //! messages it rides on.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
 use i3tui_kernel::{Bus, Element, Module, Provider, Ref, Registry};
-use i3tui_text::bounded::{BoundedMap, Evict, Ring};
+use i3tui_text::bounded::Ring;
 
 use crate::directory::{AppRecord, Directory, DirectoryError, takes_kind};
 use crate::intent::{ContextMeta, IntentChoice, IntentResolution, IntentResult, ResolveError};
+use crate::store::Contexts;
 use crate::{Channel, Context};
-
-/// The most context types a channel keeps the newest of. A channel
-/// flooded with made-up types forgets the oldest.
-const MOST_TYPES: usize = 64;
-
-/// The most app and private channels whose contexts are kept. Past it
-/// the one broadcast on longest ago is forgotten, so channels made one a
-/// raise can't add up for ever. The user channels are always kept.
-const MOST_CHANNELS: usize = 256;
 
 /// The most raises held for an app the directory started, waiting for
 /// its handler to mount. One that never mounts is dropped, oldest first.
@@ -247,12 +238,9 @@ enum Target {
 /// What the agent keeps: the newest context of each type on each
 /// channel, the mounted intent handlers, and raises waiting for an app.
 pub(crate) struct Agent {
-    /// The user channels' newest contexts, the last [`MOST_TYPES`]
-    /// types each. There are as many as there are user channels.
-    users: RefCell<HashMap<Channel, Ring<Context>>>,
-    /// The app and private channels', the same. Past [`MOST_CHANNELS`]
-    /// the one broadcast on longest ago is forgotten.
-    others: RefCell<BoundedMap<Channel, Ring<Context>>>,
+    /// The newest context of each type on each channel, bounded as
+    /// [`Contexts`] says.
+    contexts: RefCell<Contexts<Channel>>,
     /// One per handler mounted.
     handlers: RefCell<Vec<Handler>>,
     /// The last [`MOST_PENDING`].
@@ -265,8 +253,7 @@ pub(crate) struct Agent {
 impl Agent {
     fn new(directory: Directory, resolver: Option<Resolver>) -> Self {
         Self {
-            users: RefCell::default(),
-            others: RefCell::new(BoundedMap::new(MOST_CHANNELS, Evict::LeastRecent)),
+            contexts: RefCell::default(),
             handlers: RefCell::default(),
             pending: RefCell::new(Ring::new(MOST_PENDING)),
             directory,
@@ -277,44 +264,21 @@ impl Agent {
 
     /// Keeps `context` as the newest of its type on `channel`.
     fn remember(&self, channel: &Channel, context: &Context) {
-        let keep = |kept: &mut Ring<Context>| {
-            kept.retain(|old| old.kind() != context.kind());
-            kept.push(context.clone());
-        };
-        if channel.is_user() {
-            let mut users = self.users.borrow_mut();
-            keep(
-                users
-                    .entry(channel.clone())
-                    .or_insert_with(|| Ring::new(MOST_TYPES)),
-            );
-            return;
-        }
-        let mut others = self.others.borrow_mut();
-        // A use, so a channel broadcast on stays.
-        if let Some(kept) = others.get_mut(channel) {
-            keep(kept);
-        } else {
-            let mut kept = Ring::new(MOST_TYPES);
-            keep(&mut kept);
-            others.insert(channel.clone(), kept);
-        }
+        self.contexts
+            .borrow_mut()
+            .remember(channel, channel.is_user(), context);
     }
 
     /// Forgets private channel `channel`'s contexts.
     fn forget(&self, channel: &Channel) {
         if matches!(channel, Channel::Private(_)) {
-            self.others.borrow_mut().remove(channel);
+            self.contexts.borrow_mut().forget(channel);
         }
     }
 
     /// The newest context of `kind` (`*`: any) on `channel`.
     pub(crate) fn newest(&self, channel: &Channel, kind: &str) -> Option<Context> {
-        let find = |kept: &Ring<Context>| kept.iter().rev().find(|c| c.is(kind)).cloned();
-        if channel.is_user() {
-            return find(self.users.borrow().get(channel)?);
-        }
-        find(self.others.borrow().get(channel)?)
+        self.contexts.borrow().newest(channel, kind)
     }
 
     /// Mounts a handler, and gives it what was raised for an app the
@@ -499,7 +463,7 @@ mod tests {
         for n in 0..10_000 {
             agent.remember(&Channel::Private(u64::from(n)), &quote(n));
         }
-        assert!(agent.others.borrow().len() <= MOST_CHANNELS);
+        assert!(agent.contexts.borrow().others() <= crate::store::MOST_CHANNELS);
         assert!(agent.newest(&Channel::Private(9_999), "*").is_some());
         assert!(agent.newest(&Channel::Private(0), "*").is_none());
         assert!(

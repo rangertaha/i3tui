@@ -7,13 +7,21 @@
 //! anything that subscribes to them sees every one.
 //!
 //! With the `kernel` feature off you get the contexts, channels and app
-//! directory alone, for a crate that only matches rows to contexts.
+//! directory, and the desktop-wide [`Agent`] with its wire
+//! ([`protocol`]) and, on unix, its [`Client`]: no kernel. The
+//! `i3tui-fdc3` daemon serves the agent on a unix socket, and imux
+//! embeds it.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod channel;
+#[cfg(unix)]
+mod client;
 mod context;
+mod desk;
 mod directory;
 mod intent;
+pub mod protocol;
+mod store;
 pub mod types;
 
 #[cfg(feature = "kernel")]
@@ -22,7 +30,13 @@ mod agent;
 mod hooks;
 
 pub use channel::Channel;
+#[cfg(unix)]
+pub use client::{ANSWER_WAIT, Client, RaiseAnswer, SOCKET_VAR, socket_path};
 pub use context::{Context, ContextError, same_context};
+pub use desk::{
+    Agent, ChannelChange, Choice, Effect, InstanceId, LAUNCH_WAIT, MOST_INSTANCES, MOST_LISTENERS,
+    Pick, RaiseOutcome,
+};
 pub use directory::{AppRecord, Directory, DirectoryError, IntentDecl, LARGEST, Start};
 pub use intent::{ContextMeta, IntentChoice, IntentResolution, IntentResult, ResolveError};
 pub use types::{
