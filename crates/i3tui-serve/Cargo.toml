@@ -1,0 +1,28 @@
+[package]
+name = "i3tui-serve"
+description = "Any i3tui DataSource served as the REST service a RestSource asks: rows queried, sorted, filtered and paged, changed, added and deleted over HTTP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/i3tui-serve"
+keywords = ["tui", "rest", "server", "table"]
+categories = ["command-line-interface", "web-programming::http-server"]
+
+[dependencies]
+# The DataSource served, and the contract its RestSource asks by.
+i3tui-components = { workspace = true, default-features = false }
+# A small blocking HTTP server, a request at a time, no runtime.
+tiny_http.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The client the round trips are made with.
+i3tui-components = { workspace = true, default-features = false, features = ["rest"] }
+
+[lints]
+workspace = true

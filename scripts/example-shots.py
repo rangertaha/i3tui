@@ -77,7 +77,7 @@ def main():
     if not sources:
         fail(f"no examples in {(EXAMPLES / name).relative_to(ROOT)}")
     examples = [f"{name}-{s.stem}" for s in sources]
-    build = ["cargo", "build", "-q", "-p", "i3tui-components"]
+    build = ["cargo", "build", "-q", "-p", "i3tui-components", "--all-features"]
     for example in examples:
         build += ["--example", example]
     subprocess.run(build, cwd=ROOT, check=True)
