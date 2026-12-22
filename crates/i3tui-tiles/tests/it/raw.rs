@@ -409,7 +409,7 @@ fn the_host_s_menu_is_in_the_one_menu_beside_the_pane_s() {
     press(&mut m, "Return");
     let bar = screen(&mut m, 90, 20);
     let first = bar.lines().next().unwrap_or_default();
-    assert!(first.starts_with("IMUX "), "the host's name first: {bar}");
+    assert!(first.starts_with(" IMUX "), "the host's name first: {bar}");
     let _ = some(m.run("menu workspace").ok(), "menu workspace is a command");
     let shown = screen(&mut m, 90, 20);
     assert!(

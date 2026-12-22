@@ -257,8 +257,8 @@ fn a_command_the_wheel_asks_for_is_a_step_of_its_own() {
 fn a_click_on_the_bar_goes_to_that_workspace_and_a_click_off_an_overlay_closes_it() {
     let mut m = manager();
     press(&mut m, "$mod+Return $mod+2 $mod+Return $mod+1");
-    // The chips, after the bar's `MENU `: ` 1 `, then ` 2 `.
-    click(&mut m, 9, 0);
+    // The chips, after the bar's ` MENU   `: ` 1 `, then ` 2 `.
+    click(&mut m, 12, 0);
     assert_eq!(m.tree().current(), 2, "the second chip on the bar");
     assert_eq!(m.model().commands.at.as_deref(), Some("workspace 2"));
     press(&mut m, "$mod+d");

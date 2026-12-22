@@ -2,7 +2,7 @@
 source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
-MENU  1
+ MENU    1
  # Port strike, Santos
 
  The union called the strike on November 20. The port authority expects

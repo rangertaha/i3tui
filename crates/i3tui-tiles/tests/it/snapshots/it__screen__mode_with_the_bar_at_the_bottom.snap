@@ -1,5 +1,5 @@
 ---
-source: crates/ctm/tests/it/screen.rs
+source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
 "Table 1                                                                         "
@@ -25,4 +25,4 @@ expression: terminal.backend()
 "                                                                                "
 "                                                                                "
 "                                                                                "
-"MENU  1                                                                       R "
+" MENU    1                                                                   R  "

@@ -2,7 +2,7 @@
 source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
-"MENU  1  2:mail                                                               P "
+" MENU    1  2:mail                                                           P  "
 "╭ Table 4 ─────────────────────────────────────────────────────────────────────╮"
 "│Table 4                                                                       │"
 "│                                                                              │"

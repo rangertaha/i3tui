@@ -2,7 +2,7 @@
 source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
-"MENU  1                                                                       H "
+" MENU    1                                                                   H  "
 "Table 1                                │Table 2                                 "
 "        ┌─ Help · COMMAND ─────────────┐ ┌─ This pane ─────────────────┐        "
 "        │> type to find in ev… 66 / 66 │ │ask for kill                 │        "

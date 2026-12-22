@@ -899,7 +899,8 @@ fn every_overlay_s_chip_is_in_the_indicator_whatever_its_word() {
             let row: String = (0..80u16)
                 .map(|x| buffer[(x, y)].symbol().to_owned())
                 .collect();
-            row.ends_with(&format!(" {letter} ")).then_some((78, y))
+            // The bar's last cell, its ground, after it.
+            row.ends_with(&format!(" {letter}  ")).then_some((77, y))
         });
         let Some((x, y)) = found else {
             panic!("{word} on the bar");

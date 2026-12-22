@@ -684,6 +684,9 @@ pub struct Manager<A: App = NoApp> {
     pub(crate) which_panel: std::cell::RefCell<
         Option<crate::chrome::hosted::Hosted<crate::chrome::whichkey::WhichPanel>>,
     >,
+    /// The bar's components.
+    pub(crate) bar_host:
+        std::cell::RefCell<Option<crate::chrome::hosted::Hosted<crate::chrome::bar::BarView>>>,
     /// The edge a focus key ran into (no pane that way): the pane it
     /// was pressed on, the side, and when, lit while the key is held
     /// (its repeats light it again).
@@ -820,6 +823,7 @@ impl<A: App> Manager<A> {
             beside: BTreeMap::new(),
             panel_since: None,
             which_panel: std::cell::RefCell::new(None),
+            bar_host: std::cell::RefCell::new(None),
             edge_flash: None,
             exploded: false,
             resizing: false,

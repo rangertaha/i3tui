@@ -24,6 +24,7 @@ i3tui-content.workspace = true
 i3tui-text.workspace = true
 # A tree of kernel components hosted in a pane, `ComponentPane`.
 i3tui-kernel.workspace = true
+i3tui-layout.workspace = true
 # `git status` for the bar, started and owned through the one process
 # starter.
 i3tui-runtime.workspace = true

@@ -5,56 +5,20 @@
 //! colour. The focused pane and what is said of it are each
 //! pane's own status line's (`statusline.rs`).
 
+use i3tui_components::{NavLink, Navbar};
+use i3tui_kernel::{Canvas as KCanvas, Draw, DrawCx, Element, Limits, Size, leaf};
+use i3tui_layout::Breakpoint;
+use i3tui_text::cells::CellStr;
+use i3tui_theme::Variant;
 use ratatui::layout::Rect;
-use ratatui::style::Modifier;
-use ratatui::text::{Line, Span};
+use ratatui::style::Style;
 
 use crate::app::App;
 use crate::chrome::Canvas;
+use crate::chrome::hosted::Hosted;
 use crate::manager::{Manager, Target};
 use crate::theme::Theme;
 use i3tui_text::cells::width;
-
-/// The notices not seen, before the time (which `right` cells are
-/// left for): `⚑3`, in the most urgent one's colour; a click lists them.
-/// Its width.
-fn notices_chip<A: App>(
-    manager: &Manager<A>,
-    area: Rect,
-    right: u16,
-    room: u16,
-    theme: &Theme,
-    buf: &mut Canvas<'_>,
-) -> u16 {
-    let (unseen, level) = manager.unseen_notices();
-    if unseen == 0 {
-        return 0;
-    }
-    let notices = format!(" ⚑{unseen} ");
-    let wide = width(&notices).get().min(room);
-    if wide == 0 {
-        return 0;
-    }
-    let x = area.x + area.width - right - wide;
-    let colour = match level {
-        Some(crate::command::Level::Error) => theme.danger,
-        Some(crate::command::Level::Warn) => theme.warning,
-        _ => theme.info,
-    };
-    crate::text::put(
-        buf,
-        x,
-        area.y,
-        &notices,
-        usize::from(wide),
-        Theme::chip(colour),
-    );
-    buf.target(
-        Rect::new(x, area.y, wide, 1).intersection(area),
-        Target::Notices,
-    );
-    wide
-}
 
 /// A mode's first letter, upper case (C, I, V, R; a config mode's own):
 /// the bar's word for it, the colour telling the rest.
@@ -66,7 +30,8 @@ fn first_letter(word: &str) -> String {
         .collect()
 }
 
-/// Draws the bar in `area`, each chip recorded for a click to land on.
+/// Draws the bar in `area` as a Navbar, each chip recorded for a click
+/// to land on.
 pub(crate) fn draw<A: App>(
     manager: &Manager<A>,
     area: Rect,
@@ -77,110 +42,235 @@ pub(crate) fn draw<A: App>(
     if area.is_empty() {
         return;
     }
-    buf.set_style(area, theme.on_bar());
-    // The workspace menu's name (`MENU`, the host's own), at the left
-    // end, before the workspaces.
-    let mark = format!("{} ", manager.menu_name());
-    let mark_wide = width(&mark).get().min(area.width);
-    crate::text::put(
-        buf,
-        area.x,
-        area.y,
-        &mark,
-        usize::from(mark_wide),
-        theme.on_bar().add_modifier(Modifier::BOLD),
-    );
-    buf.target(
-        Rect::new(area.x, area.y, mark_wide, 1).intersection(area),
-        Target::Menu,
-    );
-    // The mode, at the right end, in its colour. None while the
-    // screen's status line says it.
-    let word = manager.chip();
-    let mode = if status_says_mode {
-        String::new()
-    } else {
-        format!(" {} ", first_letter(&word))
-    };
-    let mode_wide = width(&mode).get().min(area.width.saturating_sub(mark_wide));
-    if mode_wide > 0 {
-        crate::text::put(
-            buf,
-            area.x + area.width - mode_wide,
-            area.y,
-            &mode,
-            usize::from(mode_wide),
-            mode_style(manager, &word, theme),
-        );
-    }
-    // The time, left of it; the chips stop short of it.
-    let clock = clock_text(manager);
-    // Whole or not at all: a time cut to ` 1` reads as a workspace's chip.
-    let clock_wide = Some(width(&clock).get())
-        .filter(|wide| *wide <= area.width.saturating_sub(mark_wide + mode_wide))
-        .unwrap_or(0);
-    // The notices just left of the time: each drawn in its own cells,
-    // where its target is.
-    let notices_wide = notices_chip(
-        manager,
-        area,
-        clock_wide + mode_wide,
-        area.width
-            .saturating_sub(mark_wide + clock_wide + mode_wide),
-        theme,
-        buf,
-    );
-    if clock_wide > 0 {
-        crate::text::put(
-            buf,
-            area.x + area.width - mode_wide - clock_wide,
-            area.y,
-            &clock,
-            usize::from(clock_wide),
-            theme.on_bar(),
-        );
-    }
-    let room = Rect::new(
-        area.x + mark_wide,
-        area.y,
-        area.width
-            .saturating_sub(mark_wide + clock_wide + mode_wide + notices_wide),
-        1,
-    );
+    let ends = Ends::of(manager, status_says_mode, theme);
+    let menu = crate::text::printable(&manager.menu_name()).into_owned();
+    // The workspaces' room: less the bar's ends, MENU and the gap after
+    // it, and the right's.
+    let room = area
+        .width
+        .saturating_sub(1 + width(&menu).get() + 3 + ends.wide() + 1);
     let tree = manager.tree();
     let names: Vec<(u16, String)> = tree
         .workspaces()
         .map(|(n, ws)| (n, chip_name(manager, n, &ws.name)))
         .collect();
-    let skip = chips_hidden(&names, tree.current(), room.width);
-    let mut spans: Vec<Span<'_>> = Vec::new();
-    let mut x = room.x;
-    for (n, name) in names.into_iter().skip(skip) {
-        // A workspace weighed by danger: its number in the weight's
-        // colour, from anywhere.
-        let errors = manager.workspace_danger(n);
-        let matches = manager.workspace_weight(n, crate::manager::Signal::Matches);
-        let weighed = if errors > 0 {
-            theme.weighed(errors, crate::manager::FULL)
-        } else {
-            theme.info
-        };
-        let style = match (n == tree.current(), errors + matches > 0) {
-            (true, false) => Theme::chip(theme.focused),
-            (true, true) => Theme::chip(weighed),
-            (false, false) => theme.on_bar(),
-            (false, true) => theme
-                .on_bar()
-                .patch(weighed)
-                .add_modifier(ratatui::style::Modifier::BOLD),
-        };
-        let wide = width(&name).get();
-        let chip = Rect::new(x, area.y, wide, 1).intersection(room);
-        buf.target(chip, Target::Workspace(n));
-        x = x.saturating_add(wide);
-        spans.push(Span::styled(name, style));
+    let skip = chips_hidden(&names, tree.current(), room);
+    let links: Vec<Space> = names
+        .into_iter()
+        .skip(skip)
+        .map(|(n, name)| {
+            // A workspace weighed: its errors in the danger colour, its
+            // matches of the watch in the info one, from anywhere.
+            let variant = if manager.workspace_danger(n) > 0 {
+                Some(Variant::Danger)
+            } else if manager.workspace_weight(n, crate::manager::Signal::Matches) > 0 {
+                Some(Variant::Info)
+            } else {
+                None
+            };
+            Space {
+                n,
+                label: name.trim().to_owned(),
+                on: n == tree.current(),
+                variant,
+            }
+        })
+        .collect();
+    // Each end whole or not at all, a time cut to ` 2` reading as a
+    // workspace: the notices give way first, then the time, the mode last.
+    let used = 1
+        + width(&menu).get()
+        + 3
+        + 1
+        + links
+            .iter()
+            .map(|space| width(&space.label).get() + 2)
+            .sum::<u16>();
+    let ends = ends.fit(area.width.saturating_sub(used));
+    let notices = ends.notices.clone();
+    let view = BarView {
+        menu: menu.clone(),
+        links: links.clone(),
+        ends,
+    };
+    let smooth = manager.smooth();
+    let mut host = manager.bar_host.borrow_mut();
+    let host = match host.as_mut() {
+        Some(host) => {
+            host.set(view);
+            host
+        }
+        None => host.insert(Hosted::new(BarView::tree, view).opaque()),
+    };
+    host.draw(area, theme, smooth, buf);
+    // What a click lands on, found where the Navbar drew it.
+    let row = Row::of(buf, area);
+    if let Some(at) = row.find(&menu, area.x) {
+        buf.target(Rect::new(at, area.y, width(&menu).get(), 1), Target::Menu);
     }
-    crate::text::put_line(buf, room.x, room.y, &Line::from(spans), room.width);
+    let mut from = area.x;
+    for space in &links {
+        let label = format!(" {} ", space.label);
+        if let Some(at) = row.find(&label, from) {
+            let wide = width(&label).get();
+            buf.target(Rect::new(at, area.y, wide, 1), Target::Workspace(space.n));
+            from = at + wide;
+        }
+    }
+    if !notices.is_empty()
+        && let Some(at) = row.find(&notices, from)
+    {
+        buf.target(
+            Rect::new(at, area.y, width(&notices).get(), 1),
+            Target::Notices,
+        );
+    }
+}
+
+/// A row of the screen as drawn, to find a chip's place in.
+struct Row(Vec<(u16, String)>);
+
+impl Row {
+    fn of(buf: &Canvas<'_>, area: Rect) -> Self {
+        Self(
+            (area.x..area.right())
+                .filter_map(|x| {
+                    buf.cell((x, area.y))
+                        .map(|cell| (x, cell.symbol().to_owned()))
+                })
+                .collect(),
+        )
+    }
+
+    /// Where `text` starts, from column `from` on.
+    fn find(&self, text: &str, from: u16) -> Option<u16> {
+        let want: Vec<String> = text.chars().map(String::from).collect();
+        let start = self.0.iter().position(|(x, _)| *x >= from)?;
+        (start..self.0.len()).find_map(|at| {
+            let hit = want
+                .iter()
+                .enumerate()
+                .all(|(i, c)| self.0.get(at + i).is_some_and(|(_, s)| s == c));
+            hit.then_some(self.0[at].0)
+        })
+    }
+}
+
+/// A workspace as the bar shows it.
+#[derive(Clone, PartialEq)]
+struct Space {
+    n: u16,
+    label: String,
+    on: bool,
+    variant: Option<Variant>,
+}
+
+/// What the bar shows.
+#[derive(Clone, PartialEq)]
+pub(crate) struct BarView {
+    menu: String,
+    links: Vec<Space>,
+    ends: Ends,
+}
+
+impl BarView {
+    fn tree(&self, _: &super::hosted::Outbox<()>) -> Element {
+        self.links
+            .iter()
+            .fold(
+                Navbar::new()
+                    .brand(self.menu.clone())
+                    .collapse_below(Breakpoint::Xs)
+                    .end(leaf(self.ends.clone())),
+                |bar, space| {
+                    let link = NavLink::new(space.label.clone()).active(space.on);
+                    bar.item(match space.variant {
+                        Some(variant) => link.variant(variant),
+                        None => link,
+                    })
+                },
+            )
+            .into()
+    }
+}
+
+/// The bar's right: the notices not seen, the time, the mode.
+#[derive(Clone, PartialEq)]
+struct Ends {
+    notices: String,
+    notices_style: Style,
+    clock: String,
+    mode: String,
+    mode_style: Style,
+}
+
+impl Ends {
+    /// The notices not seen, the time, and the mode, in its colour, while
+    /// the screen's status line doesn't say it.
+    fn of<A: App>(manager: &Manager<A>, status_says_mode: bool, theme: &Theme) -> Self {
+        let (unseen, level) = manager.unseen_notices();
+        let notices = if unseen == 0 {
+            String::new()
+        } else {
+            format!(" ⚑{unseen} ")
+        };
+        let notices_colour = match level {
+            Some(crate::command::Level::Error) => theme.danger,
+            Some(crate::command::Level::Warn) => theme.warning,
+            _ => theme.info,
+        };
+        let word = manager.chip();
+        let mode = if status_says_mode {
+            String::new()
+        } else {
+            format!(" {} ", first_letter(&word))
+        };
+        Self {
+            notices,
+            notices_style: Theme::chip(notices_colour),
+            clock: clock_text(manager),
+            mode,
+            mode_style: mode_style(manager, &word, theme),
+        }
+    }
+
+    /// These in `left` cells, each whole or not at all: the notices give
+    /// way first, then the time, the mode last.
+    fn fit(mut self, left: u16) -> Self {
+        if self.wide() > left {
+            self.notices.clear();
+        }
+        if self.wide() > left {
+            self.clock.clear();
+        }
+        if self.wide() > left {
+            self.mode.clear();
+        }
+        self
+    }
+
+    fn wide(&self) -> u16 {
+        width(&self.notices).get() + width(&self.clock).get() + width(&self.mode).get()
+    }
+}
+
+impl Draw for Ends {
+    fn draw(&self, c: &mut KCanvas<'_>, _: &DrawCx) {
+        let x = c
+            .text((0, 0), &CellStr::new(&self.notices), self.notices_style)
+            .get();
+        let x = x + c
+            .text((x, 0), &CellStr::new(&self.clock), Style::new())
+            .get();
+        c.text((x, 0), &CellStr::new(&self.mode), self.mode_style);
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: self.wide(),
+            height: 1,
+        })
+    }
 }
 
 /// How many of the workspaces' chips `names` give way at the left so
