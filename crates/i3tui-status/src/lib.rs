@@ -31,6 +31,7 @@ pub mod blocks;
 pub mod config;
 pub mod engine;
 pub mod protocol;
+pub mod tui;
 
 use std::io::Write;
 

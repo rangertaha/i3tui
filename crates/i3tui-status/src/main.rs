@@ -9,7 +9,7 @@ use i3tui_status::blocks::{self, Env};
 use i3tui_status::config::Config;
 use i3tui_status::engine::{Engine, Handle};
 use i3tui_status::protocol::{self, CONT_SIGNAL, STOP_SIGNAL};
-use i3tui_status::{FAILED, bar, theme};
+use i3tui_status::{FAILED, bar, theme, tui};
 
 fn main() -> ExitCode {
     match run() {
@@ -22,7 +22,7 @@ fn main() -> ExitCode {
 }
 
 /// Reads the flags and the config, then feeds i3bar until it's gone or a
-/// signal ends it.
+/// signal ends it, or shows the blocks in the terminal until `q`.
 fn run() -> Result<(), String> {
     let args = match args::parse(std::env::args_os().skip(1))? {
         Command::Status(args) => args,
@@ -40,6 +40,11 @@ fn run() -> Result<(), String> {
     let env = Env::system();
     let engine = Engine::new(blocks::build(&config.blocks, &env)?);
     env.runtime.launch();
+    if args.tui {
+        return tui::app(engine, &theme, env.runtime.clone())
+            .run()
+            .map_err(|why| why.to_string());
+    }
     let handle = engine.handle();
     listen(&handle)?;
     let clicks = handle.clone();

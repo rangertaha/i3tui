@@ -1351,6 +1351,7 @@ dependencies = [
  "i3tui-app",
  "i3tui-components",
  "i3tui-kernel",
+ "i3tui-layout",
  "i3tui-num",
  "i3tui-runtime",
  "i3tui-text",

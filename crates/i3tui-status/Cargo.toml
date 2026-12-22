@@ -24,6 +24,8 @@ i3tui-app.workspace = true
 i3tui-kernel.workspace = true
 # The StatusLine the view draws with.
 i3tui-components.workspace = true
+# The view's one row.
+i3tui-layout.workspace = true
 # The colours, by role, for the bar and the view alike.
 i3tui-theme.workspace = true
 # Text measured in cells.
