@@ -344,8 +344,9 @@ mod imp {
                         if !gap.is_empty() && i + 1 < n {
                             strip = strip.seg(gap.to_owned(), skin.text());
                         }
+                        // The option you're on glows, as a list's row does.
                         if i == at {
-                            strip = strip.focus(focus_style());
+                            strip = strip.focus(skin.cursor());
                         }
                         let choose = choose.clone();
                         clicked(strip.into(), move || choose(i))

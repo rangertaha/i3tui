@@ -615,7 +615,8 @@ mod imp {
                 } else {
                     Style::new().bg(skin.role(Role::Selected))
                 },
-                focus: focus_style(),
+                // The day you're on glows, as a list's row does.
+                focus: skin.cursor(),
             };
             let months = if !range || skin.bp < Breakpoint::Md {
                 1

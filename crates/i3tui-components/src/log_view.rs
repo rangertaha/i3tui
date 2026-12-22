@@ -610,12 +610,8 @@ mod imp {
                 let rect = Rect::new(inner.x, y, row_w, 1);
                 let cursor = place == view.cursor && !st.own.follow;
                 if cursor {
-                    let style = if focused {
-                        skin.cursor()
-                    } else {
-                        crate::base::focus_style()
-                    };
-                    buf.set_style(rect, style);
+                    // As a list's: the same glow, focused or not.
+                    buf.set_style(rect, skin.cursor());
                     let mark = if skin.look.plain { ">" } else { "▌" };
                     put(buf, rect, inner.x, y, mark, 1, skin.ink(skin.glow()));
                 }
