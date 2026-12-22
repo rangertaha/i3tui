@@ -2,6 +2,8 @@
 
 A line between things: across, between sections of a page or a card, or down, between two columns. It can carry a word or two in it, a section's name.
 
+![Drawn by the code](../img/shots/component-divider.svg)
+
 ## Example
 
 ```text

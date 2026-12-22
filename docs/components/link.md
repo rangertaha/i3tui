@@ -2,6 +2,8 @@
 
 Text you follow: it opens a URL in the system's browser, or does something in the app.
 
+![Drawn by the code](../img/shots/component-link.svg)
+
 ## Example
 
 ```text

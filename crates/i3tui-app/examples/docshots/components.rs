@@ -9,14 +9,14 @@ use std::time::Duration;
 
 use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
-    Card, Chart, Check, Column, DataTable, Date, DatePicker, Diff, Dir, Drawer, Edge, Editor,
-    Entry, Feed, FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind,
-    Inspector, Kanban, Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Menu, MenuItem,
-    Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress,
-    Qr, Radio, Range, Segment, Select, Series, Span, Sparks, Spinner, SpinnerStyle, StatusLine,
-    Step, Stepper, StreamTable, Switch, TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape,
-    Timeline, Timer, Tint, Toast, Toasts, Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts,
-    validate,
+    Card, Chart, Check, Column, DataTable, Date, DatePicker, Diff, Dir, Divider, Drawer, Edge,
+    Editor, Entry, Feed, FileBrowser, FileViewer, Footer, Form, Graph, Heatmap, History, Input,
+    InputKind, Inspector, Kanban, Kbd, Kind, Ladder, Layers, Link, List, LogView, Look, Markdown,
+    Menu, MenuItem, Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, OrderTicket, Pagination,
+    Placeholder, Progress, Qr, Radio, Range, Segment, Select, Series, Span, Sparks, Spinner,
+    SpinnerStyle, StatusLine, Step, Stepper, StreamTable, Switch, TabStyle, Tabs, TagInput,
+    Terminal, Textarea, TickerTape, Timeline, Timer, Tint, Toast, Toasts, Tooltip, Tree, Treemap,
+    UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -144,6 +144,7 @@ pub fn pictures() -> Vec<Picture> {
     all.extend(live());
     all.extend(charts());
     all.extend(navigation());
+    all.extend(lines_and_links());
     all.extend(forms());
     all.extend(files_and_text());
     all.extend(work_and_tools());
@@ -451,6 +452,39 @@ fn live() -> Vec<Picture> {
             title: "Table: live quotes, prices ticking, a highlighted row and the cursor",
             buffer: table(),
         },
+    ]
+}
+
+/// What divides a page, ends it, and links out of it.
+fn lines_and_links() -> Vec<Picture> {
+    let theme = Theme::default();
+    let one = |name, title, root: Element, width, height| Picture {
+        name,
+        title,
+        buffer: trim(&run(root, &theme, width, height, 0), &theme),
+    };
+    vec![
+        one(
+            "component-divider",
+            "Divider: muted lines between sections, one with a title, a strong one",
+            divider(),
+            56,
+            7,
+        ),
+        one(
+            "component-footer",
+            "Footer: a name and keys at the left, links in the middle, the version at the right",
+            footer(),
+            76,
+            6,
+        ),
+        one(
+            "component-link",
+            "Link: underlined links in a line of text, the focused one lit",
+            link(),
+            56,
+            4,
+        ),
     ]
 }
 
@@ -1469,6 +1503,42 @@ fn navbar() -> Element {
         .child(Text::new("CPU   42 %   load 1.20 0.98 0.80"))
         .child(Text::new("Mem   6.1 / 16 GB"));
     stack([bar.into(), body.into()])
+}
+
+fn divider() -> Element {
+    stack([
+        Text::new("CPU   42 %").into(),
+        Divider::new().into(),
+        Text::new("Mem   6.1 / 16 GB").into(),
+        Divider::new().text("Disks").into(),
+        Text::new("/     71 %").into(),
+        Divider::new().strong(true).into(),
+        Text::new("3 alerts").into(),
+    ])
+}
+
+fn footer() -> Element {
+    let body = Card::new()
+        .title("Overview")
+        .child(Text::new("CPU   42 %   load 1.20 0.98 0.80"));
+    let bar = Footer::new()
+        .left(Text::new("sysmon"))
+        .hint("q", "quit")
+        .hint("?", "help")
+        .center(Link::new("Status"))
+        .center(Link::to("Docs", "https://example.com/docs"))
+        .right(Text::new("v0.2.0"))
+        .small("© 2026 sysmon authors");
+    stack([body.into(), bar.into()])
+}
+
+fn link() -> Element {
+    stack([
+        Text::new("Read the guide, then the changelog:").into(),
+        Link::to("Getting started", "https://example.com/start").into(),
+        Link::to("Changelog", "https://example.com/changes").into(),
+        Text::new("").into(),
+    ])
 }
 
 fn accordion() -> Element {

@@ -2,6 +2,8 @@
 
 The bar along the bottom of an app or a card, the counterpart of the [Navbar](navbar.md): text and links at the left, the centre and the right, the keys that matter, and a small line under it.
 
+![Drawn by the code](../img/shots/component-footer.svg)
+
 ## Example
 
 ```text
