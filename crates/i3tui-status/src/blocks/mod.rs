@@ -8,10 +8,12 @@ pub mod disk;
 pub mod load;
 pub mod memory;
 pub mod network;
+pub mod script;
 pub mod temperature;
 pub mod time;
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use i3tui_num::Finite;
 use i3tui_runtime::Runtime;
@@ -164,6 +166,18 @@ pub fn block(config: &BlockConfig, env: &Env) -> Result<Box<dyn Block>, String> 
         Kind::Network => every(network::Network::new(config, sys), config),
         Kind::Battery => every(battery::Battery::new(config, sys), config),
         Kind::Temperature => every(temperature::Temperature::new(config, sys), config),
+        Kind::Script if config.persistent == Some(true) => {
+            Box::new(script::Persistent::new(config, &env.runtime))
+        }
+        // With no interval it runs once, and again on each click.
+        Kind::Script => Box::new(Every {
+            polled: script::Interval::new(config),
+            every: if config.interval.is_some() {
+                config.every()
+            } else {
+                Duration::MAX
+            },
+        }),
         other => return Err(format!("no {} block yet", other.as_str())),
     })
 }
