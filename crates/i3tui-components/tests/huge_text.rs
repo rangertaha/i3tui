@@ -2,8 +2,8 @@
 //! Widths added up in cells never overflow, so nothing fails to draw.
 #![allow(clippy::unwrap_used, clippy::too_many_lines, reason = "tests")]
 use i3tui_components::{
-    Accordion, Alert, Answer, Badge, Breadcrumb, Button, Card, Column, Diff, Editor, Feed, Input,
-    Inspector, Kbd, List, LogView, Modal, Navbar, Progress, Select, Span, StreamTable, Tabs,
+    Accordion, Alert, Answer, Badge, Breadcrumb, Button, Card, Column, Dialog, Diff, Editor, Feed,
+    Input, Inspector, Kbd, List, LogView, Navbar, Progress, Select, Span, StreamTable, Tabs,
     TagInput, Textarea, TickerTape, Timeline, Toasts,
 };
 use i3tui_kernel::testing::TestApp;
@@ -75,7 +75,7 @@ fn every_component_draws_text_wider_than_a_u16_adds_up_to() {
         ("kbd", Kbd::new(&huge).into()),
         (
             "modal",
-            Modal::new(huge.clone())
+            Dialog::new(huge.clone())
                 .title(&huge)
                 .open(true)
                 .button(&huge, Answer::Yes)

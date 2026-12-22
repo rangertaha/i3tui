@@ -482,7 +482,7 @@ A board under a [Navbar](navbar.md) with an alerts count as a [Badge](badge.md),
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-At `Sm`, deleting a card asks first in a [Modal](modal.md) with a danger edge. The board behind it is dimmed.
+At `Sm`, deleting a card asks first in a [Dialog](dialog.md) with a danger edge. The board behind it is dimmed.
 
 ![kanban with modal](../img/components/kanban-with-modal-sm.svg)
 

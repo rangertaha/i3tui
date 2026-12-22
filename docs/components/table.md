@@ -111,7 +111,7 @@ Positions: quantity, P&L and P&L % by sign, and a position down more than 5% hig
 
 ## Actions
 
-`a` on a row, or a right-click on it, shows its actions where you are, in a panel like the app's menus, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Modal](modal.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. What ran goes out as an `action` event with the row's key, its context and the form's values. An action can name an FDC3 intent, like `ViewChart`.
+`a` on a row, or a right-click on it, shows its actions where you are, in a panel like the app's menus, and an action's key or a click runs it. Without a form it runs at once. With a form, the form opens first, as a [Dialog](dialog.md) with the row's cells filled in where a field says `from`, and `Ctrl+s` sends it. What ran goes out as an `action` event with the row's key, its context and the form's values. An action can name an FDC3 intent, like `ViewChart`.
 
 An action with an intent raises it with the row's context, through the [FDC3](../fdc3/intents.md) agent, as well as sending its event.
 

@@ -313,7 +313,7 @@ The chrome's [help](chrome.md) at `Md`, floating over the panes as a Tron panel,
   ~/projects/i3tui $                                                                                
 ```
 
-A [Modal](modal.md) at `Xs`. Under each button, the key that answers it.
+A [Dialog](dialog.md) at `Xs`. Under each button, the key that answers it.
 
 ![kbd with modal xs](../img/components/kbd-with-modal-xs.svg)
 

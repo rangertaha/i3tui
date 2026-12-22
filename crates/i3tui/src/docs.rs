@@ -48,6 +48,7 @@ pages! {
     components_log_view => "components/log-view.md",
     components_markdown => "components/markdown.md",
     components_menu => "components/menu.md",
+    components_dialog => "components/dialog.md",
     components_modal => "components/modal.md",
     components_mode => "components/mode.md",
     components_nav_tabs => "components/nav-tabs.md",

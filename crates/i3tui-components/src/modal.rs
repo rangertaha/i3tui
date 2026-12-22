@@ -1,70 +1,60 @@
-//! Modal: a dialog over the screen that asks something and waits for an
-//! answer. See docs/components/modal.md.
+//! Modal: the base of what floats over the screen. It shows its child
+//! over a backdrop, keeps focus, keys and clicks inside while it's open,
+//! gives focus back when it closes, and says when `Esc` or a click away
+//! asks it to close. A [`Dialog`](crate::Dialog) is one with a panel and
+//! buttons. See docs/components/modal.md.
 
-use std::marker::PhantomData;
 use std::rc::Rc;
 
-use i3tui_kernel::{Callback, Element, KeyEvent, element};
-use i3tui_theme::Variant;
+use i3tui_kernel::{Callback, Element, KeyAction, KeyEvent, element};
 
-use crate::base::{Common, Slot, common_options};
+use crate::base::{Common, Reporter, Slot, common_options};
+use crate::layer::Want;
+use crate::tooltip::CloseReason;
 
-/// A yes or a no, for a modal that asks one. With these as its answers,
-/// `y` and `n` answer it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Answer {
-    /// Yes, go ahead.
-    Yes,
-    /// No, don't.
-    No,
-}
-
-/// How wide a modal is, from `Sm` up.
+/// What a modal puts behind its child.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum ModalSize {
-    /// 40 cells.
-    Narrow,
-    /// 60 cells.
+pub enum Backdrop {
+    /// What's behind is dimmed, and a click on it is a click away.
     #[default]
-    Normal,
-    /// 90 cells.
-    Wide,
+    Dim,
+    /// What's behind shows as it is, and a click on it is a click away.
+    Clear,
+    /// Nothing: what's behind shows as it is, and a click there does
+    /// nothing. Focus and keys still stay inside.
+    None,
 }
 
-impl ModalSize {
-    fn cells(self) -> u16 {
-        match self {
-            Self::Narrow => 40,
-            Self::Normal => 60,
-            Self::Wide => 90,
-        }
-    }
-}
-
-/// A dialog over a dimmed screen. Focus and keys stay in it while it's
-/// open, and go back where they were when it closes.
+/// The base of what floats over the screen: its child in the middle,
+/// over a backdrop. Focus and keys stay in it while it's open, and go
+/// back where they were when it closes. `Esc` and a click on the
+/// backdrop call `on_close` with why; closing it is yours, with
+/// `.open(false)`.
 #[derive(Clone)]
-pub struct Modal<T = Answer> {
-    props: Props<T>,
+pub struct Modal {
+    props: Props,
     common: Common,
 }
 
 #[derive(Clone, PartialEq)]
-struct Props<T> {
-    message: String,
-    title: Option<String>,
-    body: Slot,
-    buttons: Vec<(String, T, bool)>,
-    variant: Variant,
-    size: ModalSize,
+pub(crate) struct Props {
+    child: Slot,
     open: bool,
-    on_answer: Option<Callback<T>>,
+    backdrop: Backdrop,
+    width: Want,
+    on_close: Option<Callback<CloseReason>>,
     on_key: Option<KeyFirst>,
+    report: Reporter,
+    /// Disabled: `Esc` and a click away ask nothing.
+    disabled: bool,
+    /// Inside a component that names its keys, a Dialog say: it names
+    /// none of its own, so the keys it hears are that one's, remapped.
+    inner: bool,
 }
 
 /// A key handler tried before the modal's own keys, equal by identity.
 #[derive(Clone)]
-struct KeyFirst(Rc<dyn Fn(&KeyEvent) -> bool>);
+pub(crate) struct KeyFirst(pub(crate) Rc<dyn Fn(&KeyEvent) -> bool>);
 
 impl PartialEq for KeyFirst {
     fn eq(&self, other: &Self) -> bool {
@@ -72,87 +62,91 @@ impl PartialEq for KeyFirst {
     }
 }
 
-impl<T: Clone + PartialEq + 'static> Modal<T> {
-    /// A closed modal saying `message`.
+impl Default for Modal {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Modal {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new("close", &["Esc"], "asks it to close")];
+
+    /// A closed modal with nothing in it.
     #[must_use]
-    pub fn new(message: impl Into<String>) -> Self {
+    pub fn new() -> Self {
         Self {
             props: Props {
-                message: message.into(),
-                title: None,
-                body: Slot::default(),
-                buttons: Vec::new(),
-                variant: Variant::Primary,
-                size: ModalSize::Normal,
+                child: Slot::new(Vec::new()),
                 open: false,
-                on_answer: None,
+                backdrop: Backdrop::Dim,
+                width: Want::Measure(u16::MAX),
+                on_close: None,
                 on_key: None,
+                report: Reporter::default(),
+                disabled: false,
+                inner: false,
             },
             common: Common::default(),
         }
     }
 
-    /// The first row, bold.
-    #[must_use]
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.props.title = Some(title.into());
-        self
-    }
-
-    /// Adds a body other than text under the message, such as a form.
+    /// What it shows, in the middle of the screen, as wide and tall as
+    /// it measures. Give it a panel: the modal draws nothing of its own.
     #[must_use]
     pub fn child(mut self, child: impl Into<Element>) -> Self {
-        let mut body: Vec<Element> = self.props.body.iter().collect();
-        body.push(child.into());
-        self.props.body = Slot::new(body);
+        self.props.child = Slot::new(vec![child.into()]);
         self
     }
 
-    /// An answer. The first one is also what `Esc` answers.
-    #[must_use]
-    pub fn button(mut self, label: &str, value: T) -> Self {
-        self.props.buttons.push((label.to_owned(), value, false));
-        self
-    }
-
-    /// The answer you want most, in the variant's colour.
-    #[must_use]
-    pub fn button_primary(mut self, label: &str, value: T) -> Self {
-        self.props.buttons.push((label.to_owned(), value, true));
-        self
-    }
-
-    /// The edge and the primary button's colour. Primary by default.
-    #[must_use]
-    pub fn variant(mut self, variant: Variant) -> Self {
-        self.props.variant = variant;
-        self
-    }
-
-    /// How wide it is. `Normal` by default.
-    #[must_use]
-    pub fn size(mut self, size: ModalSize) -> Self {
-        self.props.size = size;
-        self
-    }
-
-    /// Shown or not. Closed by default.
+    /// Shown while true.
     #[must_use]
     pub fn open(mut self, open: bool) -> Self {
         self.props.open = open;
         self
     }
 
-    /// Called with the answer of the button pressed. Close it here.
+    /// What's behind it. `Dim` by default.
     #[must_use]
-    pub fn on_answer(mut self, f: impl Fn(T) + 'static) -> Self {
-        self.props.on_answer = Some(Callback::new(f));
+    pub fn backdrop(mut self, backdrop: Backdrop) -> Self {
+        self.props.backdrop = backdrop;
         self
     }
 
-    /// Offered each key that reaches the modal before its own Esc, `y`
-    /// and `n`. Keys stop at an open modal, so this is how one answers a
-    /// key of its own. Give back true when you took it.
+    /// The child this many cells wide, or the whole width where there
+    /// are fewer. As wide as it measures by default.
+    #[must_use]
+    pub fn width(mut self, cells: u16) -> Self {
+        self.props.width = Want::Cells(cells);
+        self
+    }
+
+    /// Inside a component that names its keys: this one names none, so
+    /// that one's remaps reach the keys it hears.
+    #[must_use]
+    pub(crate) const fn inner(mut self) -> Self {
+        self.props.inner = true;
+        self
+    }
+
+    /// The child as wide as the screen.
+    #[must_use]
+    pub(crate) const fn fill(mut self) -> Self {
+        self.props.width = Want::Fill;
+        self
+    }
+
+    /// Called when `Esc` ([`CloseReason::Esc`]) or a click on the
+    /// backdrop ([`CloseReason::Outside`]) asks it to close.
+    #[must_use]
+    pub fn on_close(mut self, f: impl Fn(CloseReason) + 'static) -> Self {
+        self.props.on_close = Some(Callback::new(f));
+        self
+    }
+
+    /// Offered each key that reaches the modal before its own `Esc`.
+    /// Keys stop at an open modal, so this is how one answers a key its
+    /// child doesn't take. True when it took the key.
     #[must_use]
     pub fn on_key(mut self, f: impl Fn(&KeyEvent) -> bool + 'static) -> Self {
         self.props.on_key = Some(KeyFirst(Rc::new(f)));
@@ -162,124 +156,103 @@ impl<T: Clone + PartialEq + 'static> Modal<T> {
     common_options!();
 }
 
-impl<T: Clone + PartialEq + 'static> From<Modal<T>> for Element {
-    fn from(modal: Modal<T>) -> Self {
-        modal
-            .common
-            .apply(element(imp::Modal(PhantomData), modal.props))
+impl From<Modal> for Element {
+    fn from(mut modal: Modal) -> Self {
+        modal.props.report = modal.common.reporter();
+        // It floats out of the shared cover's reach, so it stops input
+        // itself.
+        modal.props.disabled = modal.common.take_disabled();
+        let el = if modal.props.inner {
+            element(imp::Inner, modal.props)
+        } else {
+            element(imp::Modal, modal.props)
+        };
+        modal.common.apply(el)
+    }
+}
+
+/// The word `on_event` gets for `reason`.
+const fn word(reason: CloseReason) -> &'static str {
+    match reason {
+        CloseReason::Esc => "esc",
+        CloseReason::Outside => "outside",
+        CloseReason::Trigger => "trigger",
+        CloseReason::Code => "code",
     }
 }
 
 mod imp {
-    use std::any::Any;
-    use std::marker::PhantomData;
     use std::rc::Rc;
 
-    use i3tui_kernel::{Component, Cx, Element, Handled, KeyCode, KeyEvent};
-    use i3tui_layout::Breakpoint;
-    use i3tui_theme::Role;
+    use i3tui_kernel::{Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent};
 
-    use super::{Answer, Props};
-    use crate::base::{Align, Column, Flow, Para, Skin, Strip, bold, fire, is_char};
-    use crate::button::Button;
-    use crate::layer::{Anchor, Floating, Place, Want, Z, panel, use_layer};
+    use super::{Backdrop, Props, word};
+    use crate::base::{Column, fire};
+    use crate::layer::{Anchor, Floating, Place, Want, Z, use_layer};
+    use crate::tooltip::CloseReason;
 
-    pub(super) struct Modal<T>(pub(super) PhantomData<T>);
+    pub(super) struct Modal;
 
-    /// The answer `y` or `n` gives, when the answers are an [`Answer`].
-    fn yes_no<T: Clone + 'static>(buttons: &[(String, T, bool)], want: Answer) -> Option<T> {
-        buttons
-            .iter()
-            .find(|(_, v, _)| (v as &dyn Any).downcast_ref::<Answer>() == Some(&want))
-            .map(|(_, v, _)| v.clone())
+    /// A modal inside a component that names its keys.
+    pub(super) struct Inner;
+
+    impl Component for Modal {
+        type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Modal::KEYS;
+
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            render(cx, p)
+        }
     }
 
-    impl<T: Clone + PartialEq + 'static> Component for Modal<T> {
-        type Props = Props<T>;
+    impl Component for Inner {
+        type Props = Props;
 
-        fn render(&self, cx: &mut Cx, p: &Props<T>) -> Element {
-            let skin = Skin::of(cx);
-            let layer = use_layer(cx);
-            if !p.open {
-                return layer.hide();
-            }
-            let small = skin.bp < Breakpoint::Sm;
-            let edge = skin.variant(p.variant);
-            let mut rows: Vec<Element> = Vec::new();
-            let mut title = p.title.clone().unwrap_or_default();
-            if skin.look.plain
-                && let Some(word) = p.variant.word()
-            {
-                title = if title.is_empty() {
-                    word.to_owned()
-                } else {
-                    format!("{word}  {title}")
-                };
-            }
-            if !title.is_empty() {
-                let style = skin.ink(skin.role(Role::Title)).patch(bold());
-                rows.push(Strip::new().fit(title, style).into());
-                rows.push(Strip::new().into());
-            }
-            if !p.message.is_empty() {
-                rows.push(Para::new(p.message.clone(), skin.text()).into());
-            }
-            rows.extend(p.body.iter());
-            rows.push(Strip::new().into());
-            let buttons = p.buttons.iter().map(|(label, value, primary)| {
-                let mut button = Button::new(label.clone());
-                if *primary {
-                    button = button.variant(p.variant);
-                }
-                let (on, value) = (p.on_answer.clone(), value.clone());
-                Element::from(button.on_press(move || fire(on.as_ref(), value.clone())))
-            });
-            if small {
-                // Stacked, the answer you want most on top.
-                let mut stacked: Vec<Element> = buttons.collect();
-                stacked.reverse();
-                rows.push(Column::of(stacked));
-            } else {
-                rows.push(Flow::row(4).align(Align::End).of(buttons));
-            }
-            let width = if small {
-                Want::Fill
-            } else {
-                Want::Cells(p.size.cells())
-            };
-            let place = Place {
-                anchor: Anchor::Center,
-                width,
-                height: Want::Measure(u16::MAX),
-            };
-            let mut floating = Floating::new(panel(&skin, edge, Column::of(rows)), place);
-            floating.backdrop = true;
-            floating.modal = true;
-            let buttons = p.buttons.clone();
-            let on = p.on_answer.clone();
-            let first = p.on_key.clone();
-            floating.on_key = Some(Rc::new(move |key: &KeyEvent| {
-                if first.as_ref().is_some_and(|first| (first.0)(key)) {
-                    return Handled::Yes;
-                }
-                let answer = if key.code == KeyCode::Esc {
-                    buttons.first().map(|(_, v, _)| v.clone())
-                } else if is_char(key, 'y') {
-                    yes_no(&buttons, Answer::Yes)
-                } else if is_char(key, 'n') {
-                    yes_no(&buttons, Answer::No)
-                } else {
-                    None
-                };
-                match answer {
-                    Some(answer) => {
-                        fire(on.as_ref(), answer);
-                        Handled::Yes
-                    }
-                    None => Handled::No,
-                }
-            }));
-            layer.show(Z::Panel, floating)
+        fn render(&self, cx: &mut Cx, p: &Props) -> Element {
+            render(cx, p)
         }
+    }
+
+    fn render(cx: &mut Cx, p: &Props) -> Element {
+        let layer = use_layer(cx);
+        if !p.open {
+            return layer.hide();
+        }
+        let sender = p.report.sender(cx);
+        let on_close = p.on_close.clone();
+        let close: Rc<dyn Fn(CloseReason)> = Rc::new(move |reason| {
+            fire(on_close.as_ref(), reason);
+            sender.send("close", word(reason));
+        });
+        let place = Place {
+            anchor: Anchor::Center,
+            width: p.width,
+            height: Want::Measure(u16::MAX),
+        };
+        let mut floating = Floating::new(Column::of(p.child.iter()), place);
+        floating.modal = true;
+        floating.backdrop = p.backdrop != Backdrop::None;
+        floating.dim = p.backdrop == Backdrop::Dim;
+        if floating.backdrop && !p.disabled {
+            let away = Rc::clone(&close);
+            floating.on_backdrop = Some(Callback::new(move |()| away(CloseReason::Outside)));
+        }
+        let first = p.on_key.clone().filter(|_| !p.disabled);
+        let disabled = p.disabled;
+        floating.on_key = Some(Rc::new(move |key: &KeyEvent| {
+            if first.as_ref().is_some_and(|first| (first.0)(key)) {
+                return Handled::Yes;
+            }
+            if disabled {
+                return Handled::Yes;
+            }
+            if key.code == KeyCode::Esc {
+                close(CloseReason::Esc);
+                return Handled::Yes;
+            }
+            Handled::No
+        }));
+        layer.show(Z::Panel, floating)
     }
 }

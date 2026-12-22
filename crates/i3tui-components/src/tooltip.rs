@@ -130,7 +130,7 @@ pub enum Opens {
     Key(char),
 }
 
-/// Why a popover closed.
+/// Why a popover or a modal closed, or was asked to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CloseReason {
     /// `Esc`.

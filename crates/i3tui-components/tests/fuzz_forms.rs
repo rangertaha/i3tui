@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use fuzzing::{Gap, config, date, number, run, run_with, script, text};
 use i3tui_components::{
-    Accordion, Button, Check, DatePicker, Edge, Feed, Form, Input, InputKind, Layers, List, Modal,
+    Accordion, Button, Check, DatePicker, Dialog, Edge, Feed, Form, Input, InputKind, Layers, List,
     Navbar, Offcanvas, Range, Select, Step, Stepper, TabStyle, Tabs, TagInput, Textarea, Toast,
     Toasts, Tooltip, UseForm, WithTooltip, use_toasts,
 };
@@ -175,7 +175,7 @@ proptest! {
 
     #[test]
     fn modal(message in text(), title in text(), open in any::<bool>(), s in script()) {
-        let modal = Modal::new(message)
+        let modal = Dialog::new(message)
             .title(title)
             .child(Input::new("x"))
             .button("No", false)

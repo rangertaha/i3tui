@@ -9,14 +9,14 @@ use std::time::Duration;
 
 use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
-    Card, Chart, Check, Column, DataTable, Date, DatePicker, Diff, Dir, Divider, Drawer, Edge,
-    Editor, Entry, Feed, FileBrowser, FileViewer, Footer, Form, Graph, Heatmap, History, Input,
-    InputKind, Inspector, Kanban, Kbd, Kind, Ladder, Layers, Link, List, LogView, Look, Markdown,
-    Menu, MenuItem, Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, OrderTicket, Pagination,
-    Placeholder, Progress, Qr, Radio, Range, Segment, Select, Series, Span, Sparks, Spinner,
-    SpinnerStyle, StatusLine, Step, Stepper, StreamTable, Switch, TabStyle, Tabs, TagInput,
-    Terminal, Textarea, TickerTape, Timeline, Timer, Tint, Toast, Toasts, Tooltip, Tree, Treemap,
-    UseForm, WithTooltip, use_toasts, validate,
+    Card, Chart, Check, Column, DataTable, Date, DatePicker, Dialog, DialogSize, Diff, Dir,
+    Divider, Drawer, Edge, Editor, Entry, Feed, FileBrowser, FileViewer, Footer, Form, Graph,
+    Heatmap, History, Input, InputKind, Inspector, Kanban, Kbd, Kind, Ladder, Layers, Link, List,
+    LogView, Look, Markdown, Menu, MenuItem, Modal, Nav, Navbar, Offcanvas, Ohlc, OrderTicket,
+    Pagination, Placeholder, Progress, Qr, Radio, Range, Segment, Select, Series, Span, Sparks,
+    Spinner, SpinnerStyle, StatusLine, Step, Stepper, StreamTable, Switch, TabStyle, Tabs,
+    TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tint, Toast, Toasts, Tooltip, Tree,
+    Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -465,6 +465,13 @@ fn lines_and_links() -> Vec<Picture> {
     };
     vec![
         one(
+            "component-modal",
+            "Modal: a card of your own floated over the files",
+            modal(),
+            72,
+            16,
+        ),
+        one(
             "component-divider",
             "Divider: muted lines between sections, one with a title, a strong one",
             divider(),
@@ -617,9 +624,9 @@ fn navigation() -> Vec<Picture> {
             9,
         ),
         shot(
-            "component-modal",
-            "Modal: a confirm over the files behind it",
-            modal(),
+            "component-dialog",
+            "Dialog: a confirm over the files behind it",
+            dialog(),
             72,
             16,
             Script::default(),
@@ -1675,15 +1682,31 @@ fn files(title: &str) -> Element {
         .into()
 }
 
-fn modal() -> Element {
+fn dialog() -> Element {
     stack([
         files("files"),
-        Modal::new("They'll go to the trash. You can get them back from there.")
+        Dialog::new("They'll go to the trash. You can get them back from there.")
             .title("Delete 3 files?")
             .variant(Variant::Danger)
             .button("Cancel", Answer::No)
             .button_primary("Delete", Answer::Yes)
-            .size(ModalSize::Narrow)
+            .size(DialogSize::Narrow)
+            .open(true)
+            .into(),
+    ])
+}
+
+fn modal() -> Element {
+    stack([
+        files("files"),
+        Modal::new()
+            .child(
+                Card::new()
+                    .title("Rename")
+                    .child(Text::new("notes.md  →  notes-2026.md"))
+                    .child(muted("Esc or a click away: never mind")),
+            )
+            .width(40)
             .open(true)
             .into(),
     ])

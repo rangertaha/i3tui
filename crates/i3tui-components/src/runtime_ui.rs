@@ -7,7 +7,7 @@ use i3tui_runtime::{Active, UseRuntime};
 use i3tui_theme::Variant;
 
 use crate::base::{Column, Common, Skin, Slot, Strip, common_options};
-use crate::{Answer, Modal};
+use crate::{Answer, Dialog};
 
 /// Asks before the app quits while work is in flight: a script running,
 /// a busy service, or what a component added with `Runtime::begin`. It
@@ -78,7 +78,7 @@ fn quit_ask(cx: &mut Cx, props: &AskProps) -> Element {
     );
     let answer = rt.clone();
     let again = rt.clone();
-    let dialog = Modal::new(message)
+    let dialog = Dialog::new(message)
         .title("Quit while work is running?")
         .variant(Variant::Warning)
         .child(list)

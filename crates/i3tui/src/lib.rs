@@ -50,9 +50,9 @@ pub mod prelude {
 
     #[cfg(feature = "components")]
     pub use i3tui_components::{
-        Accordion, Alert, Badge, Breadcrumb, Button, ButtonGroup, Card, Check, Input, Layers, List,
-        ListItem, Modal, Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio, Select,
-        Spinner, Switch, Tabs, Textarea, Tooltip,
+        Accordion, Alert, Badge, Breadcrumb, Button, ButtonGroup, Card, Check, Dialog, Input,
+        Layers, List, ListItem, Modal, Navbar, Offcanvas, Pagination, Placeholder, Progress, Radio,
+        Select, Spinner, Switch, Tabs, Textarea, Tooltip,
     };
     #[cfg(feature = "fdc3")]
     pub use i3tui_fdc3::UseFdc3;

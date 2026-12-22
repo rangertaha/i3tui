@@ -50,7 +50,7 @@ Two Tron panels, and a bar of tabs under them.
 
 :::{admonition} Not built yet
 :class: planned
-Opening on its own over a dimmed screen isn't built yet. Put it in a [Modal](modal.md) to float it over what's behind.
+Opening on its own over a dimmed screen isn't built yet. Put it in a [Dialog](dialog.md) to float it over what's behind.
 :::
 
 - **Results**, newest at the bottom, next to where you type, as in a shell's `Ctrl+r` or fzf. Each entry shows its text, cut with `…` when long, then its kind and how long ago. A command that failed has its exit code as a badge, `E:1`. Matched letters are orange, and the one you're on glows.

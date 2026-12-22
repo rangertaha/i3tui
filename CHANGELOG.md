@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `Modal` is now the base of what floats, as MUI's is: its child over a backdrop (`Backdrop::Dim`, `Clear` or `None`), focus kept inside and given back, `on_close(CloseReason)` on `Esc` or a click away. The dialog it was is `Dialog` (`Modal::new(msg)` is now `Dialog::new(msg)`, `ModalSize` is `DialogSize`), built on it, its `Esc`, `y` and `n` now remappable under `[keys.dialog]`.
 - i3tui-menu's drawer has FDC3 tabs: Apps (the app directory's, opened through the desktop agent or started when none runs), Intents (raised with what's typed after a `:` as the context) and Channels (the agent's user channels and what each holds; a pick prints the id, or broadcasts what's after the `:`).
 - `EdgeChart` in i3tui-charts: names in two columns and the weighted edges from the left ones to the right ones drawn between them, a heavier edge as a thicker line; the name under the cursor or the mouse lights its edges and the names at their ends.
 - A host sets TagInput's tags (a list, or one line with commas), DatePicker's day (`"2026-12-22"`, or two for a range, the calendar going to it) and Stepper's step by its place, as it sets the other value components'.

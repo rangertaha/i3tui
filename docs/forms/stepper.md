@@ -318,7 +318,7 @@ At 36 columns and about 24 rows, there's height to spare, so the steps become a 
 
 ## With other components
 
-In a [Modal](../components/modal.md) the stepper has no border of its own, because the modal's panel is the frame. Its title is the modal's, and the app behind is dimmed.
+In a [Dialog](../components/dialog.md) the stepper has no border of its own, because the dialog's panel is the frame. Its title is the dialog's, and the app behind is dimmed.
 
 :::{admonition} Not built yet
 :class: planned
@@ -380,7 +380,7 @@ On the last step, `Create` can start work that shows a [Progress](../components/
 | `h`, `l` | on the steps row, the step before and after |
 | `Enter` | on the steps row, go to that step if you can |
 | `:` | on the steps row, the command line: `stepper next`, `stepper back`, `stepper goto NAME` |
-| `Esc` | from the steps row, back to the fields; in a [Modal](../components/modal.md), close it |
+| `Esc` | from the steps row, back to the fields; in a [Dialog](../components/dialog.md), close it |
 
 While you type in a field, `h`, `l` and `:` are characters.
 

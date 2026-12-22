@@ -23,7 +23,8 @@ Every component is a container. You build one with plain Rust builders, nest it 
 - [Progress](progress.md): how far a task has got
 - [Spinner](spinner.md): work going on
 - [Toast](toast.md): a notice that goes away by itself
-- [Modal](modal.md): a dialog that waits for an answer
+- [Dialog](dialog.md): a box that asks something and waits for an answer
+- [Modal](modal.md): the base of what floats over the screen: a backdrop, focus kept inside, Esc and a click away to close
 - [Offcanvas](offcanvas.md): a panel that slides in from an edge
 - [Drawer](drawer.md): a panel that slides in over its own area, by a share of it
 - [Menu](menu.md): things to do, each with its key, one opening another
@@ -115,6 +116,7 @@ placeholder
 progress
 spinner
 toast
+dialog
 modal
 offcanvas
 drawer

@@ -775,9 +775,9 @@ mod imp {
         Answers, Component, Cx, Element, FormProps, Lines, Props, Skin, add_field, element,
     };
     use crate::base::fire;
+    use crate::dialog::Dialog;
     use crate::form::{Form, UseForm};
     use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
-    use crate::modal::Modal;
 
     /// The widest the panel grows.
     const WIDEST: u16 = 48;
@@ -838,7 +838,7 @@ mod imp {
             for (i, spec) in fields.iter().enumerate() {
                 form = add_field(form, &state, i, spec, zone);
             }
-            Modal::<()>::new("")
+            Dialog::<()>::new("")
                 .title(p.form.title.clone())
                 .open(true)
                 .child(form)

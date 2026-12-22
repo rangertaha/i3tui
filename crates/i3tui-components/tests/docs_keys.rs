@@ -7,12 +7,12 @@
 #![allow(clippy::disallowed_methods)]
 
 use i3tui_components::{
-    Accordion, Alert, Breadcrumb, Button, ButtonGroup, Calendar, Candles, Card, Chart, Check,
-    DataTable, DatePicker, Diff, Drawer, Editor, FailedUnits, FileBrowser, FileViewer, Form, Graph,
-    Heatmap, History, Input, Inspector, Kanban, Ladder, Link, List, LogView, Markdown, Menu, Nav,
-    Navbar, OrderTicket, Pagination, Popover, Qr, Radio, Range, Select, SourceBadge, Stepper,
-    StreamTable, Switch, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tooltip,
-    Tree, Treemap, Windows, Workspaces,
+    Accordion, Alert, Answer, Breadcrumb, Button, ButtonGroup, Calendar, Candles, Card, Chart,
+    Check, DataTable, DatePicker, Dialog, Diff, Drawer, Editor, FailedUnits, FileBrowser,
+    FileViewer, Form, Graph, Heatmap, History, Input, Inspector, Kanban, Ladder, Link, List,
+    LogView, Markdown, Menu, Modal, Nav, Navbar, OrderTicket, Pagination, Popover, Qr, Radio,
+    Range, Select, SourceBadge, Stepper, StreamTable, Switch, Tabs, TagInput, Terminal, Textarea,
+    TickerTape, Timeline, Timer, Tooltip, Tree, Treemap, Windows, Workspaces,
 };
 use std::fmt::Write as _;
 
@@ -65,6 +65,13 @@ const COMPONENTS: &[Entry] = &[
     ),
     ("components/diff.md", "Diff", "diff", Diff::KEYS),
     ("components/drawer.md", "Drawer", "drawer", Drawer::KEYS),
+    ("components/modal.md", "Modal", "modal", Modal::KEYS),
+    (
+        "components/dialog.md",
+        "Dialog",
+        "dialog",
+        Dialog::<Answer>::KEYS,
+    ),
     ("components/editor.md", "Editor", "editor", Editor::KEYS),
     (
         "components/failed-units.md",

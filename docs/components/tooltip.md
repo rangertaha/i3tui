@@ -150,7 +150,7 @@ Moving a popover waits on [Floating](../layout/floating.md), and isn't built yet
 
 A tooltip takes no variant. It can have a title, a second line and a key, all optional.
 
-A popover takes a variant for its edge, like a [Modal](modal.md): `Warning` and `Danger` for a popover that asks you to be careful. The variant's word goes in its title, like `WARNING  Clear the log?`, so it reads without colour.
+A popover takes a variant for its edge, like a [Dialog](dialog.md): `Warning` and `Danger` for a popover that asks you to be careful. The variant's word goes in its title, like `WARNING  Clear the log?`, so it reads without colour.
 
 ## Options
 
