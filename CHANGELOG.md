@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `ListItem::detail(text)`: a word or two at a row's right, muted, giving way on a narrow row.
 - Config: `[keys.<kind>]` gives every component of a kind other keys for its actions, `[components.<id>.keys]` one component alone; the app sets them on its kernel and again on `:reload`. Components name their actions in `KEYS` as `KeyAction`s (`keys_of` and `KeyHelp` are gone: `Kernel::focused_keys` lists the focused component's keys, as remapped). A tiling pane of components lists them in help; `ComponentPane::with_keymap` remaps them.
 - Kernel: a `Keymap` gives components' actions other keys, for every component of a kind or one by its id (`Element::keys_id`). A component names its actions and keys in `Component::KEYS`; the kernel translates a key before the component's handlers hear it, and a key a remap took away goes on to what's around. `Kernel::focused_keys` lists the focused component's keys as remapped.
 - `List::from_bottom(true)`: its rows run up from the bottom, the first on the last line, Up going to the next, as a finder lists its matches over its prompt.

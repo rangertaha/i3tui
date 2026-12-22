@@ -27,6 +27,7 @@ pub struct ListItem {
     variant: Option<Variant>,
     key: Option<Key>,
     marks: Vec<usize>,
+    detail: Option<String>,
 }
 
 impl ListItem {
@@ -39,7 +40,16 @@ impl ListItem {
             variant: None,
             key: None,
             marks: Vec::new(),
+            detail: None,
         }
+    }
+
+    /// A word or two at the right, muted: where the row is from, what
+    /// kind it is. The text is cut short before it is.
+    #[must_use]
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
     }
 
     /// The characters of its text at these places (counted from 0, in
@@ -90,6 +100,9 @@ impl ListItem {
         if !self.marks.is_empty() {
             row["marks"] = json!(self.marks);
         }
+        if let Some(detail) = &self.detail {
+            row["detail"] = json!(detail);
+        }
         row
     }
 }
@@ -101,6 +114,7 @@ fn item_schema() -> Value {
         { "key": "badge", "type": "number" },
         { "key": "variant" },
         { "key": "marks" },
+        { "key": "detail" },
     ] })
 }
 
@@ -400,6 +414,8 @@ struct Line {
     ground: Option<Style>,
     badge: String,
     badge_style: Style,
+    /// Muted at the right, before the badge.
+    detail: String,
     arrow: Option<(&'static str, Style)>,
     /// A toggle's `on` or `off`, so the state reads without colour.
     word: Option<(&'static str, Style)>,
@@ -541,6 +557,13 @@ impl Body {
             end = end.saturating_sub(bw + 1);
             let at = end.saturating_add(slide);
             write(c, (at, y), &line.badge, bw, line.badge_style);
+        }
+        // Only where the text keeps some room of its own.
+        let dw = width(&line.detail).get();
+        if dw > 0 && end.saturating_sub(x) > dw + 8 {
+            end = end.saturating_sub(dw + 1);
+            let at = end.saturating_add(slide);
+            write(c, (at, y), &line.detail, dw, self.looks.muted);
         }
         let room = end.saturating_sub(x).saturating_sub(1);
         if slide > 0 {
@@ -1384,6 +1407,12 @@ mod imp {
                     ground,
                     badge,
                     badge_style: skin.block(badge_colour),
+                    detail: row
+                        .cells
+                        .get("detail")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
                     arrow,
                     word,
                     new: came.is_some(),
