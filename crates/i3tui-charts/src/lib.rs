@@ -1,0 +1,36 @@
+//! Charts for i3tui, drawn in terminal cells.
+//!
+//! [`FinanceChart`] draws bars over time the way lightweight-charts
+//! does: candlesticks on a time scale that pans and zooms and follows
+//! the newest bar, and a price scale fitted to the bars in view.
+//!
+//! ```
+//! use chrono::NaiveDate;
+//! use i3tui_charts::{FinanceChart, Ohlc, Series};
+//! use i3tui_kernel::Element;
+//!
+//! let day = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap_or_default();
+//! let bars: Vec<Ohlc> = (0..60)
+//!     .map(|i| {
+//!         let time = day.and_hms_opt(9, i, 0).unwrap_or_default();
+//!         let open = 100.0 + f64::from(i % 7);
+//!         Ohlc::new(time, open, open + 2.0, open - 1.0, open + 1.0)
+//!     })
+//!     .collect();
+//! let chart: Element = FinanceChart::new()
+//!     .title("ETH 1m")
+//!     .series(Series::candlestick("eth").data(bars))
+//!     .into();
+//! ```
+
+mod chart;
+mod draw;
+mod frame;
+mod scale;
+mod series;
+mod surface;
+
+pub use chart::FinanceChart;
+pub use i3tui_components::Ohlc;
+pub use scale::{Anchor, PriceScale, SPACINGS, TimeScale};
+pub use series::{Kind, MOST_BARS, Series, Updated, point};
