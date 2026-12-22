@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Navbar: `NavLink` for a link in a colour of its own (`.item`), the brand as a link (`.brand_link`), and each link chosen said on `on_event` as `press`. Its own tests and example.
 - The map drawn as components: a Drawer rising from the command line as the leader's does, its rows a List with what each node is at the right, a `+` before each marked, the keys on its last line. A click goes to a row, the wheel moves.
 - The explorer drawn as components, as a finder: the tree's guides, marks and line numbers in each row, folders in the accent colour, and a file's forms to insert as a list of their own. A click opens a row or picks a form, the wheel moves.
 - Settings drawn as components, as a finder: Node and Colours are its tabs, each setting's value at the right of its row, and a label or a colour is typed in its line, a bad colour's reason under it all. A click on a row or a tab goes there.

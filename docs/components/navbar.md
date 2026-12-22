@@ -145,6 +145,8 @@ Either way:
 |---|---|---|---|
 | `.brand(s)` | `impl Into<String>` | none | the app's name, bold, at the left |
 | `.link(label, active, f)` | `(&str, bool, impl Fn())` |  | a link |
+| `.item(link)` | `NavLink` |  | a link in a colour of its own, see below |
+| `.brand_link(f)` | `impl Fn()` | none | the brand as a link too: a menu it names, the first page |
 | `.end(e)` | `Element` | none | content at the right |
 | `.collapse_below(bp)` | `Breakpoint` | `Md` | where links fold into a menu |
 | `.app_menu(b)` | `bool` | `true` with commands | the app menu: `MENU` at the left, the app's command menus |
@@ -158,6 +160,31 @@ Either way:
 :::
 
 Plus the [common options](../kernel/composition.md#common-options).
+
+A `NavLink` is a link with more to say:
+
+| builder method | type | default | does |
+|---|---|---|---|
+| `NavLink::new(label)` | `impl Into<String>` | | a link saying `label` |
+| `.active(on)` | `bool` | `false` | the page you're on: a block of colour |
+| `.variant(v)` | `Variant` | none | its colour: its text, bold, or its block while active (`Primary` by default) |
+| `.on_press(f)` | `impl Fn()` | nothing | what choosing it does |
+
+```rust
+# use i3tui::components::{NavLink, Navbar};
+# use i3tui::layout::Breakpoint;
+# use i3tui::theme::Variant;
+# fn bar() -> Navbar {
+Navbar::new()
+    .brand("MENU")
+    .brand_link(|| { /* open the menu */ })
+    .collapse_below(Breakpoint::Xs)
+    .item(NavLink::new("1:code").active(true))
+    .item(NavLink::new("2:logs ✗3").variant(Variant::Danger))
+# }
+```
+
+`collapse_below(Breakpoint::Xs)` never folds the links: a bar that shows them all however narrow, as a tiling's workspaces.
 
 ## Responsive
 
@@ -318,6 +345,9 @@ A dashboard at `Lg`: the bar over three Cards in a row.
 | callback | gets | when |
 |---|---|---|
 | link callbacks | nothing | a link was chosen |
+| `.brand_link` | nothing | the brand was clicked |
+
+Its `on_event` stream has `press` for a link chosen, with its label.
 
 ## Accessibility
 

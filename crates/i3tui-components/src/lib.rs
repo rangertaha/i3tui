@@ -143,7 +143,7 @@ pub use log_view::{LONGEST_LOG_LINE, Levels, LogLine, LogView};
 pub use markdown::Markdown;
 pub use menu::{Menu, MenuItem};
 pub use modal::{Answer, Modal, ModalSize};
-pub use navbar::Navbar;
+pub use navbar::{NavLink, Navbar};
 pub use notifications::{Notifications, use_notifications};
 pub use offcanvas::Offcanvas;
 pub use order_ticket::OrderTicket;

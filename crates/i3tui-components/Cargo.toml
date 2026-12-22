@@ -143,6 +143,10 @@ path = "examples/menu/file.rs"
 name = "menu-nested"
 path = "examples/menu/nested.rs"
 
+[[example]]
+name = "navbar-workspaces"
+path = "examples/navbar/workspaces.rs"
+
 [lints]
 workspace = true
 
