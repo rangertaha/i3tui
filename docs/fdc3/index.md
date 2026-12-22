@@ -31,4 +31,4 @@ An intent asks for something to be done with a context, by whoever handles it: `
 
 The agent is the `i3tui-fdc3` crate, the `Fdc3` module you add with `App::builder().module(Fdc3::default())`. It's `i3tui::fdc3` behind the `fdc3` feature, on by default. Its broadcasts ride the kernel's bus, so anything that subscribes sees every one, and tests can drive it headless.
 
-A host can connect the agent to the rest of the desktop: imux does, so programs in its terminals and outside it take part through `imux fdc3`. See [The agent](agent.md).
+Apps across the desktop share one agent: the `i3tui-fdc3` daemon, started with i3, serves the desktop-wide `Agent` on a unix socket, JSON lines shaped like FDC3's Desktop Agent Communication Protocol. An app connects with `Client::connect` and keeps to its own `Fdc3` module when no daemon runs, and a script uses `i3tui-fdc3 broadcast`, `raise` and `listen`. imux embeds the same `Agent` for the programs in its terminals and `imux fdc3`. See [The agent](agent.md).
