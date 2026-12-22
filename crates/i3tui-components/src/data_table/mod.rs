@@ -26,7 +26,7 @@ use crate::rows::marks::time_text;
 use crate::table::Column;
 use cache::{Cache, Row};
 use i3tui_kernel::KeyAction;
-use view::{Did, Facts, Prompt, Refused, Save, View};
+use view::{Did, Facts, Prompt, Refused, Save, Take, View};
 
 /// Rows of a [`DataSource`], a page at a time: the rows in view and
 /// half a page either side are fetched in the background as you scroll,
@@ -56,6 +56,7 @@ struct Props {
     keep: usize,
     sort: Option<(String, Dir)>,
     on_select: Option<Callback<String>>,
+    on_copy: Option<Callback<String>>,
     upper: bool,
     editable: bool,
 }
@@ -81,6 +82,10 @@ impl DataTable {
             "pick the row, or edit the cell when editable",
         ),
         KeyAction::new("edit", &["F2", "i"], "edit the cell, when editable"),
+        KeyAction::new("copy", &["y", "Ctrl-c"], "copy the cell"),
+        KeyAction::new("copy-row", &["Y"], "copy the row, tabs between its cells"),
+        KeyAction::new("undo", &["Ctrl-z"], "take back the last change"),
+        KeyAction::new("redo", &["Ctrl-y", "Ctrl-Shift-z"], "make the last change again"),
     ];
 
     /// The `columns` of `source`'s rows, keyed by their `key` field.
@@ -102,6 +107,7 @@ impl DataTable {
                 keep: 20,
                 sort: None,
                 on_select: None,
+                on_copy: None,
                 upper: true,
                 editable: false,
             },
@@ -143,6 +149,14 @@ impl DataTable {
     #[must_use]
     pub fn on_select(mut self, f: impl Fn(String) + 'static) -> Self {
         self.props.on_select = Some(Callback::new(f));
+        self
+    }
+
+    /// Called with the text `y` or `Y` copied, as well as its going on
+    /// the clipboard.
+    #[must_use]
+    pub fn on_copy(mut self, f: impl Fn(String) + 'static) -> Self {
+        self.props.on_copy = Some(Callback::new(f));
         self
     }
 
@@ -301,7 +315,7 @@ fn typed_value(column: &Column, text: &str) -> Result<Value, String> {
     }
     text.parse::<i3tui_rows::num::Finite>()
         .map(|n| serde_json::json!(n))
-        .map_err(|_| format!("{} takes a number, not {text}", column.name))
+        .map_err(|_| format!("not a number: {text}"))
 }
 
 /// A cell's text.
@@ -521,7 +535,14 @@ fn status(
         );
     }
     if let Some(refused) = &view.refused {
-        return format!("{} not saved: {}", name(refused.col), refused.why);
+        let said = format!("{} not saved: {}", name(refused.col), refused.why);
+        return match &view.note {
+            Some(note) => format!("{note}  {said}"),
+            None => said,
+        };
+    }
+    if let Some(note) = &view.note {
+        return note.clone();
     }
     let mut status = match total {
         None => "fetching…".to_owned(),
@@ -644,15 +665,82 @@ fn on_mouse(
 }
 
 /// Text pasted into the line or the cell being typed.
-fn on_paste(view: State<View>) -> impl Fn(&str) -> Handled + 'static {
+/// Text pasted into the line or the cell being typed, else, when the
+/// table is editable, on the cursor's cell and those after it.
+fn on_paste(view: State<View>, saving: Option<Saving>) -> impl Fn(&str) -> Handled + 'static {
     move |text: &str| {
         let mut now = view.get();
-        if now.paste(text) {
-            view.set(now);
-            Handled::Yes
-        } else {
-            Handled::No
+        if !now.paste(text) {
+            let Some(saving) = &saving else {
+                return Handled::No;
+            };
+            now.refused = None;
+            saving.paste(text, &mut now);
         }
+        view.set(now);
+        Handled::Yes
+    }
+}
+
+/// What the keys need, for [`on_key`].
+struct Keys {
+    view: State<View>,
+    last: Option<usize>,
+    page: usize,
+    columns: Vec<String>,
+    editable: Option<(String, String)>,
+    selected: Option<String>,
+    pick: Option<Callback<String>>,
+    on_copy: Option<Callback<String>>,
+    saving: Saving,
+    clipboard: Option<i3tui_kernel::Clipboard>,
+    zone: Zone,
+}
+
+/// What the keys do: the view's keys, then what they ask for: a pick, a
+/// save, a copy, undo and redo.
+fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
+    move |key: &KeyEvent| {
+        let mut now = k.view.get();
+        let facts = Facts {
+            last: k.last,
+            page: k.page,
+            columns: &k.columns,
+            cell: k.editable.clone(),
+        };
+        match now.key(key, &facts) {
+            Did::No => return Handled::No,
+            Did::Pick => {
+                if let Some(key) = &k.selected {
+                    fire(k.pick.as_ref(), key.clone());
+                }
+            }
+            Did::Save(save) => k.saving.save(&save, &mut now),
+            Did::Copy(take) => {
+                let cache = k.saving.cache.borrow();
+                let text = copied(&cache, &k.saving.columns, k.zone, (now.row, now.col), take);
+                now.note = Some(match text {
+                    Some(text) => {
+                        fire(k.on_copy.as_ref(), text.clone());
+                        if let Some(clipboard) = &k.clipboard {
+                            clipboard.copy(text);
+                        }
+                        if take == Take::Row {
+                            "copied the row"
+                        } else {
+                            "copied the cell"
+                        }
+                        .into()
+                    }
+                    None => "nothing to copy yet".into(),
+                });
+            }
+            Did::Undo => k.saving.undo(false, &mut now),
+            Did::Redo => k.saving.undo(true, &mut now),
+            Did::Changed => {}
+        }
+        k.view.set(now);
+        Handled::Yes
     }
 }
 
@@ -714,58 +802,248 @@ fn settle(cache: &mut Cache, key_field: &str, saved: Saved, view: &mut View) {
     }
 }
 
-/// What saving a cell needs: the rows held, the thread that asks the
-/// source, the columns.
+/// One cell's change: where, and its value before and after, as undo
+/// and redo send it again.
+#[derive(Clone, Debug)]
+struct CellChange {
+    at: usize,
+    key: String,
+    col: usize,
+    before: Value,
+    after: Value,
+}
+
+impl CellChange {
+    /// The same change the other way, to take it back.
+    fn undone(&self) -> Self {
+        Self {
+            before: self.after.clone(),
+            after: self.before.clone(),
+            ..self.clone()
+        }
+    }
+}
+
+/// The changes saved, each a cell or a paste's cells, to take back and
+/// make again.
+#[derive(Default)]
+struct History {
+    undo: Vec<Vec<CellChange>>,
+    redo: Vec<Vec<CellChange>>,
+}
+
+/// What saving needs: the rows held, the thread that asks the source,
+/// the columns, what was saved, and the key field.
+#[derive(Clone)]
 struct Saving {
     cache: i3tui_kernel::Ref<Cache>,
     worker: i3tui_kernel::Ref<Worker>,
+    history: i3tui_kernel::Ref<History>,
     columns: Vec<Column>,
+    key: String,
 }
 
 impl Saving {
-    /// Shows `save`'s value at once and asks the source to keep it; a
-    /// value the column can't take is refused here.
-    fn save(&self, save: Save, view: &mut View) {
-        let Some(column) = self.columns.get(save.col) else {
-            return;
+    /// A cell's value as held now, while its row is.
+    fn value_at(&self, at: usize, col: usize) -> Option<(String, Value)> {
+        let column = self.columns.get(col)?;
+        let cache = self.cache.borrow();
+        let key = key_of(&cache, at, &self.key)?;
+        let Row::Loaded(row) = cache.row(at) else {
+            return None;
         };
-        let value = match typed_value(column, &save.text) {
-            Ok(value) => value,
+        Some((key, row.get(&column.key).cloned().unwrap_or(Value::Null)))
+    }
+
+    /// A cell typed: the change, or why the column can't take it.
+    fn change(&self, at: usize, col: usize, text: &str) -> Result<Option<CellChange>, String> {
+        let Some(column) = self.columns.get(col).filter(|c| c.key != self.key) else {
+            return Ok(None);
+        };
+        let after = typed_value(column, text)?;
+        Ok(self.value_at(at, col).map(|(key, before)| CellChange {
+            at,
+            key,
+            col,
+            before,
+            after,
+        }))
+    }
+
+    /// Shows each change at once and asks the source to keep them, a
+    /// row's in one update.
+    fn send(&self, changes: &[CellChange]) {
+        let mut rows: Vec<(usize, String, Vec<&CellChange>)> = Vec::new();
+        for change in changes {
+            match rows
+                .iter_mut()
+                .find(|(at, key, _)| *at == change.at && *key == change.key)
+            {
+                Some((_, _, cells)) => cells.push(change),
+                None => rows.push((change.at, change.key.clone(), vec![change])),
+            }
+        }
+        for (at, key, cells) in rows {
+            let here = key_of(&self.cache.borrow(), at, &self.key).as_deref() == Some(key.as_str());
+            let before = match self.cache.borrow().row(at) {
+                Row::Loaded(row) if here => row.clone(),
+                _ => Value::Null,
+            };
+            let mut fields = serde_json::Map::new();
+            for cell in &cells {
+                if let Some(column) = self.columns.get(cell.col) {
+                    fields.insert(column.key.clone(), cell.after.clone());
+                }
+            }
+            if let Some(mut after) = before.as_object().cloned() {
+                after.extend(fields.clone());
+                self.cache.borrow_mut().set_row(at, Value::Object(after));
+            }
+            self.worker.borrow().save(Change {
+                at,
+                col: cells.first().map_or(0, |c| c.col),
+                key,
+                changes: fields,
+                before,
+            });
+        }
+    }
+
+    /// Saves `changes` as one step to take back.
+    fn keep(&self, changes: Vec<CellChange>) {
+        if changes.is_empty() {
+            return;
+        }
+        self.send(&changes);
+        let mut history = self.history.borrow_mut();
+        history.undo.push(changes);
+        history.redo.clear();
+    }
+
+    /// The cell edited, saved; a value the column can't take is refused
+    /// here.
+    fn save(&self, save: &Save, view: &mut View) {
+        match self.change(save.row, save.col, &save.text) {
+            Ok(change) => self.keep(change.into_iter().collect()),
             Err(why) => {
                 view.refused = Some(Refused {
                     row: save.row,
                     col: save.col,
                     why,
                 });
-                return;
             }
-        };
-        let before = match self.cache.borrow().row(save.row) {
-            Row::Loaded(row) => row.clone(),
-            _ => return,
-        };
-        let mut after = before.clone();
-        if let Some(fields) = after.as_object_mut() {
-            fields.insert(column.key.clone(), value.clone());
         }
-        self.cache.borrow_mut().set_row(save.row, after);
-        let mut changes = serde_json::Map::new();
-        changes.insert(column.key.clone(), value);
-        self.worker.borrow().save(Change {
-            at: save.row,
-            col: save.col,
-            key: save.key,
-            changes,
-            before,
+    }
+
+    /// Text pasted on the cursor's cell: lines down, tabs across, as a
+    /// spreadsheet copies; each cell that can take it saved.
+    fn paste(&self, text: &str, view: &mut View) {
+        let text = text.strip_suffix('\n').unwrap_or(text);
+        let mut changes = Vec::new();
+        let mut refused = None;
+        let mut skipped = 0usize;
+        for (r, line) in text.split('\n').enumerate() {
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            for (c, cell) in line.split('\t').enumerate() {
+                let (at, col) = (view.row + r, view.col + c);
+                match self.change(at, col, cell) {
+                    Ok(Some(change)) => changes.push(change),
+                    Ok(None) => skipped += 1,
+                    Err(why) => {
+                        skipped += 1;
+                        refused.get_or_insert(Refused { row: at, col, why });
+                    }
+                }
+            }
+        }
+        let pasted = changes.len();
+        self.keep(changes);
+        view.note = Some(match skipped {
+            0 => format!("pasted {pasted} {}", cells(pasted)),
+            _ => format!("pasted {pasted} {}, {skipped} not", cells(pasted)),
         });
+        if refused.is_some() {
+            view.refused = refused;
+        }
+    }
+
+    /// Takes back the last step, or makes again the last taken back; the
+    /// cursor goes to its first cell.
+    fn undo(&self, redo: bool, view: &mut View) {
+        let step = {
+            let mut held = self.history.borrow_mut();
+            let history = &mut *held;
+            let (from, to) = if redo {
+                (&mut history.redo, &mut history.undo)
+            } else {
+                (&mut history.undo, &mut history.redo)
+            };
+            let Some(step) = from.pop() else {
+                view.note = Some(
+                    if redo {
+                        "nothing to redo"
+                    } else {
+                        "nothing to undo"
+                    }
+                    .into(),
+                );
+                return;
+            };
+            to.push(step.clone());
+            step
+        };
+        let sent: Vec<CellChange> = if redo {
+            step.clone()
+        } else {
+            step.iter().map(CellChange::undone).collect()
+        };
+        self.send(&sent);
+        if let Some(first) = step.first() {
+            (view.row, view.col) = (first.at, first.col);
+        }
+        let n = step.len();
+        view.note = Some(format!(
+            "{} {n} {}",
+            if redo { "redid" } else { "undid" },
+            cells(n)
+        ));
+    }
+}
+
+/// "cell" or "cells", for `n`.
+const fn cells(n: usize) -> &'static str {
+    if n == 1 { "cell" } else { "cells" }
+}
+
+/// The text a copy takes: the cursor's cell as shown, or its row's cells
+/// apart by tabs.
+fn copied(
+    cache: &Cache,
+    columns: &[Column],
+    zone: Zone,
+    (at, col): (usize, usize),
+    take: Take,
+) -> Option<String> {
+    let Row::Loaded(row) = cache.row(at) else {
+        return None;
+    };
+    match take {
+        Take::Cell => columns.get(col).map(|c| cell(c, row, zone)),
+        Take::Row => Some(
+            columns
+                .iter()
+                .map(|c| cell(c, row, zone))
+                .collect::<Vec<_>>()
+                .join("\t"),
+        ),
     }
 }
 
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Did, Element, Facts, Grid, Handled, KeyEvent, Props, Saving,
-        Skin, View, Worker, editable_cell, fire, grid_lines, heading, key_of, leaf, mark_edits,
-        on_mouse, on_paste, settle, status, use_zone, widths,
+        Arrived, Cache, Component, Cx, Element, Grid, History, Keys, Props, Saving, Skin, View,
+        Worker, editable_cell, grid_lines, heading, key_of, leaf, mark_edits, on_key, on_mouse,
+        on_paste, settle, status, use_zone, widths,
     };
 
     pub(super) struct DataTable;
@@ -842,41 +1120,35 @@ mod imp {
             let pick = p.on_select.clone();
             // A search, a filter or a cell typed: letters go in as typed.
             let typing = view.get().prompt.is_some() || view.get().edit.is_some();
+            let history = cx.use_ref(History::default);
             let saving = Saving {
                 cache: cache.clone(),
                 worker: worker.clone(),
+                history,
                 columns: p.columns.clone(),
+                key: p.key.clone(),
             };
-            let on_key = move |key: &KeyEvent| {
-                let mut now = view.get();
-                let facts = Facts {
-                    last,
-                    page: height,
-                    columns: &keys,
-                    cell: editable.clone(),
-                };
-                match now.key(key, &facts) {
-                    Did::No => return Handled::No,
-                    Did::Pick => {
-                        if let Some(key) = &selected {
-                            fire(pick.as_ref(), key.clone());
-                        }
-                    }
-                    Did::Save(save) => {
-                        saving.save(save, &mut now);
-                        view.set(now);
-                    }
-                    Did::Changed => view.set(now),
-                }
-                Handled::Yes
-            };
+            let paste = p.editable.then(|| saving.clone());
+            let on_key = on_key(Keys {
+                view,
+                last,
+                page: height,
+                columns: keys,
+                editable,
+                selected,
+                pick,
+                on_copy: p.on_copy.clone(),
+                saving,
+                clipboard: cx.use_context::<i3tui_kernel::Clipboard>(),
+                zone,
+            });
             let mouse = on_mouse(view, last, height, area, widths, keys_for_mouse);
             leaf(grid)
                 .focusable(true)
                 .typing(typing)
                 .on_key(on_key)
                 .on_mouse(mouse)
-                .on_paste(on_paste(view))
+                .on_paste(on_paste(view, paste))
         }
     }
 }

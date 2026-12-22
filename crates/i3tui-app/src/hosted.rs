@@ -32,6 +32,8 @@ pub(crate) struct Hosted {
     focus_to: Option<crate::linked::FocusTo>,
     /// A keymap the config changed to, for the kernel.
     keymap: crate::app::KeymapSlot,
+    /// What the components copied.
+    clipboard: i3tui_kernel::Clipboard,
 }
 
 impl Hosted {
@@ -55,12 +57,20 @@ impl Hosted {
             runtime,
             focus_to: None,
             keymap: crate::app::KeymapSlot::default(),
+            clipboard: i3tui_kernel::Clipboard::new(),
         }
     }
 
     /// Giving the kernel each keymap the config changes to in `slot`.
     pub(crate) fn keymap(mut self, slot: crate::app::KeymapSlot) -> Self {
         self.keymap = slot;
+        self
+    }
+
+    /// Taking what the components copy from `clipboard`, for the run
+    /// loop to put on the system's.
+    pub(crate) fn clipboard(mut self, clipboard: i3tui_kernel::Clipboard) -> Self {
+        self.clipboard = clipboard;
         self
     }
 
@@ -120,7 +130,7 @@ impl Turned for Hosted {
     }
 
     fn take_clipboard(&mut self) -> Option<String> {
-        None
+        self.clipboard.take()
     }
 
     fn copy_refused(&mut self, _: String) {}

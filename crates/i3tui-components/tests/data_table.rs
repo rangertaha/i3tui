@@ -436,11 +436,7 @@ fn a_number_column_takes_only_numbers() {
     t.press(KeyCode::Backspace);
     t.type_text("abc");
     t.press(KeyCode::Enter);
-    assert!(
-        frames_until(&mut t, "takes a number, not abc"),
-        "{}",
-        t.screen()
-    );
+    assert!(frames_until(&mut t, "not a number: abc"), "{}", t.screen());
     t.press(KeyCode::Char('k'));
     t.press(KeyCode::Enter);
     t.press(KeyCode::Backspace);
@@ -472,4 +468,150 @@ fn not_editable_enter_still_picks() {
     t.press(KeyCode::F(2));
     t.press(KeyCode::Enter);
     assert!(!t.screen().contains("Enter saves"), "{}", t.screen());
+}
+
+/// `table` under a clipboard, as its host gives it.
+fn with_clipboard(table: DataTable, clipboard: &i3tui_kernel::Clipboard) -> i3tui_kernel::Element {
+    i3tui_kernel::Provider::new(clipboard.clone())
+        .child(table)
+        .into()
+}
+
+/// Pastes `text` as a terminal does, then draws.
+fn paste(t: &mut i3tui_kernel::testing::TestApp, text: &str) {
+    let view = t.view();
+    t.with(|k| k.event(view, i3tui_kernel::Event::Paste(text.to_owned())));
+    t.frame();
+}
+
+/// Row `key`'s `field` in `source`, as it is there now.
+fn field_in(source: &MemorySource, key: &str, field: &str) -> Value {
+    source
+        .query(&everything())
+        .ok()
+        .and_then(|page| page.rows.into_iter().find(|row| row["key"] == key))
+        .map_or(Value::Null, |row| row[field].clone())
+}
+
+/// Frames until `ok` holds of `source`, as saves land on their thread.
+fn saved(
+    t: &mut i3tui_kernel::testing::TestApp,
+    source: &MemorySource,
+    ok: impl Fn(&MemorySource) -> bool,
+) -> bool {
+    for _ in 0..100 {
+        if ok(source) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        t.frame();
+    }
+    false
+}
+
+/// `y` copies the cursor's cell as shown, `Y` its row apart by tabs, and
+/// the host has it for the clipboard; a table not editable copies too.
+#[test]
+fn y_copies_the_cell_and_capital_y_the_row() {
+    let clipboard = i3tui_kernel::Clipboard::new();
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let tell = Rc::clone(&told);
+    let table =
+        DataTable::new(columns(), numbers(20)).on_copy(move |text| tell.borrow_mut().push(text));
+    let mut t = app(with_clipboard(table, &clipboard), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Char('y'));
+    assert_eq!(clipboard.take().as_deref(), Some("row 1"));
+    assert!(t.screen().contains("copied the cell"), "{}", t.screen());
+    t.press(KeyCode::Char('Y'));
+    assert_eq!(clipboard.take().as_deref(), Some("row 1\t1"));
+    t.press_with(KeyCode::Char('c'), i3tui_kernel::Mods::CTRL);
+    assert_eq!(clipboard.take().as_deref(), Some("row 1"));
+    assert_eq!(*told.borrow(), ["row 1", "row 1\t1", "row 1"]);
+}
+
+/// Lines and tabs pasted fill the cells from the cursor's, as a
+/// spreadsheet's copy does, each row saved.
+#[test]
+fn a_pasted_block_fills_the_cells_from_the_cursor() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    paste(&mut t, "alpha\t50\nbeta\t60\n");
+    assert!(t.screen().contains("pasted 4 cells"), "{}", t.screen());
+    assert!(
+        t.screen().contains("alpha") && t.screen().contains("beta"),
+        "{}",
+        t.screen()
+    );
+    assert!(
+        saved(&mut t, &source, |s| field_in(s, "k0", "name")
+            == json!("alpha")
+            && field_in(s, "k0", "n") == json!(50)
+            && field_in(s, "k1", "name") == json!("beta")
+            && field_in(s, "k1", "n") == json!(60)),
+        "{:?} {:?}",
+        field_in(&source, "k0", "n"),
+        field_in(&source, "k1", "name")
+    );
+}
+
+/// A pasted cell a column can't take is left, the rest saved, and why is
+/// said.
+#[test]
+fn a_paste_leaves_what_a_column_cant_take() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 70, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    paste(&mut t, "gamma\tlots");
+    let screen = t.screen();
+    assert!(
+        screen.contains("pasted 1 cell, 1 not")
+            && screen.contains("N not saved: not a number: lots"),
+        "{screen}"
+    );
+    assert!(saved(&mut t, &source, |s| field_in(s, "k0", "name")
+        == json!("gamma")));
+    assert_eq!(field_in(&source, "k0", "n"), json!(0));
+}
+
+/// Ctrl+Z takes the last change back in the source, Ctrl+Y makes it
+/// again, a paste as one step.
+#[test]
+fn ctrl_z_takes_a_change_back_and_ctrl_y_makes_it_again() {
+    use i3tui_kernel::Mods;
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    paste(&mut t, "one\ntwo");
+    assert!(saved(&mut t, &source, |s| field_in(s, "k1", "name")
+        == json!("two")));
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Enter);
+    t.type_text("X");
+    t.press(KeyCode::Enter);
+    assert!(saved(&mut t, &source, |s| field_in(s, "k2", "name")
+        == json!("row 2X")));
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    assert!(t.screen().contains("undid 1 cell"), "{}", t.screen());
+    assert!(saved(&mut t, &source, |s| field_in(s, "k2", "name")
+        == json!("row 2")));
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    assert!(saved(&mut t, &source, |s| field_in(s, "k0", "name")
+        == json!("row 0")
+        && field_in(s, "k1", "name") == json!("row 1")));
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    assert!(t.screen().contains("nothing to undo"), "{}", t.screen());
+    t.press_with(KeyCode::Char('y'), Mods::CTRL);
+    assert!(saved(&mut t, &source, |s| field_in(s, "k0", "name")
+        == json!("one")));
+    t.press_with(KeyCode::Char('y'), Mods::CTRL);
+    assert!(saved(&mut t, &source, |s| field_in(s, "k2", "name")
+        == json!("row 2X")));
 }

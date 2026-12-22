@@ -120,5 +120,6 @@ The first component at or below the element gets it, through any containers in b
 | `Breakpoint` | `i3tui-layout` | the breakpoint of the terminal's width |
 | `Breakpoints` | `i3tui-layout` | the widths each breakpoint starts at |
 | `Viewport` | the kernel | the terminal's size in cells |
+| `Clipboard` | the kernel, given by the app and by each tiling pane | where a component puts text for the system clipboard: `copy(text)`; the host takes it after each event and sends it by OSC 52 |
 | `Toasts` | `i3tui` | the toast stack, to show a toast from anywhere |
 | `ThemeSwitch` | `i3tui-theme` | changes the theme at run time |

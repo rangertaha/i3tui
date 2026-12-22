@@ -113,6 +113,8 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `Backspace` (or `Ctrl+H`), `Delete`, `Left`, `Right`, `Home`, `End`, `Ctrl+W`, `Ctrl+U`, `Ctrl+K`, `Ctrl+Z` | while typing a search or a filter: edit it as in any input box; a paste goes in too |
 | `Enter` | `on_select` with the row's key; when editable, edits the cell instead |
 | `F2`, `i` | when editable: edit the cell |
+| `y`, `Ctrl+C` / `Y` | copy the cell as shown, the row with tabs between its cells |
+| `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | when editable: take back the last change saved, make it again |
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
 
@@ -135,6 +137,10 @@ The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the l
 | `clear` | `F` | clear the search and filters |
 | `pick` | `Enter` | pick the row, or edit the cell when editable |
 | `edit` | `F2`, `i` | edit the cell, when editable |
+| `copy` | `y`, `Ctrl-c` | copy the cell |
+| `copy-row` | `Y` | copy the row, tabs between its cells |
+| `undo` | `Ctrl-z` | take back the last change |
+| `redo` | `Ctrl-y`, `Ctrl-Shift-z` | make the last change again |
 <!-- /actions -->
 
 ## Editing
@@ -150,6 +156,14 @@ With `.editable(true)`, Enter, `F2` or `i` edits the cell under the cursor, exce
 
 Leaving a cell you changed asks the source to save it, with `DataSource::update(key, {column: value})` on the table's own thread. The new value shows at once; what the source answers takes its place, so a service that adds or rounds a field is shown as it saved it. A number column takes numbers (empty is no value); anything else is refused before the source is asked. A change the source refuses is taken back: the cell goes red, and the line under the rows says why until the next key.
 
+### Copy, paste and undo
+
+`y` copies the cursor's cell as it shows, `Y` its row with a tab between cells, so either pastes into a spreadsheet. The copy goes on the system clipboard (by OSC 52, so over SSH too) and out as `on_copy`; it works in a table that isn't editable too.
+
+Pasting in an editable table (your terminal's paste, `Ctrl+Shift+V` or `Cmd+V`) fills cells from the cursor's: lines go down, tabs across, as a spreadsheet copies them. Each row pasted into is saved as one change. A cell a column can't take, a word in a number column, or one in the key column or past the last column, is left, and the line under the rows says how many weren't pasted and why.
+
+`Ctrl+Z` takes back the last change saved, a cell or a whole paste, by saving the old values again; `Ctrl+Y` makes it again. The cursor goes to the change's first cell.
+
 ## Mouse
 
 | does | what |
@@ -163,3 +177,4 @@ Leaving a cell you changed asks the source to save it, with `DataSource::update(
 | event | value | when |
 |---|---|---|
 | `on_select` | `String` (the key) | Enter on a row |
+| `on_copy` | `String` (the text) | `y`, `Ctrl+C` or `Y` copied a cell or a row |

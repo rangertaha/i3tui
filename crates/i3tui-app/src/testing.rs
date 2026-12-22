@@ -145,6 +145,8 @@ pub fn until<T: Application>(
 pub struct Terminal {
     app: Box<dyn Turned>,
     screen: ratatui::Terminal<TestBackend>,
+    /// What the loop put on the clipboard, oldest first.
+    copied: Vec<String>,
 }
 
 impl Terminal {
@@ -167,7 +169,11 @@ impl Terminal {
 
     fn new(app: Box<dyn Turned>, width: u16, height: u16) -> Self {
         let Ok(screen) = ratatui::Terminal::new(TestBackend::new(width, height));
-        let mut terminal = Self { app, screen };
+        let mut terminal = Self {
+            app,
+            screen,
+            copied: Vec::new(),
+        };
         terminal.send([]);
         terminal
     }
@@ -181,6 +187,7 @@ impl Terminal {
         let mut outside = Scripted {
             events: events.into_iter().collect(),
             screen: &mut self.screen,
+            copied: &mut self.copied,
             queue: None,
             drawn: false,
             idle: 0,
@@ -191,6 +198,12 @@ impl Terminal {
         };
         let ran = crate::turn::run_with(&mut driven, &mut outside);
         assert!(ran.is_ok(), "the loop ran: {ran:?}");
+    }
+
+    /// What the loop has put on the clipboard, oldest first.
+    #[must_use]
+    pub fn copied(&self) -> &[String] {
+        &self.copied
     }
 
     /// A left click at `(x, y)`: a press and a release.
@@ -362,6 +375,7 @@ impl Turned for Driven<'_> {
 struct Scripted<'a> {
     events: VecDeque<Event>,
     screen: &'a mut ratatui::Terminal<TestBackend>,
+    copied: &'a mut Vec<String>,
     queue: Option<Arc<Queue>>,
     /// Drawn with nothing left in the queue.
     drawn: bool,
@@ -410,7 +424,8 @@ impl<T: Turned> Outside<T> for Scripted<'_> {
         Ok(())
     }
 
-    fn copy(&mut self, _: &str) -> Result<(), String> {
+    fn copy(&mut self, text: &str) -> Result<(), String> {
+        self.copied.push(text.to_owned());
         Ok(())
     }
 

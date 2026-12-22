@@ -73,6 +73,8 @@ pub struct ComponentPane {
     saved: serde_json::Value,
     /// What the tree tells of the pane: keys for help.
     notes: i3tui_components::PaneNotes,
+    /// What its components copy, handed on as [`Outcome::Copy`].
+    clipboard: i3tui_kernel::Clipboard,
 }
 
 impl ComponentPane {
@@ -83,12 +85,14 @@ impl ComponentPane {
         let mut kernel = Kernel::new();
         let theme = Rc::new(ThemeSlot::default());
         let notes = i3tui_components::PaneNotes::default();
+        let clipboard = i3tui_kernel::Clipboard::new();
         let root = component(
             themed,
             Themed {
                 slot: Rc::clone(&theme),
                 child: Rc::new(root.into()),
                 notes: notes.clone(),
+                clipboard: clipboard.clone(),
             },
         );
         let viewport = Viewport::new(1, 1);
@@ -108,7 +112,16 @@ impl ComponentPane {
             first: Vec::new(),
             saved: serde_json::Value::Null,
             notes,
+            clipboard,
         }
+    }
+
+    /// What a key or a click did: a copy its components asked for, else
+    /// taken.
+    fn outcome<A: App>(&self) -> Outcome<A> {
+        self.clipboard
+            .take()
+            .map_or(Outcome::Handled, Outcome::Copy)
     }
 
     /// With its components' keys remapped as `keymap` says.
@@ -315,7 +328,7 @@ impl<A: App> Component<A> for ComponentPane {
 
     fn key(&mut self, chord: Chord, _pane: &mut PaneCtx<'_>) -> Outcome<A> {
         self.send(Event::Key(key_event(chord)));
-        Outcome::Handled
+        self.outcome()
     }
 
     fn paste(&mut self, text: &str, _pane: &mut PaneCtx<'_>) {
@@ -340,7 +353,7 @@ impl<A: App> Component<A> for ComponentPane {
             let event = MouseEvent::new(kind, at.x, at.y).with_button(MouseButton::Left);
             self.send(Event::Mouse(event));
         }
-        Outcome::Handled
+        self.outcome()
     }
 
     fn scroll_at(
@@ -396,6 +409,7 @@ struct Themed {
     slot: Rc<ThemeSlot>,
     child: Rc<Element>,
     notes: i3tui_components::PaneNotes,
+    clipboard: i3tui_kernel::Clipboard,
 }
 
 impl PartialEq for Themed {
@@ -414,8 +428,9 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
     let theme = props.slot.theme.borrow().clone().unwrap_or_default();
     // Tiling kept the keys that are its own before it sends one here,
     // so a key held with `$mod` is the tree's: a shell's Alt+b say.
-    let keys = Provider::new(HandedKeys)
-        .child(Provider::new(props.notes.clone()).child((*props.child).clone()));
+    let told = Provider::new(props.notes.clone())
+        .child(Provider::new(props.clipboard.clone()).child((*props.child).clone()));
+    let keys = Provider::new(HandedKeys).child(told);
     // The config's `timezone`, for every time the tree shows.
     let zoned = Provider::new(props.slot.zone.get()).child(keys);
     Element::from(ThemeProvider::new(theme).child(zoned)).transparent()

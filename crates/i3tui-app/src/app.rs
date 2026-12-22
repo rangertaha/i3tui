@@ -253,6 +253,10 @@ impl Builder {
             }
             None => (root, None),
         };
+        // What the components copy, for the run loop to put on the
+        // clipboard.
+        let clipboard = i3tui_kernel::Clipboard::new();
+        let root: Element = Provider::new(clipboard.clone()).child(root).into();
         let root = i3tui_kernel::component(
             keys_out,
             KeysOut {
@@ -277,7 +281,8 @@ impl Builder {
         let view = kernel.add_view(root, viewport);
         Ok(Hosted::new(kernel, view, viewport, quit, self.runtime)
             .focus_to(focus_to)
-            .keymap(keymap))
+            .keymap(keymap)
+            .clipboard(clipboard))
     }
 }
 

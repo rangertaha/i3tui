@@ -557,3 +557,40 @@ fn the_app_s_keymap_remaps_keys_in_every_pane_open_or_opened_after()
     assert_eq!(pressed.get(), 2, "the pane opened after takes p too");
     Ok(())
 }
+
+/// Copies `copied` when `c` is pressed, as a table's `y` does.
+fn copier(cx: &mut Cx, _: &()) -> Element {
+    let clipboard = cx.use_context::<i3tui_kernel::Clipboard>();
+    Element::from(Text::new("copy me")).focusable(true).on_key(
+        move |key: &i3tui_kernel::KeyEvent| {
+            if key.code != i3tui_kernel::KeyCode::Char('c') {
+                return Handled::No;
+            }
+            if let Some(clipboard) = &clipboard {
+                clipboard.copy("copied");
+            }
+            Handled::Yes
+        },
+    )
+}
+
+/// What a component in a pane copies comes out as tiling's copy, for the
+/// host to put on the clipboard.
+#[test]
+fn a_copy_in_a_pane_comes_out_as_tiling_s() {
+    let mut m = hosting(|| ComponentPane::new("copier", component(copier, ())).focus_first());
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    let effects = press(&mut m, "c");
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, i3tui_tiles::Effect::Copy(text) if text == "copied")),
+        "{effects:?}"
+    );
+    assert!(
+        press(&mut m, "x")
+            .iter()
+            .all(|e| !matches!(e, i3tui_tiles::Effect::Copy(_)))
+    );
+}

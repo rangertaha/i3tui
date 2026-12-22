@@ -23,6 +23,7 @@
 mod bus;
 mod callback;
 mod canvas;
+mod clipboard;
 mod component;
 mod context;
 mod cursor;
@@ -59,6 +60,7 @@ mod wrappers;
 pub use bus::{Bus, BusCx};
 pub use callback::Callback;
 pub use canvas::{Canvas, Side};
+pub use clipboard::Clipboard;
 pub use component::{Component, component, element};
 pub use context::Provider;
 pub use cursor::{Cursor, CursorShape};

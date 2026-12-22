@@ -49,6 +49,17 @@ pub(crate) struct View {
     pub(crate) edit: Option<Edit>,
     /// A change the source refused, and why: shown until the next key.
     pub(crate) refused: Option<Refused>,
+    /// What the last key did, a copy or a paste: shown until the next.
+    pub(crate) note: Option<String>,
+}
+
+/// What a copy takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Take {
+    /// The cursor's cell.
+    Cell,
+    /// The cursor's row, its cells apart by tabs.
+    Row,
 }
 
 /// A cell being edited: where, its row's key, the text as it was and as
@@ -101,6 +112,12 @@ pub(crate) enum Did {
     Pick,
     /// A cell edited: save it, the view changed too.
     Save(Save),
+    /// Copy to the clipboard.
+    Copy(Take),
+    /// Take back the last change saved.
+    Undo,
+    /// Make again the last change taken back.
+    Redo,
     /// Not a key of the table's.
     No,
 }
@@ -142,6 +159,7 @@ impl View {
     /// Applies `key`.
     pub(crate) fn key(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
         self.refused = None;
+        self.note = None;
         if self.prompt.is_some() {
             return self.typed(key, facts);
         }
@@ -164,6 +182,17 @@ impl View {
                 editor: Editor::line(text),
             });
             return Did::Changed;
+        }
+        if key.mods == Mods::CTRL {
+            return match key.code {
+                KeyCode::Char('c') => Did::Copy(Take::Cell),
+                KeyCode::Char('z') => Did::Undo,
+                KeyCode::Char('y') => Did::Redo,
+                _ => Did::No,
+            };
+        }
+        if key.mods == Mods::CTRL | Mods::SHIFT && key.code == KeyCode::Char('Z') {
+            return Did::Redo;
         }
         if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
             return Did::No;
@@ -202,6 +231,8 @@ impl View {
                 self.search.clear();
                 self.back_to_top();
             }
+            KeyCode::Char('y') => return Did::Copy(Take::Cell),
+            KeyCode::Char('Y') => return Did::Copy(Take::Row),
             KeyCode::Enter => return Did::Pick,
             _ => return Did::No,
         }
@@ -318,7 +349,7 @@ impl View {
 mod tests {
     use i3tui_kernel::{KeyCode, KeyEvent, Mods};
 
-    use super::{Did, Facts, View};
+    use super::{Did, Facts, Take, View};
     use crate::list::Dir;
 
     fn press(view: &mut View, keys: &str) {
@@ -423,6 +454,18 @@ mod tests {
             Did::Save(_)
         ));
         assert_eq!(view.row, 9);
+    }
+
+    #[test]
+    fn copy_undo_and_redo_have_their_keys() {
+        let mut view = View::default();
+        let mut on = |code, mods| on_cell(&mut view, code, mods, "x");
+        assert_eq!(on(KeyCode::Char('y'), Mods::NONE), Did::Copy(Take::Cell));
+        assert_eq!(on(KeyCode::Char('Y'), Mods::SHIFT), Did::Copy(Take::Row));
+        assert_eq!(on(KeyCode::Char('c'), Mods::CTRL), Did::Copy(Take::Cell));
+        assert_eq!(on(KeyCode::Char('z'), Mods::CTRL), Did::Undo);
+        assert_eq!(on(KeyCode::Char('y'), Mods::CTRL), Did::Redo);
+        assert_eq!(on(KeyCode::Char('Z'), Mods::CTRL | Mods::SHIFT), Did::Redo);
     }
 
     #[test]
