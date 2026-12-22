@@ -1238,6 +1238,7 @@ version = "0.1.0"
 dependencies = [
  "i3tui-app",
  "i3tui-components",
+ "i3tui-core",
  "i3tui-kernel",
  "i3tui-runtime",
  "i3tui-text",
@@ -1248,6 +1249,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

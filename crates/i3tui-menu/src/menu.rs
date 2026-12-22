@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use i3tui_components::{Drawer, Edge};
 use i3tui_kernel::{
     Canvas, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Mods, Ref, State, component,
     leaf,
@@ -16,6 +17,7 @@ use i3tui_theme::{Role, use_theme};
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Modifier, Style};
 
+use crate::drawer::{self, Entry, Tab};
 use crate::matching::{Found, find};
 use crate::mode::Choice;
 
@@ -41,6 +43,9 @@ pub struct Setup {
     pub frame: Frame,
     /// `-i`: case never matters.
     pub insensitive: bool,
+    /// The drawer's tabs, in the order Tab goes through them; none, no
+    /// drawer.
+    pub drawer: Vec<Tab>,
 }
 
 /// Where the menu sits in the terminal.
@@ -64,6 +69,8 @@ pub enum Outcome {
         /// What was picked.
         choice: Choice,
     },
+    /// Something picked in the drawer.
+    Drawer(Entry),
     /// Esc.
     Cancelled,
 }
@@ -80,7 +87,12 @@ impl Answer {
         self.0.borrow_mut().take()
     }
 
-    fn set(&self, outcome: Outcome) {
+    /// Whether `other` is this one.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    pub(crate) fn set(&self, outcome: Outcome) {
         *self.0.borrow_mut() = Some(outcome);
     }
 }
@@ -105,7 +117,7 @@ struct Props {
 
 impl PartialEq for Props {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.setup, &other.setup) && Rc::ptr_eq(&self.answer.0, &other.answer.0)
+        Rc::ptr_eq(&self.setup, &other.setup) && self.answer.same(&other.answer)
     }
 }
 
@@ -136,6 +148,8 @@ pub enum Action {
     PrevMode,
     /// The cursor's row typed in, as dmenu's Tab does.
     Complete,
+    /// Slides the drawer in, or away.
+    Drawer,
     /// Typed into the line, or moves in it.
     Edit,
 }
@@ -144,7 +158,7 @@ pub enum Action {
 /// the row; with Shift, Ctrl or Alt (a terminal that can't send the
 /// first two still sends Alt+Enter) it picks what's typed. Tab goes
 /// through the modes, or with one mode completes the row, as dmenu's
-/// does.
+/// does. Ctrl+O slides the drawer in.
 #[must_use]
 pub fn action(key: &KeyEvent, several: bool) -> Action {
     let ctrl = |c: char| key.code == KeyCode::Char(c) && key.mods == Mods::CTRL;
@@ -164,12 +178,13 @@ pub fn action(key: &KeyEvent, several: bool) -> Action {
         KeyCode::Tab if several => Action::NextMode,
         KeyCode::BackTab if several => Action::PrevMode,
         KeyCode::Tab => Action::Complete,
+        _ if ctrl('o') => Action::Drawer,
         _ => Action::Edit,
     }
 }
 
 /// `key` as the editor takes it, if it's one it does.
-fn press(key: &KeyEvent) -> Option<Press> {
+pub(crate) fn press(key: &KeyEvent) -> Option<Press> {
     if key.mods.contains(Mods::SUPER) {
         return None;
     }
@@ -267,6 +282,8 @@ struct Keys {
     found: Rc<Vec<Found>>,
     /// The rows a page is.
     page: usize,
+    /// Whether the drawer is in.
+    drawer: State<bool>,
 }
 
 impl Keys {
@@ -295,6 +312,11 @@ impl Keys {
                 self.mode.set((self.mode.get() + step) % modes);
                 self.cursor.set(0);
             }
+            Action::Drawer => {
+                if !self.setup.drawer.is_empty() {
+                    self.drawer.set(true);
+                }
+            }
             Action::Complete => {
                 if let Some(text) = self.row_text(on) {
                     self.query.borrow_mut().set_text(&text);
@@ -315,11 +337,7 @@ impl Keys {
 
     /// Pasted text typed in, its line ends as spaces.
     fn paste(&self, text: &str) -> Handled {
-        let flat: String = text
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        self.query.borrow_mut().insert(&flat);
+        self.query.borrow_mut().insert(&flat(text));
         self.edited();
         Handled::Yes
     }
@@ -361,12 +379,43 @@ impl Keys {
     }
 }
 
+/// The menu: its list, and the drawer that slides over it on Ctrl+O.
+/// The list has the focus as it starts and again as the drawer goes.
 fn menu(cx: &mut Cx, p: &Props) -> Element {
+    let focus = cx.use_focus();
+    let open = cx.use_state(|| false);
+    cx.use_effect(open.get(), move |open: &bool| {
+        if !*open {
+            focus.request();
+        }
+    });
+    let list = list(cx, p, open);
+    if p.setup.drawer.is_empty() {
+        return list;
+    }
+    let panel = drawer::panel(
+        Rc::clone(&p.setup),
+        p.answer.clone(),
+        open.get(),
+        move || open.set(false),
+    );
+    Drawer::new(panel)
+        .over(list)
+        .edge(Edge::Right)
+        .share(DRAWER_SHARE)
+        .open(open.get())
+        .on_close(move || open.set(false))
+        .into()
+}
+
+/// How much of the menu's width the drawer covers, in percent.
+const DRAWER_SHARE: u16 = 70;
+
+/// The list: the typed line, and the rows that match under it.
+fn list(cx: &mut Cx, p: &Props, drawer: State<bool>) -> Element {
     let theme = use_theme(cx);
     let plain = i3tui_components::use_look(cx).plain;
     let runtime = cx.use_context::<Runtime>();
-    let focus = cx.use_focus();
-    cx.use_effect((), move |()| focus.request());
     let area = cx.use_area();
     let query = cx.use_ref(|| Editor::line(""));
     let edits = cx.use_state(|| 0u64);
@@ -376,11 +425,7 @@ fn menu(cx: &mut Cx, p: &Props) -> Element {
 
     let setup = Rc::clone(&p.setup);
     let at = mode.get().min(setup.modes.len().saturating_sub(1));
-    let (text, before, after) = {
-        let q = query.borrow();
-        let (before, after) = q.split();
-        (q.text(), before.to_owned(), after.to_owned())
-    };
+    let (text, before, after) = split(&query.borrow());
     let empty = Listed {
         name: String::new(),
         items: Vec::new(),
@@ -405,14 +450,7 @@ fn menu(cx: &mut Cx, p: &Props) -> Element {
         .enumerate()
         .skip(first)
         .take(room)
-        .map(|(i, f)| Line {
-            text: listed.items[f.index]
-                .chars()
-                .map(|c| if c.is_control() { ' ' } else { c })
-                .collect(),
-            hits: f.hits.clone(),
-            on: i == on,
-        })
+        .map(|(i, f)| Line::new(&listed.items[f.index], "", f.hits.clone(), i == on))
         .collect();
     let prompt = setup.prompt.clone().unwrap_or_else(|| {
         if listed.name == "dmenu" {
@@ -433,10 +471,12 @@ fn menu(cx: &mut Cx, p: &Props) -> Element {
     }
     let view = View {
         frame: setup.frame,
-        prompt,
-        before,
-        after,
-        right,
+        typed: Typed {
+            prompt,
+            before,
+            after,
+            right,
+        },
         rows,
         looks,
     };
@@ -450,6 +490,7 @@ fn menu(cx: &mut Cx, p: &Props) -> Element {
         cursor,
         found,
         page: room,
+        drawer,
     };
     let pasted = keys.clone();
     leaf(view)
@@ -458,9 +499,22 @@ fn menu(cx: &mut Cx, p: &Props) -> Element {
         .on_paste(move |text| pasted.paste(text))
 }
 
+/// The editor's text, and its parts before the cursor and from it on.
+pub(crate) fn split(editor: &Editor) -> (String, String, String) {
+    let (before, after) = editor.split();
+    (editor.text(), before.to_owned(), after.to_owned())
+}
+
+/// Pasted text as one line: its line ends and other controls spaces.
+pub(crate) fn flat(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 /// The first row shown, so the cursor's row `on` of `count` is in the
 /// `room` rows from it: kept where it was when it already is.
-fn scrolled(top: usize, on: usize, room: usize, count: usize) -> usize {
+pub(crate) fn scrolled(top: usize, on: usize, room: usize, count: usize) -> usize {
     let top = top.min(count.saturating_sub(room.max(1)));
     if on < top {
         on
@@ -473,19 +527,19 @@ fn scrolled(top: usize, on: usize, room: usize, count: usize) -> usize {
 
 /// The styles the menu draws with.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Looks {
-    text: Style,
-    muted: Style,
+pub(crate) struct Looks {
+    pub(crate) text: Style,
+    pub(crate) muted: Style,
     /// A matched letter.
-    hit: Style,
+    pub(crate) hit: Style,
     /// The cursor's row, and the mode it's in.
-    cursor: Style,
-    prompt: Style,
-    border: Style,
+    pub(crate) cursor: Style,
+    pub(crate) prompt: Style,
+    pub(crate) border: Style,
 }
 
 impl Looks {
-    fn of(theme: &i3tui_theme::Theme, plain: bool) -> Self {
+    pub(crate) fn of(theme: &i3tui_theme::Theme, plain: bool) -> Self {
         let ink = |role: Role| {
             if plain {
                 Style::new()
@@ -510,50 +564,90 @@ impl Looks {
             border: ink(Role::Scope),
         }
     }
-}
 
-/// A row as drawn.
-#[derive(Debug, Clone, PartialEq)]
-struct Line {
-    text: String,
-    hits: Vec<usize>,
-    on: bool,
-}
-
-/// Everything the menu draws, in one leaf.
-#[derive(Debug, Clone, PartialEq)]
-struct View {
-    frame: Frame,
-    prompt: String,
-    /// What's typed before the cursor, and from it on.
-    before: String,
-    after: String,
-    /// At the right of the typed line: the count, then the modes.
-    right: Vec<(String, Style)>,
-    rows: Vec<Line>,
-    looks: Looks,
-}
-
-impl Draw for View {
-    fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
-        let placed = Placed::of(c.area(), self.frame);
-        if placed.inner.is_empty() {
-            return;
-        }
-        if placed.border {
-            border(c, placed.outer, self.looks.border);
-        }
-        let inner = placed.inner;
-        self.typed_line(c, inner);
-        for (y, line) in (inner.y + 1..inner.bottom()).zip(&self.rows) {
-            self.row(c, Rect::new(inner.x, y, inner.width, 1), line);
+    /// These looks with the text muted, for a hint.
+    pub(crate) const fn muted(self) -> Self {
+        Self {
+            text: self.muted,
+            ..self
         }
     }
 }
 
-impl View {
-    fn typed_line(&self, c: &mut Canvas<'_>, inner: Rect) {
-        let looks = self.looks;
+/// A row as drawn: its text, and muted after it its detail. The hits
+/// count the characters of the text, two spaces, then the detail's,
+/// as the drawer matches them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Line {
+    text: String,
+    detail: String,
+    hits: Vec<usize>,
+    on: bool,
+}
+
+impl Line {
+    /// A row of `text` and `detail`, controls in them as spaces, `hits`
+    /// lit, the cursor on it when `on`.
+    pub(crate) fn new(text: &str, detail: &str, hits: Vec<usize>, on: bool) -> Self {
+        Self {
+            text: flat(text),
+            detail: flat(detail),
+            hits,
+            on,
+        }
+    }
+
+    /// The row drawn in `at`.
+    pub(crate) fn draw(&self, c: &mut Canvas<'_>, at: Rect, looks: Looks) {
+        let lay = |style: Style| {
+            if self.on {
+                style.patch(looks.cursor)
+            } else {
+                style
+            }
+        };
+        if self.on {
+            c.style(at, looks.cursor);
+            c.cell((at.x, at.y), "▌", looks.cursor);
+        }
+        let mut parts = vec![(self.text.as_str(), looks.text)];
+        if !self.detail.is_empty() {
+            parts.push(("  ", looks.muted));
+            parts.push((self.detail.as_str(), looks.muted));
+        }
+        let mut x = at.x + 1;
+        let mut bytes = [0u8; 4];
+        let chars = parts
+            .iter()
+            .flat_map(|(text, style)| text.chars().map(move |ch| (ch, *style)));
+        for (i, (ch, style)) in chars.enumerate() {
+            let one = CellStr::new(ch.encode_utf8(&mut bytes));
+            if x >= at.right() || !one.fits(at.right() - x) {
+                break;
+            }
+            // The hits are in order, each once.
+            let lit = self.hits.binary_search(&i).is_ok();
+            let style = if lit { looks.hit } else { style };
+            x += u16::from(c.text((x, at.y), &one, lay(style)));
+        }
+    }
+}
+
+/// A typed line as drawn: the prompt, what's typed around the cursor,
+/// and what's at its right.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Typed {
+    pub(crate) prompt: String,
+    /// What's typed before the cursor, and from it on.
+    pub(crate) before: String,
+    pub(crate) after: String,
+    /// At the right: the count, then the modes.
+    pub(crate) right: Vec<(String, Style)>,
+}
+
+impl Typed {
+    /// The line drawn on `inner`'s first row, the cursor put in it.
+    pub(crate) fn draw(&self, c: &mut Canvas<'_>, inner: Rect, looks: Looks) {
         let (y, end) = (inner.y, inner.right());
         let mut x = inner.x + 1;
         let put = |c: &mut Canvas<'_>, x: &mut u16, text: &str, style: Style| {
@@ -582,31 +676,30 @@ impl View {
         }
         c.cursor_at((at, y), i3tui_kernel::CursorShape::Bar);
     }
+}
 
-    fn row(&self, c: &mut Canvas<'_>, at: Rect, line: &Line) {
-        let looks = self.looks;
-        let lay = |style: Style| {
-            if line.on {
-                style.patch(looks.cursor)
-            } else {
-                style
-            }
-        };
-        if line.on {
-            c.style(at, looks.cursor);
-            c.cell((at.x, at.y), "▌", looks.cursor);
+/// Everything the menu draws, in one leaf.
+#[derive(Debug, Clone, PartialEq)]
+struct View {
+    frame: Frame,
+    typed: Typed,
+    rows: Vec<Line>,
+    looks: Looks,
+}
+
+impl Draw for View {
+    fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
+        let placed = Placed::of(c.area(), self.frame);
+        if placed.inner.is_empty() {
+            return;
         }
-        let mut x = at.x + 1;
-        let mut bytes = [0u8; 4];
-        for (i, ch) in line.text.chars().enumerate() {
-            let one = CellStr::new(ch.encode_utf8(&mut bytes));
-            if x >= at.right() || !one.fits(at.right() - x) {
-                break;
-            }
-            // The hits are in order, each once.
-            let lit = line.hits.binary_search(&i).is_ok();
-            let style = if lit { looks.hit } else { looks.text };
-            x += u16::from(c.text((x, at.y), &one, lay(style)));
+        if placed.border {
+            border(c, placed.outer, self.looks.border);
+        }
+        let inner = placed.inner;
+        self.typed.draw(c, inner, self.looks);
+        for (y, line) in (inner.y + 1..inner.bottom()).zip(&self.rows) {
+            line.draw(c, Rect::new(inner.x, y, inner.width, 1), self.looks);
         }
     }
 }

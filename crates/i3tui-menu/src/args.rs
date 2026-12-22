@@ -3,13 +3,14 @@
 
 use std::ffi::OsString;
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 /// The usage, for `-h`.
 pub const USAGE: &str = "\
 usage: i3tui-menu [-p PROMPT] [-l LINES] [-i] [-c] [-b]
                   [-show MODE] [-modi MODE,MODE] [-theme NAME] [-title TITLE]
-                  [-h] [-v]
+                  [-config PATH] [-h] [-v]
 
 Lines from stdin, one picked printed on stdout: 0 when something is
 picked, 1 on Esc.
@@ -24,12 +25,17 @@ picked, 1 on Esc.
   -dmenu         the same as -show dmenu
   -theme NAME    one of i3tui's built-in themes
   -title TITLE   the terminal's title while it runs (i3tui-menu)
+  -config PATH   the config file, for the drawer's snippets and program
+                 folders (~/.config/i3tui-menu/config.toml)
   -h, --help     this
   -v, --version  the version
 
 Enter picks the row, Shift+Enter, Ctrl+Enter or Alt+Enter prints what's
-typed as it is. dmenu's -fn, -nb, -nf, -sb, -sf, -m and -w take a value
-and are ignored, as are -f and -F.
+typed as it is. Ctrl+O slides in the drawer: programs, i3tui's programs,
+snippets and history, Tab between them, Esc back.
+
+dmenu's -fn, -nb, -nf, -sb, -sf, -m and -w take a value and are ignored,
+as are -f and -F.
 ";
 
 /// The modes it has.
@@ -95,6 +101,8 @@ pub struct Args {
     pub theme: Option<String>,
     /// `-title`.
     pub title: String,
+    /// `-config`.
+    pub config: Option<PathBuf>,
 }
 
 impl Default for Args {
@@ -109,6 +117,7 @@ impl Default for Args {
             modi: Vec::new(),
             theme: None,
             title: "i3tui-menu".to_owned(),
+            config: None,
         }
     }
 }
@@ -180,6 +189,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             }
             "-theme" => out.theme = Some(value("-theme")?),
             "-title" => out.title = value("-title")?,
+            "-config" => out.config = Some(PathBuf::from(value("-config")?)),
             flag if IGNORED_WITH_VALUE.contains(&flag) => {
                 value(flag)?;
             }
@@ -256,6 +266,8 @@ mod tests {
             "dmenu, run,window",
             "-theme",
             "amber",
+            "-config",
+            "/etc/menu.toml",
         ]);
         assert_eq!(
             args,
@@ -263,6 +275,7 @@ mod tests {
                 show: Some(ModeName::Run),
                 modi: vec![ModeName::Dmenu, ModeName::Run, ModeName::Window],
                 theme: Some("amber".to_owned()),
+                config: Some(PathBuf::from("/etc/menu.toml")),
                 ..Args::default()
             })
         );

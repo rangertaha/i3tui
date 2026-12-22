@@ -5,7 +5,9 @@
 //! `-modi` switch modes as rofi's do: `dmenu` (stdin), `run` (the
 //! programs on `$PATH`) and `window` (i3 or sway's windows, a seam for
 //! now). Matching is the finders' own, fzf's extended search, the
-//! letters matched lit. See docs/examples/menu.md.
+//! letters matched lit. Ctrl+O slides a drawer over the list, with
+//! the installed programs, i3tui's programs, snippets and the history.
+//! See docs/examples/menu.md.
 //!
 //! The binary is [`main`] in `src/main.rs`; this library is its parts,
 //! so the tests run the menu in the app's test terminal.
@@ -15,9 +17,15 @@
 )]
 
 pub mod args;
+pub mod config;
+pub mod desktop;
+pub mod drawer;
+pub mod history;
 pub mod matching;
 pub mod menu;
 pub mod mode;
+pub mod places;
+pub mod tabs;
 #[cfg(unix)]
 pub mod tty;
 #[cfg(feature = "window")]
@@ -27,7 +35,11 @@ use std::io::{Read, Write};
 
 use i3tui_app::{App, Builder};
 
+use i3tui_runtime::launch;
+
 use crate::args::{Args, ModeName};
+use crate::drawer::Act;
+use crate::history::{Origin, Past, Record};
 use crate::menu::{Answer, Frame, Listed, Outcome, Setup};
 use crate::mode::{Dmenu, Mode, Picked, Run};
 
@@ -101,7 +113,41 @@ pub fn setup(args: &Args, modes: &mut [Box<dyn Mode>], start: usize) -> Result<S
             bottom: args.bottom,
         },
         insensitive: args.insensitive,
+        drawer: Vec::new(),
     })
+}
+
+/// The run mode's programs in `setup` put in frecency order: those
+/// picked often and lately first, by the `past` picks, as of `now`.
+pub fn rank(setup: &mut Setup, past: &[Past], now: u64) {
+    let scores = history::frecency(past, now);
+    for listed in &mut setup.modes {
+        if listed.name == ModeName::Run.as_str() {
+            history::rank(&mut listed.items, &scores);
+        }
+    }
+}
+
+/// What the history keeps of `outcome`: a dmenu line or a run command
+/// picked, or the drawer row's record. Nothing for a window.
+#[must_use]
+pub fn remembered(outcome: Option<&Outcome>, modes: &[Box<dyn Mode>]) -> Option<Record> {
+    match outcome? {
+        Outcome::Picked { mode, choice } => {
+            let origin = match modes.get(*mode)?.name() {
+                "dmenu" => Origin::Dmenu,
+                "run" => Origin::Run,
+                _ => return None,
+            };
+            let text = choice.text().trim();
+            (!text.is_empty()).then(|| Record {
+                origin,
+                text: text.to_owned(),
+            })
+        }
+        Outcome::Drawer(entry) => entry.record.clone(),
+        Outcome::Cancelled => None,
+    }
 }
 
 /// The app to run, and where its answer will be. `theme` is one of
@@ -132,13 +178,22 @@ pub fn finish(
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> u8 {
-    let Some(Outcome::Picked { mode, choice }) = outcome else {
-        return CANCELLED;
+    let picked = match outcome {
+        Some(Outcome::Picked { mode, choice }) => {
+            let Some(mode) = modes.get_mut(mode) else {
+                return CANCELLED;
+            };
+            mode.pick(&choice)
+        }
+        Some(Outcome::Drawer(entry)) => match entry.act {
+            Act::Print(text) => Ok(Picked::Print(text)),
+            Act::Launch(program) => launch(&program)
+                .map(|()| Picked::Done)
+                .map_err(|why| format!("{}: {why}", entry.label)),
+        },
+        Some(Outcome::Cancelled) | None => return CANCELLED,
     };
-    let Some(mode) = modes.get_mut(mode) else {
-        return CANCELLED;
-    };
-    let done = match mode.pick(&choice) {
+    let done = match picked {
         Ok(Picked::Print(text)) => writeln!(out, "{text}")
             .and_then(|()| out.flush())
             .map_err(|why| format!("stdout: {why}")),
