@@ -1,0 +1,6 @@
+[
+  {"name": "xroot-0", "active": false, "primary": false, "current_workspace": null,
+   "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}},
+  {"name": "eDP-1", "active": true, "primary": true, "current_workspace": "1",
+   "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}}
+]

@@ -5,6 +5,8 @@
 //! - `exec:path args` runs a program with no shell, as a service.
 //! - `tcp://host:port` and `unix:/path` connect, and connect again with
 //!   backoff.
+//! - `i3:` is i3's or sway's IPC socket: its events in, a topic each,
+//!   and commands out.
 //! - `rust:name` is a plug-in module built into the app.
 //! - `rune:path` isn't built yet, and says so.
 
@@ -57,6 +59,16 @@ pub enum Address {
     Tcp(String),
     /// A unix socket.
     Unix(PathBuf),
+    /// i3's or sway's IPC socket, at the path given, else the running
+    /// one's (see [`i3::socket_path`](crate::i3::socket_path)). Each
+    /// event is a line on a topic of its kind's name, `workspace`,
+    /// `window`, `mode`, `output`, `binding` or `shutdown`, the event's
+    /// own fields beside it. The workspaces and outputs come as rows on
+    /// `workspaces` and `outputs`, to begin with and after each change.
+    /// A line sent down is a command, `{"command": "workspace 2"}` or the
+    /// bare string, its outcome on `command`, or a query, `{"get":
+    /// "tree"}`, its reply on the query's topic. An `id` sent comes back.
+    I3(Option<PathBuf>),
     /// A Rust plug-in module registered with the runtime.
     Rust(String),
     /// A Rune script. Not built yet.
@@ -65,7 +77,7 @@ pub enum Address {
 
 impl Address {
     /// Reads `text`: `exec:path args`, `tcp://host:port`, `unix:/path`,
-    /// `rust:name` or `rune:path`. Paths are taken as written.
+    /// `i3:` or `i3:/path`, `rust:name` or `rune:path`. Paths are taken as written.
     ///
     /// ```
     /// use i3tui_runtime::Address;
@@ -126,6 +138,17 @@ impl Address {
             }
             return expand(rest.trim()).map(Self::Unix);
         }
+        if let Some(rest) = text.strip_prefix("i3:") {
+            if cfg!(not(unix)) {
+                return Err("i3 needs a unix system".to_owned());
+            }
+            let rest = rest.trim();
+            return if rest.is_empty() {
+                Ok(Self::I3(None))
+            } else {
+                expand(rest).map(|path| Self::I3(Some(path)))
+            };
+        }
         if let Some(rest) = text.strip_prefix("rust:") {
             if rest.trim().is_empty() {
                 return Err("rust: needs a module's name, like rust:market".to_owned());
@@ -135,7 +158,7 @@ impl Address {
         if let Some(rest) = text.strip_prefix("rune:") {
             return Ok(Self::Rune(rest.trim().to_owned()));
         }
-        Err("should start with exec:, tcp://, unix:, rust: or rune:".to_owned())
+        Err("should start with exec:, tcp://, unix:, i3:, rust: or rune:".to_owned())
     }
 
     /// The unit that runs it, started with the app.
@@ -146,7 +169,7 @@ impl Address {
     pub fn spec(&self) -> Result<Spec, String> {
         let spec = match self {
             Self::Exec(program) => Spec::service(program.clone()),
-            Self::Tcp(_) | Self::Unix(_) => Spec::socket(),
+            Self::Tcp(_) | Self::Unix(_) | Self::I3(_) => Spec::socket(),
             Self::Rust(module) => Spec::plugin(module.clone()),
             Self::Rune(_) => return Err("rune: sources aren't built yet".to_owned()),
         };
@@ -168,6 +191,8 @@ impl fmt::Display for Address {
             }
             Self::Tcp(at) => write!(f, "tcp://{at}"),
             Self::Unix(path) => write!(f, "unix:{}", path.display()),
+            Self::I3(None) => f.write_str("i3:"),
+            Self::I3(Some(path)) => write!(f, "i3:{}", path.display()),
             Self::Rust(module) => write!(f, "rust:{module}"),
             Self::Rune(path) => write!(f, "rune:{path}"),
         }

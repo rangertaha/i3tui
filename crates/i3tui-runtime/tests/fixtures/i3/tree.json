@@ -1,0 +1,13 @@
+{"id": 94290231978240, "type": "root", "name": "root", "layout": "splith", "focused": false,
+ "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080},
+ "nodes": [
+  {"id": 94290232003136, "type": "output", "name": "eDP-1", "layout": "output",
+   "nodes": [
+    {"id": 94290232049568, "type": "workspace", "name": "1", "num": 1, "layout": "splith",
+     "nodes": [
+      {"id": 94290232214608, "type": "con", "name": "~ - kitty", "window": 23068674, "focused": true,
+       "window_properties": {"class": "kitty", "instance": "kitty", "title": "~ - kitty"},
+       "nodes": [], "floating_nodes": []}
+     ], "floating_nodes": []}
+   ], "floating_nodes": []}
+ ], "floating_nodes": []}

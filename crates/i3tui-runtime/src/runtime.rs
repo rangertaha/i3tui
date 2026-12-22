@@ -1370,6 +1370,9 @@ fn supervise(runtime: &Runtime, name: &str, turn: u64) {
         let ran = match &spec.address {
             Some(Address::Tcp(at)) => run_socket(runtime, name, turn, &Endpoint::Tcp(at)),
             Some(Address::Unix(path)) => run_socket(runtime, name, turn, &Endpoint::Unix(path)),
+            Some(Address::I3(path)) => {
+                run_socket(runtime, name, turn, &Endpoint::I3(path.as_deref()))
+            }
             _ => run_service(runtime, name, turn, &spec),
         };
         let Some((ran, ok)) = ran else {
@@ -1514,6 +1517,8 @@ fn write_out(wire: &Arc<Wire>, id: u64, mut to: impl std::io::Write + Send + 'st
 enum Endpoint<'a> {
     Tcp(&'a str),
     Unix(&'a std::path::Path),
+    /// i3's socket, the one running's when there's no path.
+    I3(Option<&'a std::path::Path>),
 }
 
 impl fmt::Display for Endpoint<'_> {
@@ -1521,6 +1526,8 @@ impl fmt::Display for Endpoint<'_> {
         match self {
             Self::Tcp(at) => write!(f, "tcp://{at}"),
             Self::Unix(path) => write!(f, "unix:{}", path.display()),
+            Self::I3(None) => f.write_str("i3"),
+            Self::I3(Some(path)) => write!(f, "i3:{}", path.display()),
         }
     }
 }
@@ -1529,13 +1536,15 @@ impl fmt::Display for Endpoint<'_> {
 const CONNECT: Duration = Duration::from_secs(2);
 
 /// A connection: what reads it, what writes it, and what ends it.
-type Connection = (
+pub(crate) type Connection = (
     Box<dyn std::io::Read + Send>,
     Box<dyn std::io::Write + Send>,
     Box<dyn Fn() + Send>,
 );
 
-fn connect(to: &Endpoint<'_>) -> std::io::Result<Connection> {
+/// Connects to `to`. What i3 answers to the lines written goes to
+/// `sink`.
+fn connect(to: &Endpoint<'_>, sink: &Sink) -> std::io::Result<Connection> {
     use std::net::{Shutdown, TcpStream, ToSocketAddrs};
     match to {
         Endpoint::Tcp(at) => {
@@ -1567,6 +1576,13 @@ fn connect(to: &Endpoint<'_>) -> std::io::Result<Connection> {
         }
         #[cfg(not(unix))]
         Endpoint::Unix(_) => Err(std::io::Error::other("unix sockets need a unix system")),
+        #[cfg(unix)]
+        Endpoint::I3(path) => crate::i3::source::connection(*path, Arc::clone(sink)),
+        #[cfg(not(unix))]
+        Endpoint::I3(_) => {
+            let _ = sink;
+            Err(std::io::Error::other("i3 needs a unix system"))
+        }
     }
 }
 
@@ -1580,7 +1596,8 @@ fn run_socket(
     to: &Endpoint<'_>,
 ) -> Option<(Duration, bool)> {
     runtime.wire(name).fresh();
-    let (reader, writer, hangup) = match connect(to) {
+    let sink = runtime.source_sink(name);
+    let (reader, writer, hangup) = match connect(to, &sink) {
         Ok(connection) => connection,
         Err(err) => {
             no_start(
@@ -1618,7 +1635,6 @@ fn run_socket(
     }
     let id = wire.connect();
     write_out(&wire, id, writer);
-    let sink = runtime.source_sink(name);
     let mut reader = std::io::BufReader::new(reader);
     let mut line = Vec::new();
     let why = loop {

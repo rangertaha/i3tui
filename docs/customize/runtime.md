@@ -23,7 +23,7 @@ Each unit has:
 
 A service that fails waits a quarter second, then starts again. Each time it fails again the wait doubles, up to 30 seconds. One that stayed up 10 seconds starts over from a quarter second.
 
-Each [source](connector.md) under `[sources]` is a unit too: a service for `exec:`, a socket for `tcp://` and `unix:`, a plug-in for `rust:`. The [Connector](connector.md) page has the rest.
+Each [source](connector.md) under `[sources]` is a unit too: a service for `exec:`, a socket for `tcp://`, `unix:` and `i3:`, a plug-in for `rust:`. The [Connector](connector.md) page has the rest.
 
 The [Units panel](../components/units-panel.md) shows them all, the [Unit detail](../components/unit-detail.md) one of them, and the [Source badge](../components/source-badge.md), [Failed units](../components/failed-units.md) and [Script run](../components/script-run.md) put them where you need them.
 

@@ -1,0 +1,4 @@
+[{"success": true},
+ {"success": false, "parse_error": true,
+  "error": "Expected one of these tokens: <end>, '[', 'move', 'exec', 'exit', 'restart', 'reload'",
+  "input": "workspace 2; nonsense", "errorposition": "             ^^^^^^^^"}]
