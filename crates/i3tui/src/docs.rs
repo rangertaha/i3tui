@@ -49,7 +49,7 @@ pages! {
     components_navbar => "components/navbar.md",
     components_notifications => "components/notifications.md",
     components_offcanvas => "components/offcanvas.md",
-    components_slider => "components/slider.md",
+    components_drawer => "components/drawer.md",
     components_order_ticket => "components/order-ticket.md",
     components_pagination => "components/pagination.md",
     components_placeholder => "components/placeholder.md",

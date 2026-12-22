@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
-    Card, Chart, Check, Column, DataTable, Date, DatePicker, Diff, Dir, Edge, Editor, Entry, Feed,
-    FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind, Inspector, Kanban,
-    Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Modal, ModalSize, Nav, Navbar,
-    Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Select,
-    Series, Slider, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, StreamTable, Switch,
+    Card, Chart, Check, Column, DataTable, Date, DatePicker, Diff, Dir, Drawer, Edge, Editor,
+    Entry, Feed, FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind,
+    Inspector, Kanban, Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Modal, ModalSize,
+    Nav, Navbar, Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range,
+    Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, StreamTable, Switch,
     TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Toast, Toasts,
     Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
@@ -508,9 +508,9 @@ fn navigation() -> Vec<Picture> {
             Script::keys(&[KeyCode::Down, KeyCode::Right]).wait(1),
         ),
         shot(
-            "component-slider",
-            "Slider: a host's details slid in over the list, half its width",
-            slider(),
+            "component-drawer",
+            "Drawer: a host's details slid in over the list, half its width",
+            drawer(),
             64,
             9,
             Script::default(),
@@ -1555,7 +1555,7 @@ fn data_table() -> Element {
     Card::new().title("hosts").child(table).into()
 }
 
-fn slider() -> Element {
+fn drawer() -> Element {
     let hosts = Card::new()
         .title("hosts")
         .child(Text::new("web-1    10.0.0.11   up"))
@@ -1567,7 +1567,7 @@ fn slider() -> Element {
         Text::new("state    up 9 days").into(),
         muted("load     1.20"),
     ]);
-    Slider::new(details)
+    Drawer::new(details)
         .title("db-1")
         .over(hosts)
         .share(50)

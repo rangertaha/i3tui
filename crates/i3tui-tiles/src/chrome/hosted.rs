@@ -1,7 +1,7 @@
 //! Chrome drawn as kernel components: a kernel of its own, one view over
 //! the area the chrome takes, its tree built from a model the chrome
 //! hands it. Only what the tree draws is copied onto the screen, so what
-//! tiling drew under it shows where it draws nothing, as a Slider slides.
+//! tiling drew under it shows where it draws nothing, as a Drawer slides.
 //!
 //! Like [`crate::ComponentPane`], it draws in the theme tiling draws in,
 //! and with tiling's `smooth` off, nothing in it moves.
@@ -210,7 +210,7 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
         }
         self.kernel.advance(self.started.elapsed());
         // Cleared first, so a cell the tree no longer draws in, as a
-        // Slider slides away, lets what's under it show.
+        // Drawer slides away, lets what's under it show.
         self.screen.reset();
         self.kernel.frame(self.view, &mut self.screen);
         // What the first frame's effects asked for (the focus, a state

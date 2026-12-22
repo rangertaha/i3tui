@@ -1,18 +1,18 @@
-# Slider
+# Drawer
 
 A panel that slides in from an edge of its own area, over what's there, for details, help or settings you look at and put away.
 
 ## Example
 
 ```rust
-# use i3tui::components::{Slider, Edge};
+# use i3tui::components::{Drawer, Edge};
 # use i3tui::kernel::{Cx, Element, Text};
 # fn hosts() -> Element { Text::new("web-1").into() }
 # fn details() -> Element { Text::new("address  10.0.0.21").into() }
 # fn page(cx: &mut Cx, _: &()) -> Element {
 let open = cx.use_state(|| false);
 
-Slider::new(details())
+Drawer::new(details())
     .title("db-1")
     .over(hosts())
     .edge(Edge::Right)
@@ -23,7 +23,7 @@ Slider::new(details())
 # }
 ```
 
-![Drawn by the code](../img/shots/component-slider.svg)
+![Drawn by the code](../img/shots/component-drawer.svg)
 
 It covers its share of its own area, not the screen: put it where the content it slides over is, a pane, a card or a column, and the rest of the app stays as it is. To cover the whole screen, put it at the top, or use [Offcanvas](offcanvas.md), which floats over everything and keeps the focus.
 

@@ -1,5 +1,5 @@
-//! Slider: a panel that slides in from an edge of its parent, over what's
-//! there. See docs/components/slider.md.
+//! Drawer: a panel that slides in from an edge of its parent, over what's
+//! there. See docs/components/drawer.md.
 
 use i3tui_kernel::{Callback, Element, element};
 
@@ -11,7 +11,7 @@ use i3tui_kernel::KeyAction;
 /// content under it, by a share of that area. A click outside it, the
 /// focus leaving it or `Esc` slides it away again.
 #[derive(Clone)]
-pub struct Slider {
+pub struct Drawer {
     props: Props,
     common: Common,
 }
@@ -29,11 +29,11 @@ struct Props {
     report: Reporter,
 }
 
-impl Slider {
+impl Drawer {
     /// The keys it takes, for help.
     pub const KEYS: &'static [KeyAction] = &[KeyAction::new("close", &["Esc"], "slide it away")];
 
-    /// A closed slider holding `panel`, over nothing yet.
+    /// A closed drawer holding `panel`, over nothing yet.
     #[must_use]
     pub fn new(panel: impl Into<Element>) -> Self {
         Self {
@@ -109,10 +109,10 @@ impl Slider {
     common_options!();
 }
 
-impl From<Slider> for Element {
-    fn from(mut slider: Slider) -> Self {
-        slider.props.report = slider.common.reporter();
-        slider.common.apply(element(imp::Slider, slider.props))
+impl From<Drawer> for Element {
+    fn from(mut drawer: Drawer) -> Self {
+        drawer.props.report = drawer.common.reporter();
+        drawer.common.apply(element(imp::Drawer, drawer.props))
     }
 }
 
@@ -152,7 +152,7 @@ mod imp {
     /// A frame while it slides.
     const FRAME: Duration = Duration::from_millis(16);
 
-    pub(super) struct Slider;
+    pub(super) struct Drawer;
 
     /// Which way it was last set, and since when it's been sliding there.
     struct Motion {
@@ -160,10 +160,10 @@ mod imp {
         since: Option<Duration>,
     }
 
-    impl Component for Slider {
+    impl Component for Drawer {
         type Props = Props;
 
-        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Slider::KEYS;
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Drawer::KEYS;
 
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);

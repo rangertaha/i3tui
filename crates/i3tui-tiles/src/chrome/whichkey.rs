@@ -49,7 +49,7 @@ fn key_name(key: Key) -> String {
 const CELL_MOST: u16 = 40;
 const CELL_LEAST: u16 = 18;
 
-/// A which-key panel, the leader's or a pane's keys pending: a Slider
+/// A which-key panel, the leader's or a pane's keys pending: a Drawer
 /// that slides up from above the command line, over the tiling, its
 /// title the keys pressed so far and how to leave, its rows the keys that
 /// can follow, in as many columns as fit.
@@ -111,7 +111,7 @@ pub(crate) struct WhichPanel {
 
 impl WhichPanel {
     fn new(title: &str, rows: &[(String, String)], width: u16) -> Self {
-        // Inside the Slider's frame and its padding.
+        // Inside the Drawer's frame and its padding.
         let inside = width.saturating_sub(4).max(1);
         let widest = rows
             .iter()
@@ -137,7 +137,7 @@ impl WhichPanel {
     }
 
     fn tree(&self, _: &super::hosted::Outbox<()>) -> i3tui_kernel::Element {
-        i3tui_components::Slider::new(i3tui_kernel::component(key_grid, self.clone()))
+        i3tui_components::Drawer::new(i3tui_kernel::component(key_grid, self.clone()))
             .title(self.title.clone())
             .edge(i3tui_components::Edge::Bottom)
             .share(100)

@@ -27,7 +27,7 @@ i3tui-kernel.workspace = true
 # `git status` for the bar, started and owned through the one process
 # starter.
 i3tui-runtime.workspace = true
-# Chrome drawn as components: the leader's keys in a Slider.
+# Chrome drawn as components: the leader's keys in a Drawer.
 i3tui-components.workspace = true
 # Drawing, and the terminal's key events as ratatui re-exports them
 # (`ratatui::crossterm`), so the tree holds the one crossterm ratatui

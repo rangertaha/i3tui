@@ -1,10 +1,10 @@
-//! Slider from each edge: a button for each side opens a panel from it,
-//! a third of the area. `make preview C=slider E=edges`; `q` quits.
+//! Drawer from each edge: a button for each side opens a panel from it,
+//! a third of the area. `make preview C=drawer E=edges`; `q` quits.
 //!
 //! shot: 60x12 keys: Tab Tab Return
 
 use i3tui_app::App;
-use i3tui_components::{Button, Edge, Slider};
+use i3tui_components::{Button, Drawer, Edge};
 use i3tui_kernel::{Cx, Element, Text, component};
 use i3tui_layout::{Col, Row};
 
@@ -29,7 +29,7 @@ fn demo(cx: &mut Cx, _: &Demo) -> Element {
         })
         .child(Col::new(12).child(Text::new("Esc or a click outside closes it, q quits")));
     let (name, edge) = from.get().map_or(("", Edge::Right), |i| EDGES[i]);
-    Slider::new(Text::new(format!("in from the {}", name.to_lowercase())))
+    Drawer::new(Text::new(format!("in from the {}", name.to_lowercase())))
         .title(name)
         .edge(edge)
         .share(34)

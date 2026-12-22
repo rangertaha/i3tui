@@ -1,12 +1,12 @@
-//! Slider, details over a list: press a host's button and its details
+//! Drawer, details over a list: press a host's button and its details
 //! slide in from the right over the list, half its width. A click on the
 //! list, `Esc`, or Tab out of the panel slides them away.
-//! `make preview C=slider E=details`; `q` quits.
+//! `make preview C=drawer E=details`; `q` quits.
 //!
 //! shot: 60x12 keys: Tab Return
 
 use i3tui_app::App;
-use i3tui_components::{Button, Slider};
+use i3tui_components::{Button, Drawer};
 use i3tui_kernel::{Cx, Element, Text, component};
 use i3tui_layout::{Col, Row};
 
@@ -34,7 +34,7 @@ fn demo(cx: &mut Cx, _: &Demo) -> Element {
     let body = Row::new()
         .child(Col::new(12).child(Text::new(format!("address  {ip}"))))
         .child(Col::new(12).child(Text::new(format!("state    {state}"))));
-    Slider::new(body)
+    Drawer::new(body)
         .title(title)
         .over(list)
         .share(50)

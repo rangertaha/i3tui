@@ -1,5 +1,5 @@
-//! The slider: each bug found in it, or way it was asked to work, kept
-//! with its test. `make component C=slider` runs these.
+//! The drawer: each bug found in it, or way it was asked to work, kept
+//! with its test. `make component C=drawer` runs these.
 
 #[path = "support/app.rs"]
 mod support;
@@ -11,8 +11,8 @@ mod contract;
 use contract::contract;
 
 contract!(
-    "slider",
-    Slider::new(Text::new("panel"))
+    "drawer",
+    Drawer::new(Text::new("panel"))
         .over(Text::new("under"))
         .open(true)
 );
@@ -21,7 +21,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use i3tui_components::{Button, ComponentEvent, Edge, Look, Slider};
+use i3tui_components::{Button, ComponentEvent, Drawer, Edge, Look};
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Cx, Element, KeyCode, Provider, Stack, Text, component};
 use i3tui_theme::Theme;
@@ -36,7 +36,7 @@ fn under(pressed: &Rc<RefCell<u32>>) -> Element {
 }
 
 /// What a test keeps of the app: the closes counted, the presses on the
-/// content's button, and the slider's open state once rendered.
+/// content's button, and the drawer's open state once rendered.
 #[derive(Clone, Default)]
 struct Kept {
     closes: Rc<RefCell<u32>>,
@@ -58,13 +58,13 @@ struct Demo {
     kept: Kept,
 }
 
-/// A slider kept open in the app's state, each close counted, and the
+/// A drawer kept open in the app's state, each close counted, and the
 /// content's button presses counted too.
 fn shown(cx: &mut Cx, p: &Demo) -> Element {
     let open = cx.use_state(|| true);
     *p.kept.open.borrow_mut() = Some(open);
     let closes = Rc::clone(&p.kept.closes);
-    let mut slider = Slider::new(Text::new("PANEL"))
+    let mut drawer = Drawer::new(Text::new("PANEL"))
         .over(under(&p.kept.pressed))
         .edge(p.edge)
         .share(p.share)
@@ -74,9 +74,9 @@ fn shown(cx: &mut Cx, p: &Demo) -> Element {
             open.set(false);
         });
     if let Some(title) = p.title {
-        slider = slider.title(title);
+        drawer = drawer.title(title);
     }
-    slider.into()
+    drawer.into()
 }
 
 fn demo(p: Demo) -> Element {
@@ -267,12 +267,12 @@ fn opened_again_it_shows_again() {
 fn its_close_is_an_event_too() {
     let heard = Rc::new(RefCell::new(Vec::new()));
     let log = Rc::clone(&heard);
-    let slider = Slider::new(Text::new("PANEL"))
+    let drawer = Drawer::new(Text::new("PANEL"))
         .over(Text::new("under"))
         .open(true)
         .id("details")
         .on_event(move |e: &ComponentEvent| log.borrow_mut().push((e.id.clone(), e.event)));
-    let mut t = app(slider, 40, 6);
+    let mut t = app(drawer, 40, 6);
     t.frame();
     t.frame();
     t.press(KeyCode::Esc);
@@ -288,12 +288,12 @@ fn it_slides_in_unless_motion_is_reduced() {
         let root = component(
             |cx: &mut Cx, (): &()| {
                 let open = cx.use_state(|| false);
-                let slider = Slider::new(Text::new("PANEL"))
+                let drawer = Drawer::new(Text::new("PANEL"))
                     .over(Text::new("under"))
                     .share(100)
                     .open(open.get());
                 let toggle = Button::new("open").on_press(move || open.set(true));
-                Stack::new().child(slider).child(toggle).into()
+                Stack::new().child(drawer).child(toggle).into()
             },
             (),
         );
@@ -347,13 +347,13 @@ fn it_slides_in_unless_motion_is_reduced() {
 fn pushing_squeezes_the_content_beside_it() {
     let at = |push: bool| {
         let pressed = Rc::new(RefCell::new(0));
-        let slider = Slider::new(Text::new("PANEL"))
+        let drawer = Drawer::new(Text::new("PANEL"))
             .over(under(&pressed))
             .edge(Edge::Left)
             .share(50)
             .push(push)
             .open(true);
-        let mut t = app(slider, 40, 6);
+        let mut t = app(drawer, 40, 6);
         t.frame();
         let screen = t.screen();
         let row = rows_with(&t, "Under").first().copied();
