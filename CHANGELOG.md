@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Twenty-five more built-in themes, the scenes: `harbor`, `ember`, `moss`, `dusk`, `glacier`, `saffron`, `orchid`, `slate`, `ink`, `cinder`, `lagoon`, `aurora`, `copper`, `midnight`, `pine`, `nebula`, `rust` and `cobalt` on a dark ground, `paper`, `linen`, `chalk`, `sand`, `mint`, `frost` and `blossom` on a light one. Every text colour reads at 4.5:1 or more on its ground and bands, every line at 3:1.
 - `Slider::push(true)`: it pushes the content aside as it slides in, squeezing it into what's left, instead of sliding over it. Example `slider/push.rs`.
 - `Remote`: what's set of components from outside, by id: a value (an `Input`'s so far), the focus, or hiding. A linked app takes its host's `set` messages through it. A component wrapped for autofocus, disabling or an id now passes on what its card lends, so with `Border::Auto` it still draws no box of its own inside the card. New `Cx::focus_asker` asks for the focus without watching it.
 - `Terminal::linked(true)`: the program, an i3tui app, joins the Terminal over a socket of its own (`I3TUI_LINK`), draws in the app's colours and look, puts its title and status on the border, and its components' events come out of the Terminal's `on_event`. Program panes from the picker are linked.

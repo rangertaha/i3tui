@@ -74,8 +74,11 @@ pub struct Roles {
     pub series: [Fg; 5],
 }
 
+#[path = "scenes.rs"]
+mod scenes;
+
 /// The names of the built-in themes, the default first.
-pub const THEMES: [&str; 8] = [
+pub const THEMES: [&str; 33] = [
     "i3tui",
     "tron",
     "amber",
@@ -84,6 +87,31 @@ pub const THEMES: [&str; 8] = [
     "bootstrap-dark",
     "bootstrap-light",
     "i3tui-cb",
+    "harbor",
+    "ember",
+    "moss",
+    "dusk",
+    "glacier",
+    "saffron",
+    "orchid",
+    "slate",
+    "ink",
+    "cinder",
+    "lagoon",
+    "aurora",
+    "copper",
+    "midnight",
+    "pine",
+    "nebula",
+    "rust",
+    "cobalt",
+    "paper",
+    "linen",
+    "chalk",
+    "sand",
+    "mint",
+    "frost",
+    "blossom",
 ];
 
 /// A palette plus what every role is drawn with. Provide it to a subtree
@@ -138,7 +166,7 @@ impl Theme {
             "bootstrap-dark" => Some(bootstrap_dark()),
             "bootstrap-light" => Some(bootstrap_light()),
             "i3tui-cb" => Some(colour_blind()),
-            _ => None,
+            _ => scenes::scene(name),
         }
     }
 
@@ -535,6 +563,44 @@ fn bootstrap_light() -> Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each scene reads: its text colours at 4.5:1 or more on its ground,
+    /// and on its bands, its lines at 3:1.
+    #[test]
+    fn every_scene_reads_on_its_ground() {
+        for scene in &scenes::SCENES {
+            let theme = scene.theme();
+            let ground = theme.colour(Role::Ground);
+            for role in Role::all() {
+                let need = match role.kind() {
+                    Kind::Text => 4.5,
+                    Kind::Line => 3.0,
+                    Kind::Ground => continue,
+                };
+                let c = crate::contrast(theme.colour(role), ground);
+                assert!(c >= need, "{} {}: {c:.2}", scene.name, role.name());
+            }
+            for band in [Role::Tabs, Role::Heading, Role::Column] {
+                let c = crate::contrast(theme.colour(Role::Text), theme.colour(band));
+                assert!(c >= 4.5, "{} text on {}: {c:.2}", scene.name, band.name());
+            }
+        }
+    }
+
+    /// `THEMES` lists every scene, after the first eight, and each is had
+    /// by its name.
+    #[test]
+    fn every_scene_is_listed_and_named() {
+        let listed: Vec<&str> = THEMES[8..].to_vec();
+        let scenes: Vec<&str> = scenes::SCENES.iter().map(|s| s.name).collect();
+        assert_eq!(listed, scenes);
+        for name in THEMES {
+            assert_eq!(
+                Theme::named(name).map(|t| t.name().to_owned()).as_deref(),
+                Some(name)
+            );
+        }
+    }
 
     /// One theme's colours, taken by another, draw every role as the first
     /// does, whatever either's palette.

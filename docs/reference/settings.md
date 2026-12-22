@@ -9,7 +9,7 @@ with their values now). How the config is read is in
 
 | setting | does | values | default |
 |---|---|---|---|
-| `theme` | The colours: one of the built-in themes | `i3tui`, `tron`, `amber`, `mono`, `light`, `bootstrap-dark`, `bootstrap-light`, `i3tui-cb` | `tron` |
+| `theme` | The colours: one of the built-in themes | `i3tui`, `tron`, `amber`, `mono`, `light`, `bootstrap-dark`, `bootstrap-light`, `i3tui-cb`, `harbor`, `ember`, `moss`, `dusk`, `glacier`, `saffron`, `orchid`, `slate`, `ink`, `cinder`, `lagoon`, `aurora`, `copper`, `midnight`, `pine`, `nebula`, `rust`, `cobalt`, `paper`, `linen`, `chalk`, `sand`, `mint`, `frost`, `blossom` | `tron` |
 | `statusbars` | The status line: one for the screen above the command line, every pane's, the focused one's, or none | `screen`, `all`, `focused`, `off` | `screen` |
 | `lines` | How borders are drawn: rounded corners, square ones (middle), or at the screen's edge | `rounded`, `middle`, `edge` | `rounded` |
 | `timezone` | The zone times are shown in: local (the system's), UTC, an offset (+05:30) or a zone's name (America/New_York) | see what it does | `local` |

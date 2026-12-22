@@ -659,7 +659,7 @@ The lines a config reads:
 | `passthrough PROGRAM [$mod+KEY …]` | the `$mod` keys a program has in INPUT, every one when none is named |
 | `keys tmux` | tmux's letters in COMMAND |
 | `workspace N NAME` | names workspace N |
-| `theme NAME` | `tron` (the default), `amber`, `mono`, `light`, `i3tui-cb`, `bootstrap-dark`, `bootstrap-light`, `i3tui` (`THEMES`, from `i3tui-theme`) |
+| `theme NAME` | `tron` (the default), `amber`, `mono`, `light`, `i3tui-cb`, `bootstrap-dark`, `bootstrap-light`, `i3tui`, and the scenes `harbor` to `blossom` (`THEMES`, from `i3tui-theme`, lists all) |
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |
 | `client.focused`, `client.unfocused` with i3's five colours | the first, the border, is the role's colour; `client.background` is `ground` |
 | i3's other lines | as the [`i3`](#i3-each-of-i3-s-lines-as-i3tui-takes-it) table says: used, read and listed in `ignored`, or refused |

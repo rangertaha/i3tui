@@ -19,8 +19,10 @@ client.focused #ff9a1f
 | `bootstrap-dark` | Bootstrap's colours on a dark ground |
 | `bootstrap-light` | the same on a light ground |
 | `i3tui-cb` | the Tron look in colours that stay apart for colour-blind eyes ([Colour blindness](colors.md#colour-blindness)) |
+| `harbor`, `ember`, `moss`, `dusk`, `glacier`, `saffron`, `orchid`, `slate`, `ink`, `cinder`, `lagoon`, `aurora`, `copper`, `midnight`, `pine`, `nebula`, `rust`, `cobalt` | scenes on a dark ground, each named for what its colours call to mind |
+| `paper`, `linen`, `chalk`, `sand`, `mint`, `frost`, `blossom` | the same on a light ground |
 
-`i3tui-theme` has all eight. `Theme::named` gives you one, and a `ThemeProvider` gives it to a subtree of containers, which read it with `use_theme`:
+`i3tui-theme` has all thirty-three. Every text colour in a scene reads at 4.5:1 or more on its ground and its bands, and every line at 3:1. `Theme::named` gives you one, and a `ThemeProvider` gives it to a subtree of containers, which read it with `use_theme`:
 
 ```rust
 use i3tui::kernel::{Cx, Element, Text, component};
