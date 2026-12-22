@@ -136,8 +136,9 @@ fn nothing_hands_a_line_to_a_shell() {
 }
 
 /// The files that hold what's fed from outside: sources, feeds, logs,
-/// notices, tasks, the runtime's units and the loop's input.
-const FED: [&str; 14] = [
+/// notices, tasks, the runtime's units, the loop's input, and the FDC3
+/// agents and the daemon's connections.
+const FED: [&str; 15] = [
     "i3tui-runtime/src/",
     "i3tui-components/src/rows/feed.rs",
     "i3tui-components/src/rows/out.rs",
@@ -149,7 +150,8 @@ const FED: [&str; 14] = [
     "i3tui-kernel/src/instrument.rs",
     "i3tui-tiles/src/manager/notices.rs",
     "i3tui-tiles/src/chrome/typed.rs",
-    "i3tui-fdc3/src/agent.rs",
+    "i3tui-fdc3/src/",
+    "i3tui-fdc3-agent/src/",
     "i3tui-rows/src/tasks.rs",
     "i3tui-app/src/turn.rs",
 ];
