@@ -438,6 +438,25 @@ pub(crate) fn kernel_theme(theme: &Theme) -> i3tui_theme::Theme {
     })
 }
 
+/// The theme tiling's own chrome draws its components in: as a pane's,
+/// but the row you're on (the cursor's tint, in a finder's list) in
+/// tiling's selected colour, `client.selected` as the config set it,
+/// mixed towards the ground until the cursor's text (the scope's glow)
+/// reads on it.
+pub(crate) fn chrome_theme(theme: &Theme) -> i3tui_theme::Theme {
+    use i3tui_theme::Role;
+    let kernel = kernel_theme(theme);
+    let (glow, ground) = (theme.colour(Role::Scope), theme.colour(Role::Ground));
+    let selected = theme.colour(Role::Selected);
+    let readable = (0..=10)
+        .map(|step| i3tui_theme::mix(selected, ground, step * 10))
+        .find(|colour| i3tui_theme::contrast(glow, *colour) >= 4.5);
+    match readable {
+        Some(Color::Rgb(r, g, b)) => kernel.with_role(Role::Column, Source::Rgb(Rgb(r, g, b))),
+        _ => kernel,
+    }
+}
+
 /// Tiling's selected colour, mixed towards its ground until the theme's
 /// text reads on it (4.5:1).
 fn readable_ground(theme: &Theme) -> Color {
@@ -494,7 +513,7 @@ pub(crate) fn key_event(chord: Chord) -> KeyEvent {
 
 /// The terminal's mouse event, from the pane's inside top-left, as the
 /// kernel's.
-fn mouse_event(mouse: term::MouseEvent) -> Option<MouseEvent> {
+pub(crate) fn mouse_event(mouse: term::MouseEvent) -> Option<MouseEvent> {
     let button = |b: term::MouseButton| match b {
         term::MouseButton::Left => MouseButton::Left,
         term::MouseButton::Right => MouseButton::Right,

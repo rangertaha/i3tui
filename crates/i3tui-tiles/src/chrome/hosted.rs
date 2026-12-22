@@ -20,7 +20,7 @@ use i3tui_theme::ThemeProvider;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Position, Rect};
 
-use crate::component_pane::{kernel_theme, key_event};
+use crate::component_pane::{chrome_theme, key_event, mouse_event};
 use crate::keys::Chord;
 use crate::theme::Theme;
 
@@ -60,7 +60,12 @@ pub(crate) struct Hosted<M: Clone + PartialEq + 'static, O: 'static = ()> {
     screen: Buffer,
     slot: Rc<Slot<M>>,
     outbox: Outbox<O>,
-    /// Where it was last drawn on the screen, for its cursor.
+    /// Whether every cell of its area is copied, a blank one too, so
+    /// nothing under it shows: a finder's box. Off, what it leaves blank
+    /// shows what's under it, as a Drawer slides.
+    opaque: bool,
+    /// Where it was last drawn on the screen: its cursor and a click
+    /// are placed from there.
     origin: Position,
     started: Instant,
 }
@@ -148,9 +153,17 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
             screen: Buffer::empty(Rect::new(0, 0, 1, 1)),
             slot,
             outbox,
+            opaque: false,
             origin: Position::new(0, 0),
             started: Instant::now(),
         }
+    }
+
+    /// Every cell of its area copied, a blank one too: nothing under it
+    /// shows.
+    pub(crate) const fn opaque(mut self) -> Self {
+        self.opaque = true;
+        self
     }
 
     /// Hands the tree `chord`, as the focused component there takes it,
@@ -159,6 +172,22 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
         self.kernel.advance(self.started.elapsed());
         self.kernel.event(self.view, Event::Key(key_event(chord)));
         self.answers()
+    }
+
+    /// Hands the tree a click, a wheel turn or a move at a place on the
+    /// screen, and gives what it answered; none when it's off where the
+    /// tree was last drawn.
+    pub(crate) fn mouse(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<Vec<O>> {
+        let mut event = mouse_event(mouse)?;
+        let x = event.x.checked_sub(self.origin.x)?;
+        let y = event.y.checked_sub(self.origin.y)?;
+        if x >= self.viewport.width || y >= self.viewport.height {
+            return None;
+        }
+        (event.x, event.y) = (x, y);
+        self.kernel.advance(self.started.elapsed());
+        self.kernel.event(self.view, Event::Mouse(event));
+        Some(self.answers())
     }
 
     /// Where the tree's cursor is on the screen, when it shows one.
@@ -195,7 +224,7 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
             plain: theme.no_colour,
             still: !smooth,
         };
-        let kernel_theme = kernel_theme(theme);
+        let kernel_theme = chrome_theme(theme);
         let changed = *self.slot.look.borrow() != look || *self.slot.theme.borrow() != kernel_theme;
         if changed {
             *self.slot.look.borrow_mut() = look;
@@ -225,7 +254,7 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
         for y in 0..area.height.min(self.screen.area.height) {
             for x in 0..area.width.min(self.screen.area.width) {
                 let cell = &self.screen[(x, y)];
-                if is_blank(cell) {
+                if !self.opaque && is_blank(cell) {
                     continue;
                 }
                 buf[(area.x + x, area.y + y)] = cell.clone();
@@ -258,6 +287,49 @@ mod tests {
         let mut buf = Buffer::with_lines(["..........", ".........."]);
         hosted.draw(Rect::new(2, 1, 6, 1), &Theme::default(), false, &mut buf);
         assert_eq!(buf, Buffer::with_lines(["..........", "..hi......"]));
+    }
+
+    fn pressed(_: &&'static str, out: &super::Outbox<&'static str>) -> i3tui_kernel::Element {
+        let out = out.clone();
+        i3tui_components::Button::new("go")
+            .on_press(move || out.send("pressed"))
+            .into()
+    }
+
+    #[test]
+    fn a_click_on_what_it_drew_reaches_it_at_its_place() {
+        use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+        let mut hosted = Hosted::new(pressed, "");
+        let mut buf = Buffer::empty(Rect::new(0, 0, 20, 4));
+        hosted.draw(Rect::new(5, 2, 10, 1), &Theme::default(), false, &mut buf);
+        let click = |kind, column, row| MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(
+            hosted.mouse(click(MouseEventKind::Down(MouseButton::Left), 1, 0)),
+            None,
+            "off it"
+        );
+        let mut heard = hosted
+            .mouse(click(MouseEventKind::Down(MouseButton::Left), 7, 2))
+            .unwrap_or_default();
+        heard.extend(
+            hosted
+                .mouse(click(MouseEventKind::Up(MouseButton::Left), 7, 2))
+                .unwrap_or_default(),
+        );
+        assert_eq!(heard, ["pressed"], "{buf:?}");
+    }
+
+    #[test]
+    fn opaque_it_hides_what_is_under_where_it_draws_nothing() {
+        let mut hosted = Hosted::new(words, "hi").opaque();
+        let mut buf = Buffer::with_lines(["......"]);
+        hosted.draw(Rect::new(0, 0, 4, 1), &Theme::default(), false, &mut buf);
+        assert_eq!(buf, Buffer::with_lines(["hi  .."]));
     }
 
     #[test]

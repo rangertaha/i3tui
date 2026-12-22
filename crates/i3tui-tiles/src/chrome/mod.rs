@@ -18,6 +18,7 @@ pub(crate) mod cmdline;
 pub(crate) mod colours;
 pub(crate) mod confirm;
 pub(crate) mod explorer;
+pub(crate) mod finder;
 pub(crate) mod frame;
 pub mod fuzzy;
 pub(crate) mod help;
@@ -115,6 +116,19 @@ pub(crate) trait Overlay<A: App> {
     /// reaches the pane, rather than being read as Esc.
     fn passes_keys_on(&self) -> bool {
         false
+    }
+
+    /// Takes the mouse itself, at its place on the screen, before
+    /// [`Self::click`] and [`Self::wheel`] are asked: what one drawn as
+    /// components does, handing it to them. None: it doesn't, and those
+    /// are asked as before.
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        let _ = (mouse, manager);
+        None
     }
 
     /// Takes a left click on `spot`, as its last draw recorded it (none:

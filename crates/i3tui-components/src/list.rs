@@ -563,7 +563,13 @@ impl Body {
         if dw > 0 && end.saturating_sub(x) > dw + 8 {
             end = end.saturating_sub(dw + 1);
             let at = end.saturating_add(slide);
-            write(c, (at, y), &line.detail, dw, self.looks.muted);
+            // On the cursor's row, in its colours: muted wouldn't read there.
+            let style = if line.cursor {
+                line.style
+            } else {
+                self.looks.muted
+            };
+            write(c, (at, y), &line.detail, dw, style);
         }
         let room = end.saturating_sub(x).saturating_sub(1);
         if slide > 0 {

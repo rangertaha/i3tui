@@ -22,7 +22,7 @@ use crate::theme::Theme;
 
 /// How wide a finder is at least for the row on to be previewed beside
 /// its results.
-const PREVIEW_WIDE: u16 = 56;
+pub(crate) const PREVIEW_WIDE: u16 = 56;
 
 /// Which way the rows run from the prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

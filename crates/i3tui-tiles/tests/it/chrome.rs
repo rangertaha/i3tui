@@ -299,7 +299,7 @@ fn help_lists_the_keys_of_the_config_the_leader_and_the_component() {
     press(&mut m, "$mod+Return ?");
     let shown = screen(&mut m, 120, 40);
     assert!(
-        shown.contains("This pane | Tree") && shown.contains("go to that row"),
+        shown.contains("This pane  Tree") && shown.contains("go to that row"),
         "help opens on the pane's keys: {shown}"
     );
     // One tab on: This pane, Tree (Motions and Marks, with nothing in
@@ -319,8 +319,8 @@ fn help_lists_the_keys_of_the_config_the_leader_and_the_component() {
     let Some(left) = shown
         .lines()
         .nth(top)
-        // Its rounded corner, its first cell.
-        .and_then(|line| line.chars().position(|c| c == '╭'))
+        // Its corner, its first cell.
+        .and_then(|line| line.chars().position(|c| c == '┌'))
     else {
         panic!("{shown}");
     };

@@ -159,7 +159,7 @@ fn help_finds_across_its_tabs() {
     let mut m = manager();
     press(&mut m, "$mod+Return ?");
     let before = screen(&mut m, 100, 40);
-    assert!(before.contains("This pane | Tree"), "{before}");
+    assert!(before.contains("This pane  Tree"), "{before}");
     crate::support::type_in(&mut m, "fullscreen");
     let found = screen(&mut m, 100, 40);
     assert!(

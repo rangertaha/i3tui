@@ -28,7 +28,7 @@ fn rows_only(text: &str, below: &str) -> String {
         .replace(" ◂ focused", "")
         .chars()
         .map(|c| {
-            if matches!(c, '>' | '▶' | '▸') {
+            if matches!(c, '>' | '▶' | '▸' | '▌') {
                 ' '
             } else {
                 c

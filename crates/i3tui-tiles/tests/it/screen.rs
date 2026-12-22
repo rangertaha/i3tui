@@ -1066,9 +1066,10 @@ fn a_menu_s_selected_row_is_in_client_selected_the_focus_in_client_focused() {
     let mut m = manager_with("client.selected #ff0000\n");
     press(&mut m, "$mod+Return $mod+Return ?");
     let buffer = terminal(&mut m, 80, 24).backend().buffer().clone();
-    let red = Some(Color::Rgb(0xff, 0, 0));
+    // The red set, darkened as far as the row's text needs to read.
+    let red = |colour: Option<Color>| matches!(colour, Some(Color::Rgb(r, g, b)) if r > 0x40 && g < r / 3 && b < r / 3);
     let rows = (0..24u16)
-        .filter(|y| buffer[(12, *y)].style().bg == red)
+        .filter(|y| red(buffer[(12, *y)].style().bg))
         .count();
     assert_eq!(rows, 1, "one row selected: {}", screen(&mut m, 80, 24));
     // The focused pane's colour is the focus's, untouched.

@@ -7,11 +7,11 @@
 //! says where it is bound; Esc closes.
 
 use super::Canvas;
-use crate::manager::Spot;
-use ratatui::layout::Position;
+use ratatui::layout::{Position, Rect};
 
-use super::list::Row;
-use super::telescope::{self, Listed, Look, Order, Preview};
+use super::finder::{FinderRow, FinderView, Said};
+use super::hosted::Hosted;
+use super::telescope::{self, Order};
 use super::{Flow, Overlay, Query};
 use crate::app::App;
 use crate::command::Command;
@@ -233,8 +233,10 @@ pub(crate) struct Help {
     tab: Option<HelpTab>,
     query: Query,
     on: usize,
-    /// Where its rows were drawn: what a click picks.
-    listed: Option<Listed>,
+    /// How many rows its results showed when last drawn: what a page is.
+    page: usize,
+    /// It drawn as components, made at its first draw.
+    hosted: Option<Hosted<FinderView, Said>>,
     /// Every key and command, made the first time they are asked for:
     /// what help shows does not change while it is open.
     made: std::cell::OnceCell<Vec<HelpRow>>,
@@ -253,7 +255,8 @@ impl Help {
             }),
             query: Query::new("help"),
             on: 0,
-            listed: None,
+            page: 1,
+            hosted: None,
             made: std::cell::OnceCell::new(),
         }
     }
@@ -378,7 +381,7 @@ impl<A: App> Overlay<A> for Help {
             _ => {}
         }
         let len = self.shown(manager).len();
-        let page = self.listed.map_or(1, |listed| listed.page());
+        let page = self.page;
         if let Some(on) =
             telescope::nav(chord, Order::Down).and_then(|nav| nav.moved(self.on, len, page))
         {
@@ -396,16 +399,36 @@ impl<A: App> Overlay<A> for Help {
         Flow::Stay
     }
 
-    /// A click on a row picks it, as Enter on it; one outside closes.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        match telescope::Click::of(spot) {
-            telescope::Click::Row(row) => {
-                self.on = row;
-                self.key(Chord::plain(Key::Enter), manager)
+    /// The mouse goes to its components: a click on a row picks it, as
+    /// Enter on it, the wheel moves the row on, a click on a tab shows
+    /// it. A click off it closes it.
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        let said = self.hosted.as_mut().and_then(|hosted| hosted.mouse(mouse));
+        let Some(said) = said else {
+            return Some(match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) => Flow::Close,
+                _ => Flow::Stay,
+            });
+        };
+        for said in said {
+            match said {
+                Said::Pick(row) => {
+                    self.on = row;
+                    return Some(self.key(Chord::plain(Key::Enter), manager));
+                }
+                Said::On(row) => self.on = row,
+                Said::Tab(at) => {
+                    self.tab = self.present(manager).get(at).copied();
+                    self.on = 0;
+                }
             }
-            telescope::Click::Inside => Flow::Stay,
-            telescope::Click::Outside => self.key(Chord::plain(Key::Esc), manager),
         }
+        Some(Flow::Stay)
     }
 
     fn draw(
@@ -416,14 +439,18 @@ impl<A: App> Overlay<A> for Help {
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let shown = self.shown(manager);
-        let rows: Vec<Row> = shown
+        let query = self.query.text();
+        let rows: Vec<FinderRow> = shown
             .iter()
             .map(|row| {
-                Row::matched(
-                    format!("{} {}", CellStr::new(&row.keys).pad(10), row.does),
-                    row.place.clone(),
-                    self.query.text(),
-                )
+                let text = format!("{} {}", CellStr::new(&row.keys).pad(10), row.does);
+                let hits = super::fuzzy::fuzzy(query.trim(), &text)
+                    .map_or_else(Vec::new, |found| found.hits);
+                FinderRow {
+                    text,
+                    hits,
+                    detail: row.place.clone(),
+                }
             })
             .collect();
         self.on = self.on.min(rows.len().saturating_sub(1));
@@ -437,7 +464,7 @@ impl<A: App> Overlay<A> for Help {
             .map(|tab| tab.title().to_owned())
             .chain(std::iter::once("All".to_owned()))
             .collect();
-        let preview = shown.get(self.on).map_or(Preview::None, |row| {
+        let preview = shown.get(self.on).map(|row| {
             let lines = vec![
                 format!("  {}", row.does),
                 String::new(),
@@ -445,9 +472,8 @@ impl<A: App> Overlay<A> for Help {
                 format!("  action  {}", row.action),
                 format!("  where   {}", row.place),
             ];
-            Preview::Lines(row.tab.title().to_owned(), lines)
+            (row.tab.title().to_owned(), lines)
         });
-        let title = format!("Help · {}", crate::config::mode_word(&self.mode));
         // Out of the rows of the tab shown.
         let scope = self.found(manager).1;
         let total = self
@@ -455,22 +481,36 @@ impl<A: App> Overlay<A> for Help {
             .iter()
             .filter(|row| scope.is_none_or(|tab| row.tab == tab))
             .count();
-        let look = Look {
-            top: self.listed.map_or(0, |listed| listed.start()),
-            title: &title,
-            rows: &rows,
+        let view = FinderView {
+            title: format!("Help · {}", crate::config::mode_word(&self.mode)),
+            hint: "type to find in every tab · Tab narrows".to_owned(),
+            query: query.to_owned(),
+            cursor: self.query.split().0.chars().count(),
+            rows,
             on: self.on,
-            query: &self.query,
-            hint: "type to find in every tab · Tab narrows",
             total,
-            tabs: &tabs,
+            tabs,
             tab,
             preview,
             order: Order::Down,
             foot: None,
         };
-        let (cursor, listed) = telescope::draw(&look, screen, theme, buf);
-        self.listed = listed;
+        let area = buf.place(crate::layout::floating(screen.whole()));
+        // The results' rows: less the prompt, the tabs and their frames.
+        self.page = usize::from(area.height.saturating_sub(3 + 2 + 2)).max(1);
+        let smooth = manager.smooth();
+        let hosted = match &mut self.hosted {
+            Some(hosted) => {
+                hosted.set(view);
+                hosted
+            }
+            None => self
+                .hosted
+                .insert(Hosted::new(FinderView::tree, view).opaque()),
+        };
+        hosted.draw(area, theme, smooth, buf);
+        let cursor = hosted.cursor()?;
+        buf.typing(Rect::new(area.x, cursor.y, area.width, 1));
         Some(cursor)
     }
 

@@ -99,6 +99,8 @@ const KEPT: &[(&str, &str)] = &[
     ("chrome/confirm.rs", "style: Style"),
     ("chrome/whichkey.rs", "key: ratatui::style::Style"),
     ("chrome/whichkey.rs", "label: ratatui::style::Style"),
+    ("chrome/finder.rs", "text: Style"),
+    ("chrome/finder.rs", "muted: Style"),
     // The test kit's record of the themes a run put in force, to find
     // a cell left in one gone.
     ("testing.rs", "tagged: HashSet<Color>"),

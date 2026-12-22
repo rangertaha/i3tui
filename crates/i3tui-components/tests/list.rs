@@ -167,8 +167,6 @@ fn a_detail_sits_at_the_right_and_gives_way_when_narrow() {
     };
     assert_eq!(y, dy);
     assert!(detail_x > text_x + 10, "at the right:\n{}", t.screen());
-    let buf = t.buffer();
-    assert_ne!(buf[(detail_x, y)].fg, buf[(text_x, y)].fg, "muted");
     let mut narrow = app(list(), 12, 2);
     narrow.frame();
     assert!(
@@ -181,4 +179,29 @@ fn a_detail_sits_at_the_right_and_gives_way_when_narrow() {
         "{}",
         narrow.screen()
     );
+}
+
+/// On the cursor's row the detail takes the row's colours: muted on the
+/// cursor's ground would not read.
+#[test]
+fn on_the_cursor_row_the_detail_takes_the_rows_colours() {
+    use i3tui_components::ListItem;
+    let list = List::new([
+        ListItem::new("one").detail("here"),
+        ListItem::new("two").detail("there"),
+    ])
+    .border(i3tui_components::Border::None);
+    let mut t = app(list, 30, 3);
+    t.frame();
+    let (Some((one, y1)), Some((here, _)), Some((two, y2)), Some((there, _))) = (
+        find_on_screen(&t, "one"),
+        find_on_screen(&t, "here"),
+        find_on_screen(&t, "two"),
+        find_on_screen(&t, "there"),
+    ) else {
+        panic!("{}", t.screen())
+    };
+    let buf = t.buffer();
+    assert_eq!(buf[(here, y1)].fg, buf[(one, y1)].fg, "on the cursor's row");
+    assert_ne!(buf[(there, y2)].fg, buf[(two, y2)].fg, "muted off it");
 }

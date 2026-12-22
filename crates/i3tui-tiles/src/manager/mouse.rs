@@ -176,6 +176,10 @@ impl<A: App> Manager<A> {
         if let MouseEventKind::Down(_) = mouse.kind {
             self.mouse_held = Some(Gesture::Own);
         }
+        if let Some(flow) = overlay.mouse(mouse, self) {
+            self.flow(flow, overlay);
+            return true;
+        }
         let flow = match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 let spot = match self.hits.at(at) {
