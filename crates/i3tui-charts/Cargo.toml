@@ -64,3 +64,7 @@ path = "examples/finance_chart/live.rs"
 
 [lints]
 workspace = true
+
+[[example]]
+name = "edge_chart-crates"
+path = "examples/edge_chart/crates.rs"

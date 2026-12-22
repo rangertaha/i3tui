@@ -27,6 +27,7 @@
 
 mod chart;
 mod draw;
+mod edges;
 mod frame;
 mod input;
 mod legend;
@@ -40,6 +41,7 @@ mod surface;
 mod view;
 
 pub use chart::FinanceChart;
+pub use edges::{EdgeChart, Picked, Side};
 pub use i3tui_components::{Feed, Ohlc};
 pub use live::Live;
 pub use marker::{Marker, Position, PriceLine};
@@ -51,6 +53,8 @@ pub use series::{Kind, MOST_BARS, Series, Updated, point};
 /// blocks.
 #[cfg(doctest)]
 mod docs {
+    #[doc = include_str!("../../../docs/charts/edge-chart.md")]
+    mod edge_chart {}
     #[doc = include_str!("../../../docs/charts/finance-chart.md")]
     mod finance_chart {}
 }
