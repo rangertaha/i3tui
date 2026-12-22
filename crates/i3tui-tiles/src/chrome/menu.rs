@@ -30,7 +30,7 @@ use ratatui::style::{Modifier, Style};
 mod keys;
 
 use super::finder::{FinderRow, FinderView, Preview, Said};
-use super::hosted::Hosted;
+use super::hosted::{Hosted, Outbox};
 use super::telescope::{self, Order};
 use super::{Flow, Overlay};
 use crate::app::App;
@@ -43,6 +43,8 @@ use crate::manager::Manager;
 use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::PaneId;
+use i3tui_components::MenuItem;
+use i3tui_kernel::{Children, Element, Layout, Limits, Size, Stack};
 use i3tui_text::cells::{CellStr, width};
 
 /// What an item does when chosen.
@@ -87,6 +89,70 @@ impl Item {
             key,
             does,
         }
+    }
+
+    /// It as a drop-down shows it: its key, `›` where it opens more,
+    /// bold where you are, dimmed where no key goes.
+    fn menu_item(&self) -> MenuItem {
+        MenuItem::new(&self.label)
+            .hint(&self.key)
+            .more(matches!(self.does, Does::Open(_)))
+            .current(matches!(self.does, Does::Here))
+            .dimmed(matches!(self.does, Does::Dimmed))
+    }
+}
+
+/// A drop-down as drawn: where, its items, the one chosen.
+#[derive(Clone, PartialEq)]
+struct DropDown {
+    area: Rect,
+    items: Vec<MenuItem>,
+    on: usize,
+}
+
+/// The drop-downs open, from the bar's down.
+#[derive(Clone, PartialEq)]
+struct Boxes(Vec<DropDown>);
+
+/// What a drop-down says: an item picked, the wheel moved to one, each
+/// by its drop-down's depth (1, the bar's) and place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Heard {
+    Pick(usize, usize),
+    On(usize, usize),
+}
+
+impl Boxes {
+    fn tree(&self, out: &Outbox<Heard>) -> Element {
+        let rects: Vec<Rect> = self.0.iter().map(|drop| drop.area).collect();
+        let menus = self.0.iter().enumerate().map(|(at, drop)| {
+            let depth = at + 1;
+            let (picked, moved) = (out.clone(), out.clone());
+            Element::from(
+                i3tui_components::Menu::new(drop.items.clone())
+                    .selected(drop.on)
+                    .on_submit(move |i| picked.send(Heard::Pick(depth, i)))
+                    .on_select(move |i| moved.send(Heard::On(depth, i))),
+            )
+        });
+        Element::from(menus.fold(Stack::new(), Stack::child)).layout(Placed(rects))
+    }
+}
+
+/// Each child at its own place.
+struct Placed(Vec<Rect>);
+
+impl Layout for Placed {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.clamp(limits.max)
+    }
+
+    fn arrange(&self, area: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.extend(
+            self.0
+                .iter()
+                .map(|at| Rect::new(area.x + at.x, area.y + at.y, at.width, at.height)),
+        );
     }
 }
 
@@ -138,6 +204,8 @@ pub(crate) struct Menu {
     page: usize,
     /// Its search drawn as components, made at its first draw.
     hosted: Option<Hosted<FinderView, Said>>,
+    /// Its drop-downs drawn as components, over the whole screen.
+    boxes: Option<Hosted<Boxes, Heard>>,
     /// The first item in view at each level, kept while its chosen one
     /// is in sight.
     tops: Vec<usize>,
@@ -252,6 +320,7 @@ impl Menu {
             finding: None,
             page: 1,
             hosted: None,
+            boxes: None,
             tops: Vec::new(),
         }
     }
@@ -737,6 +806,109 @@ impl Menu {
         self.open = if drops { vec![to, 0] } else { vec![to] };
     }
 
+    /// The drop-downs open, each below or beside the one before, placed
+    /// from the bar's titles at `start` on row `y` (going `up` when the
+    /// bar is at the foot), within the tiling; each place counted from
+    /// `whole`, where they're drawn.
+    fn drop_downs(
+        &mut self,
+        screen: &Screen,
+        (start, y, up): (u16, u16, bool),
+        whole: Rect,
+        buf: &mut Canvas<'_>,
+    ) -> Vec<DropDown> {
+        let tiling = screen.tiling;
+        let inside = tiling;
+        // The drop-downs, each below or beside the one before.
+        let mut boxes: Vec<DropDown> = Vec::new();
+        let mut parent: Option<(Rect, usize)> = None;
+        for depth in 1..self.open.len() {
+            let items = self.level(depth).to_vec();
+            if items.is_empty() {
+                break;
+            }
+            let wide = box_width(&items, inside.width.clamp(6, Self::WIDEST));
+            // Within the tiling: below the bar, above the command line; or
+            // from the main bar at the foot, above it.
+            let bottom = if up { y } else { tiling.y + tiling.height };
+            let room = if up {
+                y.saturating_sub(tiling.y)
+            } else {
+                bottom.saturating_sub(y + 1)
+            };
+            let high = u16::try_from(items.len()).unwrap_or(u16::MAX).min(room);
+            let area = match parent {
+                None => {
+                    let under = self
+                        .drawn
+                        .iter()
+                        .find(|(_, path)| path.as_slice() == [self.open[0]])
+                        .map_or(start, |(area, _)| area.x);
+                    // Within the screen: a list near the bar's right end
+                    // goes leftward as far as it needs.
+                    let limit = screen.bar.x + screen.bar.width;
+                    let x = under.min(limit.saturating_sub(wide)).max(inside.x);
+                    let top = if up { y.saturating_sub(high) } else { y + 1 };
+                    Rect::new(x, top, wide, high)
+                }
+                Some((parent, first)) => {
+                    let row = parent.y + cells(self.open[depth - 1].saturating_sub(first));
+                    let x = if parent.x + parent.width + wide <= tiling.x + tiling.width {
+                        parent.x + parent.width
+                    } else {
+                        parent.x.saturating_sub(wide)
+                    };
+                    let row = row.min(bottom.saturating_sub(high));
+                    Rect::new(x, row, wide, high.min(bottom.saturating_sub(row)))
+                }
+            };
+            let area = buf.place(area);
+            if area.width < 3 || area.height < 1 {
+                break;
+            }
+            // The first item in view, the chosen one kept in sight.
+            let chosen = self.open.get(depth).copied().unwrap_or(0);
+            let kept = self.tops.get(depth).copied().unwrap_or(0);
+            let first = super::list::in_sight(kept, chosen, items.len(), usize::from(area.height));
+            if self.tops.len() <= depth {
+                self.tops.resize(depth + 1, 0);
+            }
+            self.tops[depth] = first;
+            boxes.push(DropDown {
+                area: Rect::new(area.x - whole.x, area.y - whole.y, area.width, area.height),
+                items: items.iter().map(Item::menu_item).collect(),
+                on: chosen,
+            });
+            parent = Some((area, first));
+        }
+        boxes
+    }
+
+    /// The mouse on a drop-down: a click picks the item under it, as the
+    /// old click did, the wheel moves the cursor to one. Off them, none:
+    /// the bar's titles and a click outside go as before.
+    fn boxes_mouse<A: App>(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        let said = self.boxes.as_mut().and_then(|hosted| hosted.mouse(mouse))?;
+        let mut flow = None;
+        for said in said {
+            let (Heard::Pick(depth, at) | Heard::On(depth, at)) = said;
+            if depth >= self.open.len() {
+                continue;
+            }
+            self.open.truncate(depth + 1);
+            self.open[depth] = at;
+            flow = Some(match said {
+                Heard::Pick(..) => return Some(self.choose(manager)),
+                Heard::On(..) => Flow::Stay,
+            });
+        }
+        flow
+    }
+
     /// Each item's underlined letter at a level: its first not taken by
     /// one before it, nor one of the keys that move (`h` `j` `k` `l`).
     fn letters(items: &[Item]) -> Vec<Option<(usize, char)>> {
@@ -789,73 +961,6 @@ impl Menu {
     fn choice(&mut self, area: Rect, path: Vec<usize>, buf: &mut Canvas<'_>) {
         buf.hit(area, Spot::Choice(self.drawn.len()));
         self.drawn.push((area, path));
-    }
-
-    /// Draws the drop-down of level `depth` at `area`, recording where
-    /// each item went.
-    fn draw_box(&mut self, depth: usize, area: Rect, theme: &Theme, buf: &mut Canvas<'_>) -> usize {
-        // Within the screen, or not at all.
-        let area = buf.place(area);
-        if area.width < 3 || area.height < 1 {
-            return 0;
-        }
-        let items = self.level(depth).to_vec();
-        let letters = Self::letters(&items);
-        crate::text::clear(buf, area);
-        // The tab line's colours: its band, the chosen one inverted in
-        // the accent, keys in the accent; no border, the band its edge.
-        let band = Self::band(theme);
-        buf.set_style(area, band);
-        let inner = area;
-        let wide = usize::from(inner.width);
-        // Longer than its room: it scrolls, the chosen item in sight.
-        let room = usize::from(inner.height).max(1);
-        let chosen = self.open.get(depth).copied().unwrap_or(0);
-        let kept = self.tops.get(depth).copied().unwrap_or(0);
-        let first = super::list::in_sight(kept, chosen, items.len(), room);
-        if self.tops.len() <= depth {
-            self.tops.resize(depth + 1, 0);
-        }
-        self.tops[depth] = first;
-        for (at, item) in items.iter().enumerate().skip(first).take(room) {
-            let y = inner.y + cells(at - first);
-            let on = self.open.get(depth) == Some(&at);
-            let (label_style, key_style) = if on {
-                let chosen = theme.selected_row().add_modifier(Modifier::BOLD);
-                (chosen, chosen)
-            } else if matches!(item.does, Does::Dimmed) {
-                let dim = band.patch(theme.muted).add_modifier(Modifier::DIM);
-                (dim, dim)
-            } else if matches!(item.does, Does::Here) {
-                let here = band.patch(theme.text).add_modifier(Modifier::BOLD);
-                (here, here)
-            } else {
-                (band.patch(theme.text), band.patch(theme.focused))
-            };
-            let more = if matches!(item.does, Does::Open(_)) {
-                "›"
-            } else {
-                item.key.as_str()
-            };
-            // The key whole when the label leaves it room; else half each.
-            let more = CellStr::new(more)
-                .fit(wide.saturating_sub(width(&item.label).count().min(wide / 2) + 3));
-            let label_room = wide.saturating_sub(width(&more).count() + 3);
-            // Padded by cells, not chars: a wide label padded by chars
-            // runs past the box.
-            let shown = CellStr::new(&item.label).fit(label_room);
-            let pad = " ".repeat(label_room.saturating_sub(width(&shown).count()));
-            let label = format!(" {shown}{pad} ");
-            buf.set_style(Rect::new(inner.x, y, inner.width, 1), label_style);
-            let edge = inner.right();
-            Self::put(buf, (inner.x, y), edge, &label, letters[at], label_style);
-            let key_x = inner.x + inner.width.saturating_sub(cells(width(&more).count() + 1));
-            Self::put(buf, (key_x, y), edge, &more, None, key_style);
-            let mut path: Vec<usize> = self.open.iter().take(depth).copied().collect();
-            path.push(at);
-            self.choice(Rect::new(inner.x, y, inner.width, 1), path, buf);
-        }
-        first
     }
 }
 
@@ -1036,7 +1141,9 @@ impl<A: App> Overlay<A> for Menu {
         manager: &mut Manager<A>,
     ) -> Option<Flow> {
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
-        self.finding.as_ref()?;
+        if self.finding.is_none() {
+            return self.boxes_mouse(mouse, manager);
+        }
         let said = self.hosted.as_mut().and_then(|hosted| hosted.mouse(mouse));
         let Some(said) = said else {
             return Some(match mouse.kind {
@@ -1140,51 +1247,18 @@ impl<A: App> Overlay<A> for Menu {
         if self.finding.is_some() {
             return self.draw_finding(screen, theme, manager.smooth(), buf);
         }
-        // The drop-downs, each below or beside the one before.
-        let mut parent: Option<(Rect, usize)> = None;
-        for depth in 1..self.open.len() {
-            let items = self.level(depth).to_vec();
-            if items.is_empty() {
-                break;
+        let whole = screen.whole().intersection(buf.area);
+        let boxes = self.drop_downs(screen, (start, y, up), whole, buf);
+        let smooth = manager.smooth();
+        let boxes = Boxes(boxes);
+        let hosted = match &mut self.boxes {
+            Some(hosted) => {
+                hosted.set(boxes);
+                hosted
             }
-            let wide = box_width(&items, inside.width.clamp(6, Self::WIDEST));
-            // Within the tiling: below the bar, above the command line; or
-            // from the main bar at the foot, above it.
-            let bottom = if up { y } else { tiling.y + tiling.height };
-            let room = if up {
-                y.saturating_sub(tiling.y)
-            } else {
-                bottom.saturating_sub(y + 1)
-            };
-            let high = u16::try_from(items.len()).unwrap_or(u16::MAX).min(room);
-            let area = match parent {
-                None => {
-                    let under = self
-                        .drawn
-                        .iter()
-                        .find(|(_, path)| path.as_slice() == [self.open[0]])
-                        .map_or(start, |(area, _)| area.x);
-                    // Within the screen: a list near the bar's right end
-                    // goes leftward as far as it needs.
-                    let limit = screen.bar.x + screen.bar.width;
-                    let x = under.min(limit.saturating_sub(wide)).max(inside.x);
-                    let top = if up { y.saturating_sub(high) } else { y + 1 };
-                    Rect::new(x, top, wide, high)
-                }
-                Some((parent, first)) => {
-                    let row = parent.y + cells(self.open[depth - 1].saturating_sub(first));
-                    let x = if parent.x + parent.width + wide <= tiling.x + tiling.width {
-                        parent.x + parent.width
-                    } else {
-                        parent.x.saturating_sub(wide)
-                    };
-                    let row = row.min(bottom.saturating_sub(high));
-                    Rect::new(x, row, wide, high.min(bottom.saturating_sub(row)))
-                }
-            };
-            let first = self.draw_box(depth, area, theme, buf);
-            parent = Some((area, first));
-        }
+            None => self.boxes.insert(Hosted::new(Boxes::tree, boxes)),
+        };
+        hosted.draw(whole, theme, smooth, buf);
         self.draw_teaching(manager, screen, theme, buf);
         None
     }
