@@ -393,3 +393,22 @@ sleep 5"#;
         "{screen}"
     );
 }
+
+/// vt100 without `std`: vte keeps at most 1024 bytes of an OSC string, so
+/// a title never ended can't grow without end.
+#[test]
+fn a_title_however_long_is_held_to_a_bound() {
+    struct Longest(usize);
+    impl vt100::Callbacks for Longest {
+        fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
+            self.0 = self.0.max(title.len());
+        }
+    }
+    let size = |n: u16| std::num::NonZeroU16::new(n).unwrap_or(std::num::NonZeroU16::MIN);
+    let mut parser = vt100::Parser::new_with_callbacks(size(2), size(4), 0, Longest(0));
+    parser.process(b"\x1b]2;");
+    parser.process("A".repeat(1 << 20).as_bytes());
+    parser.process(b"\x07");
+    let longest = parser.callbacks().0;
+    assert!(longest > 0 && longest <= 1024, "{longest}");
+}

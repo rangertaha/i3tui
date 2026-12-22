@@ -94,7 +94,9 @@ tempfile = "3"
 portable-pty = "0.9"
 # A signal sent to a unit's process group, without unsafe code.
 rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
-vt100 = "0.18"
+# Without `std`, vte keeps at most 1024 bytes of an OSC string, so a
+# title never ended can't grow without end.
+vt100 = { version = "0.18", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
