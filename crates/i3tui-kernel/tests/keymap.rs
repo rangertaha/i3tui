@@ -242,3 +242,51 @@ fn a_panel_kept_apart_hears_keys_as_pressed() -> Result<(), BadKey> {
     assert_eq!(*log.borrow(), ["Enter", "Char('o')"]);
     Ok(())
 }
+
+/// After the first key of one of its sequences, a component hears the
+/// next character as pressed, not as a remap makes it.
+#[test]
+fn the_second_key_of_a_sequence_is_the_key_pressed() -> Result<(), BadKey> {
+    struct Seq;
+    #[derive(Clone)]
+    struct SeqProps(Log);
+    impl PartialEq for SeqProps {
+        fn eq(&self, other: &Self) -> bool {
+            Rc::ptr_eq(&self.0, &other.0)
+        }
+    }
+    impl Component for Seq {
+        type Props = SeqProps;
+        const KEYS: &'static [KeyAction] = &[
+            KeyAction::new("first", &["Home", "g g"], "the first"),
+            KeyAction::new("copy", &["y"], "copy it"),
+        ];
+        fn render(&self, _cx: &mut Cx, p: &SeqProps) -> Element {
+            let seen = Rc::clone(&p.0);
+            Element::from(Text::new("seq"))
+                .focusable(true)
+                .on_key(move |key: &KeyEvent| {
+                    seen.borrow_mut().push(format!("{:?}", key.code));
+                    Handled::Yes
+                })
+        }
+    }
+    let mut map = Keymap::new();
+    map.kind("Seq", "copy", ["c"])?;
+    let log: Log = Rc::default();
+    let mut kernel = i3tui_kernel::Kernel::new();
+    kernel.set_keymap(map);
+    let root = element(Seq, SeqProps(Rc::clone(&log)));
+    let mut t = TestApp::from_kernel(kernel, root).size(20, 3);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.frame();
+    for c in ['c', 'g', 'c', 'c'] {
+        t.press(KeyCode::Char(c));
+    }
+    assert_eq!(
+        *log.borrow(),
+        ["Char('y')", "Char('g')", "Char('c')", "Char('y')"]
+    );
+    Ok(())
+}

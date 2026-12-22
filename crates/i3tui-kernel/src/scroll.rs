@@ -1233,6 +1233,7 @@ impl Kernel {
             }
         }
         let heard = self.heard_keys(trail, key);
+        self.note_lead(trail, heard.as_deref(), key);
         for (at, id) in trail.iter().enumerate() {
             let Some(node) = self.tree.get(*id) else {
                 break;

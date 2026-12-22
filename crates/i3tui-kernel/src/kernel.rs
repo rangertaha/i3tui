@@ -81,6 +81,9 @@ pub struct Kernel {
     /// The keys a person gave components' actions, see
     /// [`Kernel::set_keymap`].
     pub(crate) keymap: crate::Keymap,
+    /// The component that heard the first key of one of its sequences
+    /// (`g` of `g g`) last: its next character isn't remapped.
+    pub(crate) lead: std::cell::Cell<Option<crate::tree::NodeId>>,
 }
 
 impl Default for Kernel {
@@ -113,6 +116,7 @@ impl Default for Kernel {
             #[cfg(feature = "testing")]
             last_tab: crate::focus::TabNotes::default(),
             keymap: crate::Keymap::new(),
+            lead: std::cell::Cell::new(None),
         }
     }
 }

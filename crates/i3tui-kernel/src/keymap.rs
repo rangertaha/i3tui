@@ -334,13 +334,42 @@ impl crate::Kernel {
                 now = Some(*key);
             }
             if let Some((name, keys)) = component_keys(node) {
-                now = self
-                    .keymap
-                    .translate(name, node.keys_id.as_deref(), keys, key);
+                // The second key of a sequence is the key pressed.
+                now = if typed && self.lead.get() == Some(*id) {
+                    Some(*key)
+                } else {
+                    self.keymap
+                        .translate(name, node.keys_id.as_deref(), keys, key)
+                };
             }
             heard[at] = now;
         }
         Some(heard)
+    }
+}
+
+impl crate::Kernel {
+    /// Notes whether `key`, heard as `heard` along `trail`, is the first
+    /// key of a sequence of the nearest component that names its keys,
+    /// so the next character it hears isn't remapped.
+    pub(crate) fn note_lead(
+        &self,
+        trail: &[crate::tree::NodeId],
+        heard: Option<&[Option<KeyEvent>]>,
+        key: &KeyEvent,
+    ) {
+        let lead = trail.iter().enumerate().find_map(|(at, id)| {
+            let node = self.tree.get(*id)?;
+            let (_, keys) = component_keys(node)?;
+            let heard = heard.map_or(Some(*key), |h| h[at])?;
+            let leads = keys.iter().flat_map(|a| a.keys).any(|name| {
+                name.split_once(' ').is_some_and(|(head, _)| {
+                    KeyEvent::parse(head).is_ok_and(|head| head.same_key(&heard))
+                })
+            });
+            Some(leads.then_some(*id))
+        });
+        self.lead.set(lead.flatten());
     }
 }
 
