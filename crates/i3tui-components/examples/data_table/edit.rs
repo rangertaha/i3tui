@@ -21,6 +21,7 @@ const ITEMS: [&str; 10] = [
     "dowels",
 ];
 const BINS: [&str; 4] = ["A1", "A2", "B1", "C4"];
+const UNITS: [&str; 3] = ["box", "bag", "each"];
 
 /// Rows in memory; a save takes 300 ms, and stock can't go below zero.
 struct Stock(MemorySource);
@@ -55,6 +56,9 @@ fn part(i: usize) -> Value {
         "item": ITEMS[i % ITEMS.len()],
         "bin": BINS[(i * 7) % BINS.len()],
         "stock": (i * 37) % 500,
+        "reorder": i.is_multiple_of(5),
+        "unit": UNITS[i % UNITS.len()],
+        "counted": format!("2026-{:02}-{:02}", 1 + i % 12, 1 + i % 28),
     })
 }
 
@@ -69,6 +73,9 @@ fn demo(cx: &mut Cx, (): &()) -> Element {
             Column::new("Item").width(12),
             Column::new("Bin").width(4),
             Column::number("Stock").width(7),
+            Column::check("Reorder").width(7),
+            Column::pick("Unit", UNITS).width(6),
+            Column::date("Counted").width(10),
         ],
         source,
     )

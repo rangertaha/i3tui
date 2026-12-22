@@ -126,7 +126,7 @@ i3tui_serve::serve("127.0.0.1:8080", rows)?;
 
 ### edit
 
-`DataTable` edited in place: Enter, F2 or `i` edits the cell under the cursor, Enter or Tab saves it, Esc leaves it as it was. Each save takes 300 ms, as over a network; the new value shows at once. The stock column takes numbers, and the source refuses one below zero: the cell goes back, red, and the line under the rows says why.
+`DataTable` edited in place: Enter, F2 or `i` edits the cell under the cursor, Enter or Tab saves it, Esc leaves it as it was. Each save takes 300 ms, as over a network; the new value shows at once. The stock column takes numbers, and the source refuses one below zero: the cell goes back, red, and the line under the rows says why. Reorder is a yes or no (Space turns it over), Unit a pick of three, and Counted a date.
 
 `make preview C=data_table E=edit`, or `make edit` in `crates/i3tui-components/examples/data_table/`.
 
@@ -157,7 +157,7 @@ i3tui_serve::serve("127.0.0.1:8080", rows)?;
 | `.upper_headings(b)` | `bool` | `true` | headings in upper case; `false` shows the columns' names as given |
 | `.autofocus(b)` | `bool` | `false` | take the focus when first shown, so its keys work without `Tab` first |
 
-Columns are a StreamTable's: text, `Column::number` (right-aligned, 10 wide) and `Column::time` (in the zone the config sets, 19 wide); a column given `.width(n)` keeps it, and the rest share what's left.
+Columns are a StreamTable's: text, `Column::number` (right-aligned, 10 wide) and `Column::time` (in the zone the config sets, 19 wide); a column given `.width(n)` keeps it, and the rest share what's left. Three more are for editing (see [Typed cells](#typed-cells)): `Column::check` (yes or no, shown `[x]` and `[ ]`), `Column::date` and `Column::pick(name, options)`.
 
 ## Keys
 
@@ -224,6 +224,20 @@ With `.editable(true)`, Enter, `F2` or `i` edits the cell under the cursor, exce
 | `Up` | save it and go up a row |
 | `Tab`, `Shift+Tab` | save it and go to the next cell, the one before; at a row's end, on to the next row, as in a spreadsheet |
 | `Esc` | leave it as it was |
+
+### Typed cells
+
+A column's kind says what its cells take, and how one is edited:
+
+| column | shows | edited by | saved as |
+|---|---|---|---|
+| `Column::new` | the text | typing | a string |
+| `Column::number` | the number | typing; a word is refused | a number, or nothing when empty |
+| `Column::check` | `[x]` or `[ ]` | `Space` or `Enter` turns it over, no typing | `true` or `false` |
+| `Column::date` | `2026-12-22` | typing; anything but a date is refused | the date as `2026-12-22`, or nothing |
+| `Column::pick(name, options)` | the option | going through the options: `Space` or `Right` the next, `Left` the one before, a letter the next starting with it; the cell shows `‹M›` meanwhile | the option |
+
+A paste goes by the same rules: `x`, `yes` or `true` fills a yes-or-no cell, and a word that isn't one of a pick column's options is left out, with why.
 
 Leaving a cell you changed asks the source to save it, with `DataSource::update(key, {column: value})` on the table's own thread. The new value shows at once; what the source answers takes its place, so a service that adds or rounds a field is shown as it saved it. A number column takes numbers (empty is no value); anything else is refused before the source is asked. A change the source refuses is taken back: the cell goes red, and the line under the rows says why until the next key.
 

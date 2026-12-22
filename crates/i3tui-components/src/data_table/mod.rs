@@ -33,7 +33,7 @@ use crate::list::Dir;
 use crate::rows::marks::time_text;
 use crate::table::Column;
 use cache::{Cache, Row};
-use edit::{History, Saving, copied, editable_cell, mark_edits};
+use edit::{CHECKED, Editing, History, Saving, UNCHECKED, copied, editable_cell, mark_edits};
 use i3tui_kernel::KeyAction;
 use view::{Did, Facts, Prompt, Take, View};
 use worker::{Arrived, Worker};
@@ -220,6 +220,15 @@ fn cell(column: &Column, row: &Value, zone: Zone) -> String {
         && let Some(text) = value.and_then(|v| time_text(v, zone))
     {
         return text;
+    }
+    if column.kind == "bool" {
+        let on = value.is_some_and(|v| match v {
+            Value::Bool(on) => *on,
+            Value::Number(_) => i3tui_rows::number_of(v).is_some_and(|n| n.get().abs() > 0.0),
+            Value::String(s) => matches!(s.to_lowercase().as_str(), "true" | "yes" | "1"),
+            _ => false,
+        });
+        return if on { CHECKED } else { UNCHECKED }.to_owned();
     }
     match value {
         None | Some(Value::Null) => String::new(),
@@ -597,7 +606,7 @@ struct Keys {
     last: Option<usize>,
     page: usize,
     columns: Vec<String>,
-    editable: Option<(String, String)>,
+    editable: Option<(String, String, Editing)>,
     rows: bool,
     selected: Option<String>,
     pick: Option<Callback<String>>,
@@ -627,7 +636,10 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
                     fire(k.pick.as_ref(), key.clone());
                 }
             }
-            Did::Save(save) => k.saving.save(&save, &mut now),
+            Did::Save(save) => {
+                now.saves = now.saves.wrapping_add(1);
+                k.saving.save(&save, &mut now);
+            }
             Did::Copy(take) => {
                 let cache = k.saving.cache.borrow();
                 let here = (now.row, now.col);

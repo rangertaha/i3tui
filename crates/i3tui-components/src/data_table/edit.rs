@@ -17,19 +17,62 @@ use crate::table::Column;
 /// column (none when empty), else the text. Why not, when it can't be.
 pub(super) fn typed_value(column: &Column, text: &str) -> Result<Value, String> {
     let text = text.trim();
-    if column.kind != "number" {
-        return Ok(Value::String(text.to_owned()));
-    }
-    if text.is_empty() {
+    if text.is_empty() && matches!(column.kind, "number" | "date" | "pick") {
         return Ok(Value::Null);
     }
-    if let Ok(n) = text.parse::<i64>() {
-        return Ok(Value::from(n));
+    match column.kind {
+        "number" => {
+            if let Ok(n) = text.parse::<i64>() {
+                return Ok(Value::from(n));
+            }
+            text.parse::<i3tui_rows::num::Finite>()
+                .map(|n| serde_json::json!(n))
+                .map_err(|_| format!("not a number: {text}"))
+        }
+        "bool" => match text.to_lowercase().as_str() {
+            "true" | "yes" | "y" | "1" | "x" | "[x]" | "on" => Ok(Value::Bool(true)),
+            "false" | "no" | "n" | "0" | "" | "[ ]" | "off" => Ok(Value::Bool(false)),
+            _ => Err(format!("not yes or no: {text}")),
+        },
+        "date" => chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
+            .map(|day| Value::String(day.format("%Y-%m-%d").to_string()))
+            .map_err(|_| format!("not a date: {text} (like 2026-12-22)")),
+        "pick" => column
+            .options
+            .iter()
+            .find(|option| option.eq_ignore_ascii_case(text))
+            .map(|option| Value::String(option.clone()))
+            .ok_or_else(|| format!("not one of {}: {text}", column.options.join(", "))),
+        _ => Ok(Value::String(text.to_owned())),
     }
-    text.parse::<i3tui_rows::num::Finite>()
-        .map(|n| serde_json::json!(n))
-        .map_err(|_| format!("not a number: {text}"))
 }
+
+/// How a cell is edited: typed, turned over, or picked from a list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Editing {
+    /// Typed in place.
+    Typed,
+    /// Turned over by Enter or Space: what it becomes.
+    Turned(String),
+    /// One of these, in order.
+    Picked(Vec<String>),
+}
+
+impl Editing {
+    /// How `column`'s cells are edited, the cursor's showing `text`.
+    fn of(column: &Column, text: &str) -> Self {
+        match column.kind {
+            "bool" => Self::Turned(if text == CHECKED { "false" } else { "true" }.to_owned()),
+            "pick" => Self::Picked(column.options.clone()),
+            _ => Self::Typed,
+        }
+    }
+}
+
+/// How a true cell shows in a column of yes or no.
+pub(super) const CHECKED: &str = "[x]";
+/// How a false one shows.
+pub(super) const UNCHECKED: &str = "[ ]";
 
 /// The cursor's cell, when it can be edited: its row's key and its text.
 pub(super) fn editable_cell(
@@ -37,7 +80,7 @@ pub(super) fn editable_cell(
     p: &Props,
     zone: Zone,
     (at, col): (usize, usize),
-) -> Option<(String, String)> {
+) -> Option<(String, String, Editing)> {
     let column = p
         .columns
         .get(col)
@@ -45,7 +88,9 @@ pub(super) fn editable_cell(
     let Row::Loaded(row) = cache.row(at) else {
         return None;
     };
-    Some((key_of(cache, at, &p.key)?, cell(column, row, zone)))
+    let text = cell(column, row, zone);
+    let editing = Editing::of(column, &text);
+    Some((key_of(cache, at, &p.key)?, text, editing))
 }
 
 /// The cell being edited drawn as typed, its cursor in it, and a cell
@@ -55,8 +100,13 @@ pub(super) fn mark_edits(lines: &mut [Line], view: &View, top: usize, skin: &Ski
         && let Some(line) = edit.row.checked_sub(top).and_then(|i| lines.get_mut(i))
         && let Some(cell) = line.cells.get_mut(edit.col)
     {
-        let (before, after) = edit.editor.split();
-        *cell = format!("{before}▏{after}");
+        *cell = if edit.picks.is_some() {
+            // Gone through, not typed: the arrows say so.
+            format!("‹{}›", edit.editor.text())
+        } else {
+            let (before, after) = edit.editor.split();
+            format!("{before}▏{after}")
+        };
     }
     if let Some(((first, left), (last, right))) = view.range() {
         // A ground under the cells picked, the text kept: the cursor's

@@ -32,6 +32,8 @@ pub struct Column {
     pub(crate) width: Option<u16>,
     pub(crate) fill: bool,
     pub(crate) priority: u8,
+    /// What a pick column's cells may hold, in order.
+    pub(crate) options: Vec<String>,
     trend: bool,
     sign: bool,
     tone: Option<Tone>,
@@ -49,6 +51,7 @@ impl Column {
             width: None,
             fill: false,
             priority: 1,
+            options: Vec::new(),
             trend: false,
             sign: false,
             tone: None,
@@ -69,6 +72,45 @@ impl Column {
     pub fn time(name: impl Into<String>) -> Self {
         Self {
             kind: "time",
+            ..Self::new(name)
+        }
+    }
+
+    /// A column of yes or no, shown `[x]` and `[ ]`. In a
+    /// [`DataTable`](crate::DataTable) that edits, Enter or Space on a
+    /// cell turns it over.
+    #[must_use]
+    pub fn check(name: impl Into<String>) -> Self {
+        Self {
+            kind: "bool",
+            ..Self::new(name)
+        }
+    }
+
+    /// A column of dates, written `2026-12-22`. In a
+    /// [`DataTable`](crate::DataTable) that edits, a cell takes only a
+    /// date, or nothing.
+    #[must_use]
+    pub fn date(name: impl Into<String>) -> Self {
+        Self {
+            kind: "date",
+            ..Self::new(name)
+        }
+    }
+
+    /// A column whose cells hold one of `options`. In a
+    /// [`DataTable`](crate::DataTable) that edits, a cell being edited
+    /// goes through them: Space or Right the next, Left the one before,
+    /// a letter the next starting with it.
+    #[must_use]
+    pub fn pick<I, S>(name: impl Into<String>, options: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Self {
+            kind: "pick",
+            options: options.into_iter().map(Into::into).collect(),
             ..Self::new(name)
         }
     }

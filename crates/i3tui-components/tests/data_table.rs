@@ -814,3 +814,119 @@ fn ctrl_d_fills_down_and_delete_empties_the_selection() {
         .is_null()
         && field_in(s, "k1", "name").is_null()));
 }
+
+/// Rows with a yes or no, a pick of three sizes and a date.
+fn typed_rows() -> Arc<MemorySource> {
+    Arc::new(MemorySource::new((0..3).map(|i| {
+        json!({"key": format!("k{i}"), "name": format!("row {i}"),
+               "on": i == 1, "size": "M", "due": "2026-12-22"})
+    })))
+}
+
+fn typed_table(source: &Arc<MemorySource>) -> DataTable {
+    let shared: Arc<dyn DataSource> = Arc::clone(source) as Arc<dyn DataSource>;
+    DataTable::shared(
+        [
+            Column::new("Name"),
+            Column::check("On"),
+            Column::pick("Size", ["S", "M", "L"]),
+            Column::date("Due"),
+        ],
+        shared,
+    )
+    .editable(true)
+}
+
+/// A yes or no shows `[x]` or `[ ]`, and Space or Enter turns it over
+/// and saves it as true or false.
+#[test]
+fn a_check_cell_turns_over_with_space_or_enter() {
+    let source = typed_rows();
+    let mut t = app(typed_table(&source), 70, 8);
+    assert!(frames_until(&mut t, "row 1 of 3"), "{}", t.screen());
+    assert!(
+        t.screen().contains("[ ]") && t.screen().contains("[x]"),
+        "{}",
+        t.screen()
+    );
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Char(' '));
+    assert!(
+        saved(&mut t, &source, |s| field_in(s, "k0", "on") == json!(true)),
+        "{}",
+        t.screen()
+    );
+    t.press(KeyCode::Enter);
+    assert!(
+        saved(&mut t, &source, |s| field_in(s, "k0", "on") == json!(false)),
+        "{}",
+        t.screen()
+    );
+}
+
+/// A pick cell goes through its options in place of typing: Space the
+/// next, Left the one before, a letter the next starting with it.
+#[test]
+fn a_pick_cell_goes_through_its_options() {
+    let source = typed_rows();
+    let mut t = app(typed_table(&source), 70, 8);
+    assert!(frames_until(&mut t, "row 1 of 3"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Enter);
+    assert!(t.screen().contains("‹M›"), "{}", t.screen());
+    t.press(KeyCode::Char(' '));
+    assert!(t.screen().contains("‹L›"), "{}", t.screen());
+    t.press(KeyCode::Char(' '));
+    assert!(
+        t.screen().contains("‹S›"),
+        "round at the end\n{}",
+        t.screen()
+    );
+    t.press(KeyCode::Left);
+    t.press(KeyCode::Char('m'));
+    assert!(t.screen().contains("‹M›"), "{}", t.screen());
+    t.press(KeyCode::Char('s'));
+    t.press(KeyCode::Enter);
+    assert!(
+        saved(&mut t, &source, |s| field_in(s, "k0", "size") == json!("S")),
+        "{}",
+        t.screen()
+    );
+}
+
+/// A date cell takes a date or nothing, and says so of anything else,
+/// the row kept as it was.
+#[test]
+fn a_date_cell_takes_only_a_date() {
+    let source = typed_rows();
+    let mut t = app(typed_table(&source), 70, 8);
+    assert!(frames_until(&mut t, "row 1 of 3"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for _ in 0..3 {
+        t.press(KeyCode::Char('l'));
+    }
+    t.press(KeyCode::Enter);
+    for _ in 0..10 {
+        t.press(KeyCode::Backspace);
+    }
+    t.type_text("soon");
+    t.press(KeyCode::Enter);
+    assert!(frames_until(&mut t, "not a date: soon"), "{}", t.screen());
+    assert_eq!(field_in(&source, "k0", "due"), json!("2026-12-22"));
+    t.press(KeyCode::Char('k'));
+    t.press(KeyCode::Enter);
+    for _ in 0..10 {
+        t.press(KeyCode::Backspace);
+    }
+    t.type_text("2027-01-05");
+    t.press(KeyCode::Enter);
+    assert!(
+        saved(&mut t, &source, |s| field_in(s, "k0", "due")
+            == json!("2027-01-05")),
+        "{}",
+        t.screen()
+    );
+}

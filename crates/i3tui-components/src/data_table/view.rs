@@ -5,6 +5,7 @@
 use i3tui_kernel::{KeyCode, KeyEvent, Mods};
 use i3tui_text::Editor;
 
+use super::edit::Editing;
 use super::source::Query;
 use crate::base::TabTo;
 use crate::field::press;
@@ -37,6 +38,9 @@ impl Prompt {
 /// What the table shows and asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct View {
+    /// Saves sent, counted so each one draws the table again: a cell
+    /// turned over where it is changes nothing else the view holds.
+    pub(crate) saves: u64,
     pub(crate) row: usize,
     pub(crate) col: usize,
     /// The first row shown, kept across a resize.
@@ -79,6 +83,35 @@ pub(crate) struct Edit {
     pub(crate) key: String,
     pub(crate) was: String,
     pub(crate) editor: Editor,
+    /// A pick column's options, gone through in place of typing.
+    pub(crate) picks: Option<Vec<String>>,
+}
+
+/// The option `key` goes to from `now` in a pick column: Space or
+/// Right the next, Left the one before, round at the ends; a letter the
+/// next after `now` starting with it.
+fn picked(options: &[String], now: &str, key: &KeyEvent) -> Option<String> {
+    let n = options.len();
+    if n == 0 {
+        return None;
+    }
+    let at = options.iter().position(|o| o == now);
+    let to = match key.code {
+        KeyCode::Char(' ') | KeyCode::Right => at.map_or(0, |at| (at + 1) % n),
+        KeyCode::Left => at.map_or(n - 1, |at| (at + n - 1) % n),
+        KeyCode::Char(c) => {
+            let starts = |i: &usize| {
+                options[*i]
+                    .chars()
+                    .next()
+                    .is_some_and(|first| first.eq_ignore_ascii_case(&c))
+            };
+            let from = at.map_or(0, |at| at + 1);
+            (from..n).chain(0..from).find(|i| starts(i))?
+        }
+        _ => return None,
+    };
+    options.get(to).cloned()
 }
 
 /// A change refused: the cell, and why.
@@ -106,9 +139,9 @@ pub(crate) struct Facts<'a> {
     pub(crate) page: usize,
     /// Each column's key.
     pub(crate) columns: &'a [String],
-    /// The cursor's cell, when it can be edited: its row's key and its
-    /// text.
-    pub(crate) cell: Option<(String, String)>,
+    /// The cursor's cell, when it can be edited: its row's key, its
+    /// text, and how it's edited.
+    pub(crate) cell: Option<(String, String, Editing)>,
     /// The cursor's row's key, when it's here and rows can be added and
     /// deleted.
     pub(crate) row: Option<String>,
@@ -312,24 +345,44 @@ impl View {
             self.deleting.clone_from(&facts.row);
             return Some(Did::Changed);
         }
-        if let Some((row_key, text)) = &facts.cell
-            && key.mods.is_empty()
-            && matches!(
-                key.code,
-                KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i')
-            )
+        let Some((row_key, text, editing)) = &facts.cell else {
+            return None;
+        };
+        let opens = matches!(
+            key.code,
+            KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i')
+        );
+        if !key.mods.is_empty() {
+            return None;
+        }
+        // A yes or no is turned over where it is, Space too.
+        if let Editing::Turned(to) = editing
+            && (opens || key.code == KeyCode::Char(' '))
         {
             self.anchor = None;
-            self.edit = Some(Edit {
+            return Some(Did::Save(Save {
                 row: self.row,
                 col: self.col,
                 key: row_key.clone(),
-                was: text.clone(),
-                editor: Editor::line(text),
-            });
-            return Some(Did::Changed);
+                text: to.clone(),
+            }));
         }
-        None
+        if !opens {
+            return None;
+        }
+        self.anchor = None;
+        self.edit = Some(Edit {
+            row: self.row,
+            col: self.col,
+            key: row_key.clone(),
+            was: text.clone(),
+            editor: Editor::line(text),
+            picks: match editing {
+                Editing::Picked(options) => Some(options.clone()),
+                _ => None,
+            },
+        });
+        Some(Did::Changed)
     }
 
     /// A key while a cell is edited: Enter saves it and goes down, Tab
@@ -360,7 +413,12 @@ impl View {
                 }
             }
             _ => {
-                if let Some(p) = press(key) {
+                if let Some(options) = &edit.picks {
+                    let now = edit.editor.text();
+                    if let Some(to) = picked(options, &now, key) {
+                        edit.editor = Editor::line(&to);
+                    }
+                } else if let Some(p) = press(key) {
                     edit.editor.press(p);
                 }
                 return Did::Changed;
@@ -442,7 +500,7 @@ impl View {
 mod tests {
     use i3tui_kernel::{KeyCode, KeyEvent, Mods};
 
-    use super::{Did, Facts, Take, View};
+    use super::{Did, Editing, Facts, Take, View};
     use crate::list::Dir;
 
     fn press(view: &mut View, keys: &str) {
@@ -495,7 +553,7 @@ mod tests {
             last: Some(9),
             page: 5,
             columns: &columns,
-            cell: Some(("k7".to_owned(), was.to_owned())),
+            cell: Some(("k7".to_owned(), was.to_owned(), Editing::Typed)),
             row: Some("k7".to_owned()),
             editable: true,
         };
