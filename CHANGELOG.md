@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Menu: things to do, each with its key at the right and a letter underlined to pick it by, one opening another (`MenuItem::more`), the current one bold and one not to be picked dimmed. Its own examples, tests and docs page.
 - The menu's search is drawn as components, as the other finders are: every finder now draws through one view.
 - A chooser opened as a finder is drawn as components, as help and the picker are; its chips keep their tones. The dropdown under a cell is drawn as before.
 - `ListItem::chip(word, variant)`: a word before a row's text on the variant's colour, every chip as wide as the widest.

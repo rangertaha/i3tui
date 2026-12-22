@@ -11,11 +11,11 @@ use i3tui_components::{
     Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
     Card, Chart, Check, Column, DataTable, Date, DatePicker, Diff, Dir, Drawer, Edge, Editor,
     Entry, Feed, FileBrowser, FileViewer, Form, Graph, Heatmap, History, Input, InputKind,
-    Inspector, Kanban, Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Modal, ModalSize,
-    Nav, Navbar, Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range,
-    Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper, StreamTable, Switch,
-    TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Toast, Toasts,
-    Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
+    Inspector, Kanban, Kbd, Kind, Ladder, Layers, List, LogView, Look, Markdown, Menu, MenuItem,
+    Modal, ModalSize, Nav, Navbar, Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress,
+    Qr, Radio, Range, Select, Series, Span, Sparks, Spinner, SpinnerStyle, Step, Stepper,
+    StreamTable, Switch, TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer,
+    Toast, Toasts, Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -506,6 +506,14 @@ fn navigation() -> Vec<Picture> {
             64,
             10,
             Script::keys(&[KeyCode::Down, KeyCode::Right]).wait(1),
+        ),
+        shot(
+            "component-menu",
+            "Menu: a file menu, the cursor on Save, each item's key at the right",
+            menu(),
+            32,
+            5,
+            Script::default(),
         ),
         shot(
             "component-drawer",
@@ -1553,6 +1561,18 @@ fn data_table() -> Element {
     )
     .autofocus(true);
     Card::new().title("hosts").child(table).into()
+}
+
+fn menu() -> Element {
+    Menu::new([
+        MenuItem::new("Open").hint("Ctrl+o"),
+        MenuItem::new("Save").hint("Ctrl+s"),
+        MenuItem::new("Recent").more(true),
+        MenuItem::new("Print").hint("Ctrl+p"),
+        MenuItem::new("Quit").hint("q"),
+    ])
+    .selected(1)
+    .into()
 }
 
 fn drawer() -> Element {

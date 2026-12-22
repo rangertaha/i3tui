@@ -23,6 +23,7 @@ Every component is a container. You build one with plain Rust builders, nest it 
 - [Modal](modal.md): a dialog that waits for an answer
 - [Offcanvas](offcanvas.md): a panel that slides in from an edge
 - [Drawer](drawer.md): a panel that slides in over its own area, by a share of it
+- [Menu](menu.md): things to do, each with its key, one opening another
 
 Form controls have their own section: [Forms](../forms/index.md).
 
@@ -102,6 +103,7 @@ toast
 modal
 offcanvas
 drawer
+menu
 chart
 sparks
 candles

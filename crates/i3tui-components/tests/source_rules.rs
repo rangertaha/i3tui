@@ -296,6 +296,7 @@ fn only_a_focused_control_turns_its_value_with_the_wheel() {
         "ladder.rs",
         "list.rs",
         "log_view.rs",
+        "menu.rs",
         "reading.rs",
         "rows/engine.rs",
         "terminal.rs",

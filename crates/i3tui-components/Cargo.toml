@@ -135,6 +135,14 @@ path = "examples/drawer/edges.rs"
 name = "drawer-push"
 path = "examples/drawer/push.rs"
 
+[[example]]
+name = "menu-file"
+path = "examples/menu/file.rs"
+
+[[example]]
+name = "menu-nested"
+path = "examples/menu/nested.rs"
+
 [lints]
 workspace = true
 
