@@ -574,7 +574,7 @@ impl<A: App> Overlay<A> for CmdLine {
             menu: at(menu),
             line: at(line),
             typed: self.text.text().to_owned(),
-            cursor: self.text.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(self.text.split().0).count(),
         };
         self.menu = menu;
         let smooth = manager.smooth();

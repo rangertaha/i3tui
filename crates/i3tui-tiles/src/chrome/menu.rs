@@ -572,7 +572,7 @@ impl Menu {
             title: "Menu".to_owned(),
             hint: "every item at any depth".to_owned(),
             query: query.to_owned(),
-            cursor: finding.query.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(finding.query.split().0).count(),
             rows,
             on: finding.on,
             total,

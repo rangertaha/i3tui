@@ -512,7 +512,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
             title,
             hint: if several { "Tab ticks" } else { "" }.to_owned(),
             query: self.query.text().to_owned(),
-            cursor: self.query.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(self.query.split().0).count(),
             rows,
             on,
             total,

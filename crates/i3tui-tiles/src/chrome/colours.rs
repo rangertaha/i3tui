@@ -42,7 +42,7 @@ pub(crate) struct Shown {
 pub(crate) struct Typing {
     pub(crate) title: String,
     pub(crate) text: String,
-    /// Where the cursor is, in characters.
+    /// Where the cursor is: the cells of the text before it.
     pub(crate) cursor: usize,
     /// Shown while nothing is typed.
     pub(crate) hint: String,
@@ -294,7 +294,7 @@ impl Colours {
                 roles.get(self.on).map_or("", |role| role.name())
             ),
             text: input.text().to_owned(),
-            cursor: input.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(input.split().0).count(),
             hint: "#rrggbb or transparent · Enter sets · Esc".to_owned(),
             why: why.clone(),
         });

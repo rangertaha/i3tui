@@ -259,7 +259,7 @@ impl Settings {
         let typing = self.editing.as_ref().map(|input| Typing {
             title: format!("Settings · label of {of}"),
             text: input.text().to_owned(),
-            cursor: input.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(input.split().0).count(),
             hint: "a name, or nothing to take it away".to_owned(),
             why: None,
         });

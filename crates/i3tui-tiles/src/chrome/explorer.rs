@@ -380,7 +380,7 @@ impl Explorer {
             // The root's own name, as snacks shows it.
             paths::name_of(&node.path)
         };
-        let shift = lead.chars().count();
+        let shift = lead.chars().count(); // not drawn: hits count characters
         FinderRow {
             text: format!("{lead}{name}"),
             hits: node.hits.iter().map(|at| at + shift).collect(),
@@ -430,7 +430,7 @@ impl Explorer {
             title: "Explorer".to_owned(),
             hint: "/ filters · l opens · h closes · - goes up · Esc".to_owned(),
             query: self.query.text().to_owned(),
-            cursor: self.query.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(self.query.split().0).count(),
             rows: self
                 .rows
                 .iter()

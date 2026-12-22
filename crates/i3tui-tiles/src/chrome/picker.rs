@@ -582,7 +582,7 @@ impl<A: App> Overlay<A> for Picker {
             title,
             hint: "type to find in every tab · ← → or Tab switch tabs".to_owned(),
             query: self.query.text().to_owned(),
-            cursor: self.query.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(self.query.split().0).count(),
             rows,
             on,
             total,

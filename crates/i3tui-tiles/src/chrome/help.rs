@@ -487,7 +487,7 @@ impl<A: App> Overlay<A> for Help {
             title: format!("Help · {}", crate::config::mode_word(&self.mode)),
             hint: "type to find in every tab · Tab narrows".to_owned(),
             query: query.to_owned(),
-            cursor: self.query.split().0.chars().count(),
+            cursor: i3tui_text::cells::width(self.query.split().0).count(),
             rows,
             on: self.on,
             total,

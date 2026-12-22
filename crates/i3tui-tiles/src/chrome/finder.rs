@@ -28,7 +28,7 @@ pub(crate) struct FinderView {
     /// Shown in the prompt while nothing is typed.
     pub(crate) hint: String,
     pub(crate) query: String,
-    /// Where the cursor is in the query, in characters.
+    /// Where the cursor is in the query: the cells of the text before it.
     pub(crate) cursor: usize,
     pub(crate) rows: Vec<FinderRow>,
     /// The row on.
@@ -351,8 +351,7 @@ impl Draw for Prompt {
             .to_string();
         c.text((took, 0), &CellStr::new(&fit), style);
         c.text((room, 0), &count, muted);
-        let before: String = self.query.chars().take(self.cursor).collect();
-        let at = took + CellStr::new(&before).width().get();
+        let at = took.saturating_add(u16::try_from(self.cursor).unwrap_or(u16::MAX));
         c.cursor_at((at.min(room.saturating_sub(1)), 0), CursorShape::Bar);
     }
 }
