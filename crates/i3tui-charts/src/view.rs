@@ -200,7 +200,17 @@ fn lay_out(
                 let newest = main(&pane.series)
                     .and_then(Last::of)
                     .map(|last| last.text(f.step));
-                f.labels.iter().map(|(_, l)| l.clone()).chain(newest)
+                let lines = pane
+                    .series
+                    .iter()
+                    .flat_map(Series::price_lines)
+                    .map(|line| draw::line_text(line, f.step));
+                f.labels
+                    .iter()
+                    .map(|(_, l)| l.clone())
+                    .chain(newest)
+                    .chain(lines)
+                    .collect::<Vec<_>>()
             })
             .map(|text| width(&text).get())
             .max()
@@ -216,8 +226,19 @@ fn lay_out(
     }
 }
 
-/// Draws each pane's crosshair, series and axis, the lines between the
-/// panes, then the time axis and the crosshair's labels on the axes.
+/// What every pane of a frame is drawn with.
+struct Ground<'a> {
+    times: &'a [NaiveDateTime],
+    v: &'a View,
+    range: std::ops::Range<usize>,
+    /// The crosshair's column in the plots, when it's in view.
+    cross_x: Option<u16>,
+    frame: &'a Frame,
+    c: &'a Colours,
+}
+
+/// Draws each pane, the lines between them, then the time axis and the
+/// crosshair's time on it.
 fn paint(
     buf: &mut Buffer,
     laid: &Laid,
@@ -232,53 +253,94 @@ fn paint(
         let index = times.binary_search(&cross.time).ok()?;
         v.time.x_of(index, times, cols)
     });
+    let ground = Ground {
+        times,
+        v,
+        range: range.clone(),
+        cross_x,
+        frame: &laid.frame,
+        c,
+    };
     let mut turn = 0;
     for ((rect, fitted), pane) in laid.frame.panes.iter().zip(&laid.panes).zip(panes) {
-        let series = &pane.series;
-        let first = turn;
-        turn += series.len();
         if rect.bottom() < laid.frame.panes.last().map_or(0, |last| last.y) {
             draw::pane_line(buf, (x, cols, rect.bottom()), laid.frame.axis, c);
         }
-        let Some(fitted) = fitted else { continue };
-        let place = |scale| Place {
-            times,
-            time: &v.time,
-            range: range.clone(),
-            scale,
-            size: (rect.width, rect.height),
-        };
-        let mut surface = Cells::new(buf, *rect);
-        if let Some(col) = cross_x {
-            surface.down(col, "┊", c.muted);
+        if let Some(fitted) = fitted {
+            paint_pane(buf, &ground, (*rect, fitted), &pane.series, turn);
         }
-        let cross_row = v
-            .cross
-            .map(|cross| cross.y)
-            .filter(|y| (rect.y..rect.bottom()).contains(y));
-        if let Some(y) = cross_row {
-            surface.rule(f64::from(y - rect.y), "┈", c.muted);
-        }
-        for (at, one) in series.iter().enumerate() {
-            if let Some(scale) = fitted.scales.of(one.kind()) {
-                paint::series(&mut surface, one, first + at, &place(scale), c);
-            }
-        }
-        let axis = laid.frame.axis_of(*rect);
-        draw::price_axis(buf, axis, &fitted.labels, c);
-        let main = main(series);
-        let newest = main.and_then(|one| Some((fitted.scales.of(one.kind())?, Last::of(one)?)));
-        if let Some((scale, last)) = newest {
-            draw::last_price(buf, axis, &scale, &last, fitted.step, c);
-        }
-        if let Some(y) = cross_row {
-            draw::cross_price(buf, (axis, y), &fitted.scales, fitted.step, c);
-        }
+        turn += pane.series.len();
     }
     if let Some(y) = laid.frame.time {
         draw::time_axis(buf, (x, cols, y), (times, &v.time, &range), c);
         if let (Some(col), Some(cross)) = (cross_x, v.cross) {
             draw::cross_time(buf, (x, cols, y + 1), x + col, cross.time, c);
         }
+    }
+}
+
+/// Draws one pane in `rect`: the crosshair and the price lines under its
+/// series, the markers and the lines' titles over them, then its axis
+/// with its labels, the lines' prices, the newest value and the
+/// crosshair's price. Its series' colours start at the chart's `first`.
+fn paint_pane(
+    buf: &mut Buffer,
+    g: &Ground<'_>,
+    (rect, fitted): (Rect, &Fitted),
+    series: &[Series],
+    first: usize,
+) {
+    let c = g.c;
+    let place = |scale| Place {
+        times: g.times,
+        time: &g.v.time,
+        range: g.range.clone(),
+        scale,
+        size: (rect.width, rect.height),
+    };
+    let cross_row =
+        g.v.cross
+            .map(|cross| cross.y)
+            .filter(|y| (rect.y..rect.bottom()).contains(y));
+    let mut surface = Cells::new(buf, rect);
+    if let Some(col) = g.cross_x {
+        surface.down(col, "┊", c.muted);
+    }
+    if let Some(y) = cross_row {
+        surface.rule(f64::from(y - rect.y), "┈", c.muted);
+    }
+    // Each series with its place on the chart, colour and scale.
+    let drawn: Vec<(&Series, usize, Place<'_>)> = series
+        .iter()
+        .enumerate()
+        .filter_map(|(at, one)| Some((one, first + at, place(fitted.scales.of(one.kind())?))))
+        .collect();
+    for (one, turn, at) in &drawn {
+        paint::price_lines(&mut surface, one, c.series(one, *turn), at, c);
+    }
+    for (one, turn, at) in &drawn {
+        paint::series(&mut surface, one, *turn, at, c);
+    }
+    for (one, turn, at) in &drawn {
+        paint::markers(&mut surface, one, c.series(one, *turn), at, c);
+        paint::line_titles(&mut surface, one, c.series(one, *turn), at, c);
+    }
+    let axis = g.frame.axis_of(rect);
+    draw::price_axis(buf, axis, &fitted.labels, c);
+    for (one, turn, at) in &drawn {
+        for line in one.price_lines() {
+            let colour = line
+                .tone
+                .map_or_else(|| c.series(one, *turn), |tone| c.tone(tone));
+            draw::line_label(buf, axis, &at.scale, (line, colour), fitted.step, c);
+        }
+    }
+    let main = main(series);
+    let newest = main.and_then(|one| Some((fitted.scales.of(one.kind())?, Last::of(one)?)));
+    if let Some((scale, last)) = newest {
+        draw::last_price(buf, axis, &scale, &last, fitted.step, c);
+    }
+    if let Some(y) = cross_row {
+        draw::cross_price(buf, (axis, y), &fitted.scales, fitted.step, c);
     }
 }

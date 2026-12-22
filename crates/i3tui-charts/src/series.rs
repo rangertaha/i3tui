@@ -9,6 +9,8 @@ use i3tui_components::Ohlc;
 use i3tui_rows::num::Finite;
 use i3tui_theme::Role;
 
+use crate::marker::{Marker, PriceLine};
+
 /// The most bars a series keeps, the newest.
 pub const MOST_BARS: usize = 100_000;
 
@@ -77,6 +79,8 @@ pub struct Series {
     title: Option<String>,
     /// The series whose bars it shows.
     follows: Option<String>,
+    markers: Rc<Vec<Marker>>,
+    lines: Rc<Vec<PriceLine>>,
 }
 
 impl Series {
@@ -88,6 +92,8 @@ impl Series {
             role: None,
             title: None,
             follows: None,
+            markers: Rc::new(Vec::new()),
+            lines: Rc::new(Vec::new()),
         }
     }
 
@@ -157,6 +163,41 @@ impl Series {
     pub fn role(mut self, role: Role) -> Self {
         self.role = Some(role);
         self
+    }
+
+    /// A marker on one of its bars. A marker on a time it has no bar at
+    /// isn't drawn.
+    #[must_use]
+    pub fn marker(mut self, marker: Marker) -> Self {
+        Rc::make_mut(&mut self.markers).push(marker);
+        self
+    }
+
+    /// Markers on its bars, in place of those it had, as
+    /// lightweight-charts' `setMarkers`.
+    #[must_use]
+    pub fn markers(mut self, markers: impl IntoIterator<Item = Marker>) -> Self {
+        self.markers = Rc::new(markers.into_iter().collect());
+        self
+    }
+
+    /// A price line across its pane.
+    #[must_use]
+    pub fn price_line(mut self, line: PriceLine) -> Self {
+        Rc::make_mut(&mut self.lines).push(line);
+        self
+    }
+
+    /// Its markers.
+    #[must_use]
+    pub fn all_markers(&self) -> &[Marker] {
+        &self.markers
+    }
+
+    /// Its price lines.
+    #[must_use]
+    pub fn price_lines(&self) -> &[PriceLine] {
+        &self.lines
     }
 
     /// Its name in the legend, its id when none.

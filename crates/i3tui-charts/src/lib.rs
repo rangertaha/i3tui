@@ -30,6 +30,7 @@ mod draw;
 mod frame;
 mod input;
 mod legend;
+mod marker;
 mod paint;
 mod pane;
 mod scale;
@@ -39,6 +40,7 @@ mod view;
 
 pub use chart::FinanceChart;
 pub use i3tui_components::Ohlc;
+pub use marker::{Marker, Position, PriceLine};
 pub use pane::Pane;
 pub use scale::{Anchor, PriceScale, SPACINGS, TimeScale};
 pub use series::{Kind, MOST_BARS, Series, Updated, point};

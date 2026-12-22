@@ -14,6 +14,7 @@ use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Style};
 
+use crate::marker::PriceLine;
 use crate::scale::{PriceScale, TimeScale};
 use crate::series::{Kind, Series};
 
@@ -67,6 +68,21 @@ impl Colours {
     pub(crate) fn way_colour(&self, up: bool) -> Color {
         let tone = if up { Tone::Up } else { Tone::Down };
         self.theme.tone(tone, false).text.colour()
+    }
+
+    /// The colour of a tone of the theme's.
+    pub(crate) fn tone(&self, tone: Tone) -> Color {
+        self.theme.tone(tone, false).text.colour()
+    }
+
+    /// A block of `colour`, its text in what reads on it; reversed when
+    /// plain, so it still shows.
+    pub(crate) fn block(&self, colour: Color) -> Style {
+        if self.plain {
+            Style::new().add_modifier(ratatui_core::style::Modifier::REVERSED)
+        } else {
+            Style::new().bg(colour).fg(i3tui_theme::on(colour))
+        }
     }
 
     /// Text and lines in `colour`, none when plain.
@@ -130,7 +146,7 @@ pub(crate) fn in_view<'s>(
 }
 
 /// The prices of `bar` a scale fits for a series of `kind`.
-fn prices(kind: Kind, bar: &Ohlc) -> [Finite; 2] {
+pub(crate) fn prices(kind: Kind, bar: &Ohlc) -> [Finite; 2] {
     match kind {
         Kind::Candlestick | Kind::Bar => [bar.low, bar.high],
         // A baseline's base isn't fitted, as in lightweight-charts: the
@@ -350,6 +366,40 @@ pub(crate) fn last_price(
         axis.x + 1,
         y,
         &text,
+        axis.width.saturating_sub(1),
+        style,
+    );
+}
+
+/// A price line's price as the axis says it.
+pub(crate) fn line_text(line: &PriceLine, step: Option<f64>) -> String {
+    let price = line.price().get();
+    num::fixed(price, places(price).max(step.map_or(0, num::tick_places)))
+}
+
+/// A price line's price on the axis, at its row, in a block of its
+/// colour. Left off when it's out of view.
+pub(crate) fn line_label(
+    buf: &mut Buffer,
+    axis: Rect,
+    scale: &PriceScale,
+    (line, colour): (&PriceLine, Color),
+    step: Option<f64>,
+    c: &Colours,
+) {
+    let price = line.price().get();
+    if !(0.0..=1.0).contains(&scale.fraction(price)) {
+        return;
+    }
+    let y = axis.y + scale.row(price, axis.height);
+    let text = line_text(line, step);
+    let style = c.block(colour);
+    put(
+        buf,
+        axis,
+        axis.x + 1,
+        y,
+        &format!(" {text} "),
         axis.width.saturating_sub(1),
         style,
     );

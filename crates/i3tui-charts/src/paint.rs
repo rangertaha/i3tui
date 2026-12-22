@@ -3,9 +3,11 @@
 
 use i3tui_components::Ohlc;
 use i3tui_rows::num::{self, Finite};
-use ratatui_core::style::Style;
+use i3tui_text::cells::width;
+use ratatui_core::style::{Color, Style};
 
-use crate::draw::{Colours, Place, in_view};
+use crate::draw::{Colours, Place, in_view, prices};
+use crate::marker::Position;
 use crate::series::{Kind, Series};
 use crate::surface::Surface;
 
@@ -196,5 +198,91 @@ fn columns(
     for bar in bars {
         let Some(x) = at.x(bar.time) else { continue };
         surface.column(x, (base, edge(kind.value(bar))), style(bar));
+    }
+}
+
+/// Each of `series`' price lines across the surface, in `colour` or its
+/// own tone. Drawn under the bars; their titles go over them.
+pub(crate) fn price_lines(
+    surface: &mut dyn Surface,
+    series: &Series,
+    colour: Color,
+    at: &Place<'_>,
+    c: &Colours,
+) {
+    for line in series.price_lines() {
+        if !(0.0..=1.0).contains(&at.scale.fraction(line.price().get())) {
+            continue;
+        }
+        let glyph = if line.dashed { "┈" } else { "─" };
+        let colour = line.tone.map_or(colour, |tone| c.tone(tone));
+        surface.rule(at.y(line.price()), glyph, c.ink(colour));
+    }
+}
+
+/// Each of `series`' price lines' titles, at the right end of its line.
+pub(crate) fn line_titles(
+    surface: &mut dyn Surface,
+    series: &Series,
+    colour: Color,
+    at: &Place<'_>,
+    c: &Colours,
+) {
+    for line in series.price_lines() {
+        let fraction = at.scale.fraction(line.price().get());
+        if line.title.is_empty() || !(0.0..=1.0).contains(&fraction) {
+            continue;
+        }
+        let colour = line.tone.map_or(colour, |tone| c.tone(tone));
+        let w = width(&line.title).get();
+        let x = at.size.0.saturating_sub(w + 1);
+        let y = at.scale.row(line.price().get(), at.size.1);
+        surface.text(x, y, &line.title, c.ink(colour));
+    }
+}
+
+/// Each of `series`' markers on its bar in view: over its high, under
+/// its low, or at its price, its text beyond it.
+pub(crate) fn markers(
+    surface: &mut dyn Surface,
+    series: &Series,
+    colour: Color,
+    at: &Place<'_>,
+    c: &Colours,
+) {
+    let last = at.size.1.saturating_sub(1);
+    for marker in series.all_markers() {
+        let (Some(x), Some(bar)) = (at.x(marker.time()), series.at(marker.time())) else {
+            continue;
+        };
+        let style = c.ink(marker.tone.map_or(colour, |tone| c.tone(tone)));
+        let [low, high] = prices(series.kind(), bar);
+        let row = |price: Finite| at.scale.row(price.get(), at.size.1);
+        let glyph = marker.glyph.to_string();
+        let w = width(&marker.text).get();
+        let centred = x.saturating_sub(w / 2);
+        match marker.position {
+            Position::Above => {
+                let y = row(high).saturating_sub(1);
+                surface.text(x, y, &glyph, style);
+                if y > 0 && w > 0 {
+                    surface.text(centred, y - 1, &marker.text, style);
+                }
+            }
+            Position::Below => {
+                let y = (row(low) + 1).min(last);
+                surface.text(x, y, &glyph, style);
+                if y < last && w > 0 {
+                    surface.text(centred, y + 1, &marker.text, style);
+                }
+            }
+            Position::At(price) => {
+                let y = row(price);
+                surface.text(x, y, &glyph, style);
+                if w > 0 {
+                    surface.text(x + 2, y, &marker.text, style);
+                }
+            }
+        }
     }
 }

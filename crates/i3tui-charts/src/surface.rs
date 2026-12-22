@@ -28,6 +28,9 @@ pub(crate) trait Surface {
     /// A line down the whole surface at column `x`, in `glyph`.
     fn down(&mut self, x: u16, glyph: &str, style: Style);
 
+    /// `text` from column `x` on row `y`, cut at the surface's edge.
+    fn text(&mut self, x: u16, y: u16, text: &str, style: Style);
+
     /// A column at `x` from edge `base` to edge `value`, edges counted
     /// from 0 at the top of the surface to its height at the bottom, as
     /// fine as the surface draws.
@@ -172,6 +175,14 @@ impl Surface for Cells<'_> {
     fn down(&mut self, x: u16, glyph: &str, style: Style) {
         for y in self.area.y..self.area.bottom() {
             self.cell(x, y, glyph, style);
+        }
+    }
+
+    fn text(&mut self, x: u16, y: u16, text: &str, style: Style) {
+        if x < self.area.width && y < self.area.height {
+            let room = self.area.width - x;
+            let (x, y) = (self.area.x + x, self.area.y + y);
+            put(self.buf, self.area, x, y, text, room, style);
         }
     }
 
