@@ -101,6 +101,8 @@ pub(crate) struct Attrs {
     pub(crate) keys_id: Option<Rc<str>>,
     /// Hears keys as pressed, see [`Element::typing`].
     pub(crate) typing: bool,
+    /// Out of reach of the keymaps around it, see [`Element::keys_apart`].
+    pub(crate) keys_apart: bool,
     /// The name a transparent wrapper is named by among its siblings,
     /// see [`Element::wrapping`].
     pub(crate) wraps: Option<Rc<str>>,
@@ -229,6 +231,16 @@ impl Element {
     #[must_use]
     pub fn typing(mut self, on: bool) -> Self {
         self.attrs.typing = on;
+        self
+    }
+
+    /// Puts this element out of reach of the remaps of the components
+    /// around it: it and what's inside hear keys as pressed, unless a
+    /// component inside names keys of its own. For a panel or a menu a
+    /// component opens over itself, whose keys aren't the component's.
+    #[must_use]
+    pub fn keys_apart(mut self) -> Self {
+        self.attrs.keys_apart = true;
         self
     }
 

@@ -199,3 +199,46 @@ fn typing_hears_keys_as_pressed() -> Result<(), BadKey> {
     );
     Ok(())
 }
+
+/// A panel kept apart from the component around it hears its keys as
+/// pressed, a key the component's remap took too.
+#[test]
+fn a_panel_kept_apart_hears_keys_as_pressed() -> Result<(), BadKey> {
+    struct Opens;
+    #[derive(Clone)]
+    struct OpensProps(Log);
+    impl PartialEq for OpensProps {
+        fn eq(&self, other: &Self) -> bool {
+            Rc::ptr_eq(&self.0, &other.0)
+        }
+    }
+    impl Component for Opens {
+        type Props = OpensProps;
+        const KEYS: &'static [KeyAction] = &[KeyAction::new("pick", &["Enter"], "pick it")];
+        fn render(&self, _cx: &mut Cx, p: &OpensProps) -> Element {
+            let seen = Rc::clone(&p.0);
+            let panel = Element::from(Text::new("panel"))
+                .focusable(true)
+                .keys_apart()
+                .on_key(move |key: &KeyEvent| {
+                    seen.borrow_mut().push(format!("{:?}", key.code));
+                    Handled::Yes
+                });
+            Element::from(Stack::new().child(panel))
+        }
+    }
+    let mut map = Keymap::new();
+    map.kind("Opens", "pick", ["o"])?;
+    let log: Log = Rc::default();
+    let mut kernel = i3tui_kernel::Kernel::new();
+    kernel.set_keymap(map);
+    let root = element(Opens, OpensProps(Rc::clone(&log)));
+    let mut t = TestApp::from_kernel(kernel, root).size(20, 3);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.frame();
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Char('o'));
+    assert_eq!(*log.borrow(), ["Enter", "Char('o')"]);
+    Ok(())
+}

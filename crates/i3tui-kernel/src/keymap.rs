@@ -328,6 +328,11 @@ impl crate::Kernel {
             if node.typing && typed {
                 break;
             }
+            // Out of reach of the components around: as pressed, until a
+            // component inside names its own.
+            if node.keys_apart {
+                now = Some(*key);
+            }
             if let Some((name, keys)) = component_keys(node) {
                 now = self
                     .keymap
