@@ -1,0 +1,426 @@
+//! Editing: a cell saved, a paste, rows added and deleted, and the
+//! history that takes them back. Shown at once, then asked of the source
+//! on the table's thread.
+
+use i3tui_theme::{Variant, Zone};
+use serde_json::Value;
+
+use super::cache::{Cache, Row};
+use super::view::{Refused, Save, Take, View};
+use super::worker::{Answer, Change, Job, Saved, Worker};
+use super::{Line, Props, cell, key_of};
+use crate::base::Skin;
+use crate::table::Column;
+
+/// The value `text` typed in a cell of `column` is: a number in a number
+/// column (none when empty), else the text. Why not, when it can't be.
+pub(super) fn typed_value(column: &Column, text: &str) -> Result<Value, String> {
+    let text = text.trim();
+    if column.kind != "number" {
+        return Ok(Value::String(text.to_owned()));
+    }
+    if text.is_empty() {
+        return Ok(Value::Null);
+    }
+    if let Ok(n) = text.parse::<i64>() {
+        return Ok(Value::from(n));
+    }
+    text.parse::<i3tui_rows::num::Finite>()
+        .map(|n| serde_json::json!(n))
+        .map_err(|_| format!("not a number: {text}"))
+}
+
+/// The cursor's cell, when it can be edited: its row's key and its text.
+pub(super) fn editable_cell(
+    cache: &Cache,
+    p: &Props,
+    zone: Zone,
+    (at, col): (usize, usize),
+) -> Option<(String, String)> {
+    let column = p
+        .columns
+        .get(col)
+        .filter(|c| p.editable && c.key != p.key)?;
+    let Row::Loaded(row) = cache.row(at) else {
+        return None;
+    };
+    Some((key_of(cache, at, &p.key)?, cell(column, row, zone)))
+}
+
+/// The cell being edited drawn as typed, its cursor in it, and a cell
+/// whose change was refused in red.
+pub(super) fn mark_edits(lines: &mut [Line], view: &View, top: usize, skin: &Skin) {
+    if let Some(edit) = &view.edit
+        && let Some(line) = edit.row.checked_sub(top).and_then(|i| lines.get_mut(i))
+        && let Some(cell) = line.cells.get_mut(edit.col)
+    {
+        let (before, after) = edit.editor.split();
+        *cell = format!("{before}▏{after}");
+    }
+    if let Some(refused) = &view.refused
+        && let Some(line) = refused.row.checked_sub(top).and_then(|i| lines.get_mut(i))
+    {
+        line.red = Some((refused.col, skin.ink(skin.variant(Variant::Danger))));
+    }
+}
+
+/// What the source said to a change: the row as saved in its place, or
+/// the row as it was back, and why, while the same row is there.
+pub(super) fn settle(cache: &mut Cache, key_field: &str, saved: Saved, view: &mut View) {
+    let Saved { change, result } = saved;
+    let here = key_of(cache, change.at, key_field).as_deref() == Some(change.key.as_str());
+    match result {
+        Ok(row) => {
+            if here && row.is_object() {
+                cache.set_row(change.at, row);
+            }
+        }
+        Err(why) => {
+            if here {
+                cache.set_row(change.at, change.before);
+            }
+            view.refused = Some(Refused {
+                row: change.at,
+                col: change.col,
+                why,
+            });
+        }
+    }
+}
+
+/// One cell's change: where, and its value before and after, as undo
+/// and redo send it again.
+#[derive(Clone, Debug)]
+pub(super) struct CellChange {
+    pub(super) at: usize,
+    pub(super) key: String,
+    pub(super) col: usize,
+    pub(super) before: Value,
+    pub(super) after: Value,
+}
+
+impl CellChange {
+    /// The same change the other way, to take it back.
+    pub(super) fn undone(&self) -> Self {
+        Self {
+            before: self.after.clone(),
+            after: self.before.clone(),
+            ..self.clone()
+        }
+    }
+}
+
+/// A step to take back and make again.
+#[derive(Clone, Debug)]
+pub(super) enum Step {
+    /// A cell saved, or a paste's cells.
+    Cells(Vec<CellChange>),
+    /// A row added, as the source keyed it.
+    Added(Value),
+    /// A row deleted, as it was.
+    Deleted(Value),
+}
+
+/// The steps saved, to take back and make again.
+#[derive(Default)]
+pub(super) struct History {
+    pub(super) undo: Vec<Step>,
+    pub(super) redo: Vec<Step>,
+}
+
+impl History {
+    /// A new step: what was taken back can't be made again after it.
+    pub(super) fn push(&mut self, step: Step) {
+        self.undo.push(step);
+        self.redo.clear();
+    }
+}
+
+/// What saving needs: the rows held, the thread that asks the source,
+/// the columns, what was saved, and the key field.
+#[derive(Clone)]
+pub(super) struct Saving {
+    pub(super) cache: i3tui_kernel::Ref<Cache>,
+    pub(super) worker: i3tui_kernel::Ref<Worker>,
+    pub(super) history: i3tui_kernel::Ref<History>,
+    pub(super) columns: Vec<Column>,
+    pub(super) key: String,
+}
+
+impl Saving {
+    /// A cell's value as held now, while its row is.
+    pub(super) fn value_at(&self, at: usize, col: usize) -> Option<(String, Value)> {
+        let column = self.columns.get(col)?;
+        let cache = self.cache.borrow();
+        let key = key_of(&cache, at, &self.key)?;
+        let Row::Loaded(row) = cache.row(at) else {
+            return None;
+        };
+        Some((key, row.get(&column.key).cloned().unwrap_or(Value::Null)))
+    }
+
+    /// A cell typed: the change, or why the column can't take it.
+    pub(super) fn change(
+        &self,
+        at: usize,
+        col: usize,
+        text: &str,
+    ) -> Result<Option<CellChange>, String> {
+        let Some(column) = self.columns.get(col).filter(|c| c.key != self.key) else {
+            return Ok(None);
+        };
+        let after = typed_value(column, text)?;
+        Ok(self.value_at(at, col).map(|(key, before)| CellChange {
+            at,
+            key,
+            col,
+            before,
+            after,
+        }))
+    }
+
+    /// Shows each change at once and asks the source to keep them, a
+    /// row's in one update.
+    pub(super) fn send(&self, changes: &[CellChange]) {
+        let mut rows: Vec<(usize, String, Vec<&CellChange>)> = Vec::new();
+        for change in changes {
+            match rows
+                .iter_mut()
+                .find(|(at, key, _)| *at == change.at && *key == change.key)
+            {
+                Some((_, _, cells)) => cells.push(change),
+                None => rows.push((change.at, change.key.clone(), vec![change])),
+            }
+        }
+        for (at, key, cells) in rows {
+            let here = key_of(&self.cache.borrow(), at, &self.key).as_deref() == Some(key.as_str());
+            let before = match self.cache.borrow().row(at) {
+                Row::Loaded(row) if here => row.clone(),
+                _ => Value::Null,
+            };
+            let mut fields = serde_json::Map::new();
+            for cell in &cells {
+                if let Some(column) = self.columns.get(cell.col) {
+                    fields.insert(column.key.clone(), cell.after.clone());
+                }
+            }
+            if let Some(mut after) = before.as_object().cloned() {
+                after.extend(fields.clone());
+                self.cache.borrow_mut().set_row(at, Value::Object(after));
+            }
+            self.worker.borrow().send(Job::Save(Change {
+                at,
+                col: cells.first().map_or(0, |c| c.col),
+                key,
+                changes: fields,
+                before,
+            }));
+        }
+    }
+
+    /// Saves `changes` as one step to take back.
+    pub(super) fn keep(&self, changes: Vec<CellChange>) {
+        if changes.is_empty() {
+            return;
+        }
+        self.send(&changes);
+        self.history.borrow_mut().push(Step::Cells(changes));
+    }
+
+    /// Asks the source for a new row, empty but for what it fills in.
+    pub(super) fn add(&self, view: &mut View) {
+        self.worker
+            .borrow()
+            .send(Job::Add(Value::Object(serde_json::Map::new()), true));
+        view.note = Some("adding a row…".into());
+    }
+
+    /// Asks the source to delete row `key`, as the cursor's row holds it.
+    pub(super) fn delete(&self, key: String, view: &mut View) {
+        let row = match self.cache.borrow().row(view.row) {
+            Row::Loaded(row) => row.clone(),
+            _ => Value::Null,
+        };
+        view.note = Some(format!("deleting {key}…"));
+        self.worker.borrow().send(Job::Delete(row, key, true));
+    }
+
+    /// What the source said: a cell saved, a row added or deleted. A row
+    /// added or deleted fetches the rows again, and is a step to take
+    /// back unless it was an undo's.
+    pub(super) fn settle(&self, answer: Answer, view: &mut View) {
+        let mut cache = self.cache.borrow_mut();
+        match answer {
+            Answer::Saved(saved) => settle(&mut cache, &self.key, saved, view),
+            Answer::Added(Ok(row), step) => {
+                cache.refresh();
+                // An undo's says what it undid already.
+                if step {
+                    let key = row.get(&self.key).map_or_else(String::new, plain);
+                    view.note = Some(format!("added {key}"));
+                    self.history.borrow_mut().push(Step::Added(row));
+                }
+            }
+            Answer::Added(Err(why), _) => view.note = Some(format!("not added: {why}")),
+            Answer::Deleted(row, key, Ok(()), step) => {
+                cache.refresh();
+                if step {
+                    view.note = Some(format!("deleted {key}"));
+                    if row.is_object() {
+                        self.history.borrow_mut().push(Step::Deleted(row));
+                    }
+                }
+            }
+            Answer::Deleted(_, key, Err(why), _) => {
+                view.note = Some(format!("{key} not deleted: {why}"));
+            }
+        }
+    }
+
+    /// The cell edited, saved; a value the column can't take is refused
+    /// here.
+    pub(super) fn save(&self, save: &Save, view: &mut View) {
+        match self.change(save.row, save.col, &save.text) {
+            Ok(change) => self.keep(change.into_iter().collect()),
+            Err(why) => {
+                view.refused = Some(Refused {
+                    row: save.row,
+                    col: save.col,
+                    why,
+                });
+            }
+        }
+    }
+
+    /// Text pasted on the cursor's cell: lines down, tabs across, as a
+    /// spreadsheet copies; each cell that can take it saved.
+    pub(super) fn paste(&self, text: &str, view: &mut View) {
+        let text = text.strip_suffix('\n').unwrap_or(text);
+        let mut changes = Vec::new();
+        let mut refused = None;
+        let mut skipped = 0usize;
+        for (r, line) in text.split('\n').enumerate() {
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            for (c, cell) in line.split('\t').enumerate() {
+                let (at, col) = (view.row + r, view.col + c);
+                match self.change(at, col, cell) {
+                    Ok(Some(change)) => changes.push(change),
+                    Ok(None) => skipped += 1,
+                    Err(why) => {
+                        skipped += 1;
+                        refused.get_or_insert(Refused { row: at, col, why });
+                    }
+                }
+            }
+        }
+        let pasted = changes.len();
+        self.keep(changes);
+        view.note = Some(match skipped {
+            0 => format!("pasted {pasted} {}", cells(pasted)),
+            _ => format!("pasted {pasted} {}, {skipped} not", cells(pasted)),
+        });
+        if refused.is_some() {
+            view.refused = refused;
+        }
+    }
+
+    /// Takes back the last step, or makes again the last taken back; for
+    /// cells the cursor goes to the first.
+    pub(super) fn undo(&self, redo: bool, view: &mut View) {
+        let step = {
+            let mut held = self.history.borrow_mut();
+            let history = &mut *held;
+            let (from, to) = if redo {
+                (&mut history.redo, &mut history.undo)
+            } else {
+                (&mut history.undo, &mut history.redo)
+            };
+            let Some(step) = from.pop() else {
+                view.note = Some(
+                    if redo {
+                        "nothing to redo"
+                    } else {
+                        "nothing to undo"
+                    }
+                    .into(),
+                );
+                return;
+            };
+            to.push(step.clone());
+            step
+        };
+        let did = if redo { "redid" } else { "undid" };
+        // A row added comes back by adding it again, keyed as it was; one
+        // deleted goes by deleting it.
+        let row_job = |row: &Value, add: bool| {
+            let key = row.get(&self.key).map_or_else(String::new, plain);
+            let job = if add {
+                Job::Add(row.clone(), false)
+            } else {
+                Job::Delete(row.clone(), key.clone(), false)
+            };
+            self.worker.borrow().send(job);
+            key
+        };
+        match step {
+            Step::Cells(cells) => {
+                let sent: Vec<CellChange> = if redo {
+                    cells.clone()
+                } else {
+                    cells.iter().map(CellChange::undone).collect()
+                };
+                self.send(&sent);
+                if let Some(first) = cells.first() {
+                    (view.row, view.col) = (first.at, first.col);
+                }
+                let n = cells.len();
+                view.note = Some(format!("{did} {n} {}", self::cells(n)));
+            }
+            Step::Added(row) => {
+                let key = row_job(&row, redo);
+                view.note = Some(format!("{did} adding {key}"));
+            }
+            Step::Deleted(row) => {
+                let key = row_job(&row, !redo);
+                view.note = Some(format!("{did} deleting {key}"));
+            }
+        }
+    }
+}
+
+/// A value as plain text: a string without its quotes.
+pub(super) fn plain(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// "cell" or "cells", for `n`.
+pub(super) const fn cells(n: usize) -> &'static str {
+    if n == 1 { "cell" } else { "cells" }
+}
+
+/// The text a copy takes: the cursor's cell as shown, or its row's cells
+/// apart by tabs.
+pub(super) fn copied(
+    cache: &Cache,
+    columns: &[Column],
+    zone: Zone,
+    (at, col): (usize, usize),
+    take: Take,
+) -> Option<String> {
+    let Row::Loaded(row) = cache.row(at) else {
+        return None;
+    };
+    match take {
+        Take::Cell => columns.get(col).map(|c| cell(c, row, zone)),
+        Take::Row => Some(
+            columns
+                .iter()
+                .map(|c| cell(c, row, zone))
+                .collect::<Vec<_>>()
+                .join("\t"),
+        ),
+    }
+}

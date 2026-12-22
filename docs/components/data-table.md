@@ -115,6 +115,8 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `F2`, `i` | when editable: edit the cell |
 | `y`, `Ctrl+C` / `Y` | copy the cell as shown, the row with tabs between its cells |
 | `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | when editable: take back the last change saved, make it again |
+| `o` | when editable: add a row |
+| `D`, `Delete` | when editable: delete the cursor's row, once `y` answers the question |
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
 
@@ -140,6 +142,8 @@ The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the l
 | `copy` | `y`, `Ctrl-c` | copy the cell |
 | `copy-row` | `Y` | copy the row, tabs between its cells |
 | `undo` | `Ctrl-z` | take back the last change |
+| `add` | `o` | add a row, when editable |
+| `delete` | `D`, `Delete` | delete the row, asked first, when editable |
 | `redo` | `Ctrl-y`, `Ctrl-Shift-z` | make the last change again |
 <!-- /actions -->
 
@@ -163,6 +167,12 @@ Leaving a cell you changed asks the source to save it, with `DataSource::update(
 Pasting in an editable table (your terminal's paste, `Ctrl+Shift+V` or `Cmd+V`) fills cells from the cursor's: lines go down, tabs across, as a spreadsheet copies them. Each row pasted into is saved as one change. A cell a column can't take, a word in a number column, or one in the key column or past the last column, is left, and the line under the rows says how many weren't pasted and why.
 
 `Ctrl+Z` takes back the last change saved, a cell or a whole paste, by saving the old values again; `Ctrl+Y` makes it again. The cursor goes to the change's first cell.
+
+### Adding and deleting rows
+
+`o` asks the source for a new row (`DataSource::insert` with an empty row, which the source keys and fills in), and `D` or `Delete` asks "delete row KEY?" under the rows: `y` deletes it (`DataSource::delete`), any other key keeps it. Either way the rows are fetched again, as where a row lands depends on the order asked for; the rows shown stay, dimmed, until they're in, and the line under the rows says what was added or deleted, or why the source refused.
+
+Both are steps `Ctrl+Z` takes back: a deleted row comes back as it was, inserted again under its key, and an added row is deleted.
 
 ## Mouse
 

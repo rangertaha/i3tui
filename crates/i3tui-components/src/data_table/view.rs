@@ -51,6 +51,9 @@ pub(crate) struct View {
     pub(crate) refused: Option<Refused>,
     /// What the last key did, a copy or a paste: shown until the next.
     pub(crate) note: Option<String>,
+    /// The key of a row asked about deleting: `y` deletes it, any other
+    /// key keeps it.
+    pub(crate) deleting: Option<String>,
 }
 
 /// What a copy takes.
@@ -101,6 +104,11 @@ pub(crate) struct Facts<'a> {
     /// The cursor's cell, when it can be edited: its row's key and its
     /// text.
     pub(crate) cell: Option<(String, String)>,
+    /// The cursor's row's key, when it's here and rows can be added and
+    /// deleted.
+    pub(crate) row: Option<String>,
+    /// Rows can be added and deleted.
+    pub(crate) editable: bool,
 }
 
 /// What a key did.
@@ -118,6 +126,10 @@ pub(crate) enum Did {
     Undo,
     /// Make again the last change taken back.
     Redo,
+    /// Add a row.
+    Add,
+    /// Delete the row with this key, as `y` answered.
+    Delete(String),
     /// Not a key of the table's.
     No,
 }
@@ -166,22 +178,8 @@ impl View {
         if self.edit.is_some() {
             return self.editing(key, facts);
         }
-        // An editable cell: Enter, F2 or i edits it.
-        if let Some((row_key, text)) = &facts.cell
-            && key.mods.is_empty()
-            && matches!(
-                key.code,
-                KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i')
-            )
-        {
-            self.edit = Some(Edit {
-                row: self.row,
-                col: self.col,
-                key: row_key.clone(),
-                was: text.clone(),
-                editor: Editor::line(text),
-            });
-            return Did::Changed;
+        if let Some(did) = self.changes(key, facts) {
+            return did;
         }
         if key.mods == Mods::CTRL {
             return match key.code {
@@ -237,6 +235,53 @@ impl View {
             _ => return Did::No,
         }
         Did::Changed
+    }
+
+    /// A key that starts a change, while the table is editable: Enter, F2
+    /// or `i` edits the cell, `o` adds a row, `D` or Delete asks about
+    /// deleting one, and the answer to that.
+    fn changes(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Option<Did> {
+        if let Some(row) = self.deleting.take() {
+            if key.code == KeyCode::Char('y') && key.mods.is_empty() {
+                return Some(Did::Delete(row));
+            }
+            self.note = Some(format!("kept {row}"));
+            return Some(Did::Changed);
+        }
+        if facts.editable && key.mods.is_empty() {
+            match key.code {
+                KeyCode::Char('o') => return Some(Did::Add),
+                KeyCode::Delete => {
+                    self.deleting.clone_from(&facts.row);
+                    return Some(Did::Changed);
+                }
+                _ => {}
+            }
+        }
+        if facts.editable
+            && key.code == KeyCode::Char('D')
+            && (key.mods.is_empty() || key.mods == Mods::SHIFT)
+        {
+            self.deleting.clone_from(&facts.row);
+            return Some(Did::Changed);
+        }
+        if let Some((row_key, text)) = &facts.cell
+            && key.mods.is_empty()
+            && matches!(
+                key.code,
+                KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i')
+            )
+        {
+            self.edit = Some(Edit {
+                row: self.row,
+                col: self.col,
+                key: row_key.clone(),
+                was: text.clone(),
+                editor: Editor::line(text),
+            });
+            return Some(Did::Changed);
+        }
+        None
     }
 
     /// A key while a cell is edited: Enter saves it and goes down, Tab
@@ -359,6 +404,8 @@ mod tests {
             page: 10,
             columns: &columns,
             cell: None,
+            row: None,
+            editable: false,
         };
         for c in keys.chars() {
             let code = match c {
@@ -386,6 +433,8 @@ mod tests {
             page: 5,
             columns: &columns,
             cell: None,
+            row: None,
+            editable: false,
         };
         let _ = view.key(&KeyEvent::new(code, mods), &facts);
     }
@@ -399,6 +448,8 @@ mod tests {
             page: 5,
             columns: &columns,
             cell: Some(("k7".to_owned(), was.to_owned())),
+            row: Some("k7".to_owned()),
+            editable: true,
         };
         view.key(&KeyEvent::new(code, mods), &facts)
     }
@@ -457,6 +508,31 @@ mod tests {
     }
 
     #[test]
+    fn o_adds_and_d_asks_before_it_deletes() {
+        let mut view = View::default();
+        let none = Mods::NONE;
+        assert_eq!(on_cell(&mut view, KeyCode::Char('o'), none, "x"), Did::Add);
+        // D asks; y deletes the row asked about.
+        assert_eq!(
+            on_cell(&mut view, KeyCode::Char('D'), Mods::SHIFT, "x"),
+            Did::Changed
+        );
+        assert_eq!(view.deleting.as_deref(), Some("k7"));
+        assert_eq!(
+            on_cell(&mut view, KeyCode::Char('y'), none, "x"),
+            Did::Delete("k7".into())
+        );
+        // Delete asks too; anything but y keeps it, and moves nothing.
+        on_cell(&mut view, KeyCode::Delete, none, "x");
+        assert_eq!(
+            on_cell(&mut view, KeyCode::Char('j'), none, "x"),
+            Did::Changed
+        );
+        assert_eq!((view.row, view.deleting.is_none()), (0, true));
+        assert_eq!(view.note.as_deref(), Some("kept k7"));
+    }
+
+    #[test]
     fn copy_undo_and_redo_have_their_keys() {
         let mut view = View::default();
         let mut on = |code, mods| on_cell(&mut view, code, mods, "x");
@@ -477,6 +553,8 @@ mod tests {
             page: 5,
             columns: &columns,
             cell: None,
+            row: None,
+            editable: false,
         };
         assert_eq!(
             view.key(&KeyEvent::new(KeyCode::Enter, Mods::NONE), &facts),
@@ -579,6 +657,8 @@ mod tests {
                     page: 1,
                     columns: &[],
                     cell: None,
+                    row: None,
+                    editable: false,
                 }
             ),
             Did::Pick

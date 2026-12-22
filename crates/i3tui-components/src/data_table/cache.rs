@@ -88,6 +88,13 @@ impl Cache {
             return false;
         }
         self.query = query;
+        self.refresh();
+        true
+    }
+
+    /// Fetches every page again, after rows were added or taken away:
+    /// what's shown stays, dimmed, until the first page is in.
+    pub(crate) fn refresh(&mut self) {
         // What's shown stays, dimmed, until the new order has a page in.
         let loaded: BTreeMap<usize, Slot> = std::mem::take(&mut self.pages)
             .into_iter()
@@ -103,7 +110,6 @@ impl Cache {
         } else {
             Some((loaded, total))
         };
-        true
     }
 
     /// Drops every page, to fetch them again: after the rows changed in

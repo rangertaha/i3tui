@@ -615,3 +615,116 @@ fn ctrl_z_takes_a_change_back_and_ctrl_y_makes_it_again() {
     assert!(saved(&mut t, &source, |s| field_in(s, "k2", "name")
         == json!("row 2X")));
 }
+
+/// How many rows `source` has.
+fn count(source: &MemorySource) -> usize {
+    source.query(&everything()).map_or(0, |page| page.total)
+}
+
+/// `o` adds a row to the source, and the rows are fetched again.
+#[test]
+fn o_adds_a_row() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 60, 8);
+    assert!(frames_until(&mut t, "row 1 of 20"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('o'));
+    assert!(saved(&mut t, &source, |s| count(s) == 21), "{}", t.screen());
+    assert!(frames_until(&mut t, "of 21"), "{}", t.screen());
+}
+
+/// `D` asks first: `y` deletes the row, any other key keeps it.
+#[test]
+fn d_deletes_a_row_once_asked() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 70, 8);
+    assert!(frames_until(&mut t, "row 1 of 20"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Char('D'));
+    assert!(t.screen().contains("delete row k1?"), "{}", t.screen());
+    t.press(KeyCode::Char('n'));
+    assert!(t.screen().contains("kept k1"), "{}", t.screen());
+    t.press(KeyCode::Delete);
+    t.press(KeyCode::Char('y'));
+    assert!(saved(&mut t, &source, |s| count(s) == 19), "{}", t.screen());
+    assert_eq!(name_in(&source, "k1"), None);
+    assert!(frames_until(&mut t, "of 19"), "{}", t.screen());
+    assert!(!t.screen().contains("row 1 "), "{}", t.screen());
+}
+
+/// Ctrl+Z brings a deleted row back as it was, and takes an added one
+/// away; Ctrl+Y does them again.
+#[test]
+fn undo_brings_a_deleted_row_back_and_takes_an_added_one_away() {
+    use i3tui_kernel::Mods;
+    let source = Arc::new(numbers(5));
+    let mut t = app(editable(&source), 70, 10);
+    assert!(frames_until(&mut t, "row 1 of 5"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('D'));
+    t.press(KeyCode::Char('y'));
+    assert!(saved(&mut t, &source, |s| count(s) == 4));
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    assert!(saved(&mut t, &source, |s| name_in(s, "k0").as_deref()
+        == Some("row 0")));
+    assert!(frames_until(&mut t, "undid deleting k0"), "{}", t.screen());
+    t.press_with(KeyCode::Char('y'), Mods::CTRL);
+    assert!(saved(&mut t, &source, |s| count(s) == 4
+        && name_in(s, "k0").is_none()));
+    t.press(KeyCode::Char('o'));
+    assert!(saved(&mut t, &source, |s| count(s) == 5));
+    // The add's answer comes on the table's thread: once the note says
+    // so, it's a step to take back.
+    assert!(frames_until(&mut t, "added"), "{}", t.screen());
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    assert!(saved(&mut t, &source, |s| count(s) == 4), "{}", t.screen());
+}
+
+/// A delete the source refuses keeps the row and says why.
+#[test]
+fn a_refused_delete_says_why() {
+    struct NoDelete(MemorySource);
+    impl DataSource for NoDelete {
+        fn query(&self, query: &Query) -> Result<Page, String> {
+            self.0.query(query)
+        }
+        fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
+            self.0.update(key, changes)
+        }
+        fn insert(&self, row: &Value) -> Result<Value, String> {
+            self.0.insert(row)
+        }
+        fn delete(&self, _: &str) -> Result<(), String> {
+            Err("locked".into())
+        }
+    }
+    let table = DataTable::new(columns(), NoDelete(numbers(5))).editable(true);
+    let mut t = app(table, 70, 8);
+    assert!(frames_until(&mut t, "row 1 of 5"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('D'));
+    t.press(KeyCode::Char('y'));
+    assert!(
+        frames_until(&mut t, "k0 not deleted: locked"),
+        "{}",
+        t.screen()
+    );
+    assert!(t.screen().contains("row 0"), "{}", t.screen());
+}
+
+/// Not editable, `o` and `D` do nothing.
+#[test]
+fn not_editable_rows_stay() {
+    let source = Arc::new(numbers(5));
+    let shared: Arc<dyn DataSource> = Arc::clone(&source) as Arc<dyn DataSource>;
+    let mut t = app(DataTable::shared(columns(), shared), 70, 8);
+    assert!(frames_until(&mut t, "row 1 of 5"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('o'));
+    t.press(KeyCode::Char('D'));
+    t.press(KeyCode::Char('y'));
+    t.frame();
+    assert_eq!(count(&source), 5);
+    assert!(!t.screen().contains("delete row"), "{}", t.screen());
+}

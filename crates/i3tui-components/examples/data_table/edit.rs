@@ -3,7 +3,8 @@
 //! takes 300 ms, as over a network; the new value shows at once. The
 //! stock column takes numbers, and the source refuses one below zero:
 //! the cell goes back, red, and the line under the rows says why. `make
-//! edit` here; `q` quits.
+//! edit` here; `o` adds a row, `D` deletes one, `Ctrl-z` undoes, `q`
+//! quits.
 //!
 //! shot: 80x16 keys: l Enter End x y z
 
@@ -77,7 +78,7 @@ fn demo(cx: &mut Cx, (): &()) -> Element {
         .title("Stock, edited in place")
         .child(table)
         .footer(Text::new(
-            "Enter edit  Enter/Tab save  Esc leave it  h j k l move  q quit",
+            "Enter edit  Tab save  Esc leave  o add  D delete  Ctrl-z undo  y copy  q quit",
         ))
         .into()
 }

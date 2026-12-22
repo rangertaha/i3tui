@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- DataTable: `o` adds a row and `D` or Delete deletes one, asked first; both are fetched again and taken back by `Ctrl+Z`. A note under the rows now sits beside where you are, not in its place.
 - DataTable: `y` and `Ctrl+C` copy the cell, `Y` the row as tab-separated text; a paste fills cells from the cursor's, a row saved at a time; `Ctrl+Z` and `Ctrl+Y` undo and redo saved changes. `on_copy` too.
 - Kernel: `Clipboard`, a context a component puts text in for the system clipboard. Apps and tiling panes provide it: an app's run loop sends it by OSC 52, a pane hands it on as `Outcome::Copy`. The test `Terminal` keeps what was copied (`copied()`).
 - DataTable: `.editable(true)` edits cells in place: Enter, F2 or `i` edits, Enter, Tab or the arrows save it to the source as you leave it, Esc leaves it. A refused change goes back, its cell red, with why under the rows; a number column takes only numbers. New `edit` example.
