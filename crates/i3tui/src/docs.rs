@@ -113,6 +113,7 @@ pages! {
     fdc3_components => "fdc3/components.md",
     fdc3_contexts_and_channels => "fdc3/contexts-and-channels.md",
     fdc3_intents => "fdc3/intents.md",
+    forms_autocomplete => "forms/autocomplete.md",
     forms_check => "forms/check.md",
     forms_date_picker => "forms/date-picker.md",
     forms_form => "forms/form.md",

@@ -8,15 +8,15 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use i3tui_components::{
-    Accordion, Alert, Answer, Badge, Border, Breadcrumb, Button, ButtonGroup, Calendar, Candles,
-    Card, Chart, Check, Column, DataTable, Date, DatePicker, Dialog, DialogSize, Diff, Dir,
-    Divider, Drawer, Edge, Editor, Entry, Feed, FileBrowser, FileViewer, Footer, Form, Graph,
-    Heatmap, History, Input, InputKind, Inspector, Kanban, Kbd, Kind, Ladder, Layers, Link, List,
-    LogView, Look, Markdown, Menu, MenuItem, Modal, Nav, Navbar, Offcanvas, Ohlc, OrderTicket,
-    Pagination, Placeholder, Progress, Qr, Radio, Range, Segment, Select, Series, Span, Sparks,
-    Spinner, SpinnerStyle, StatusLine, Step, Stepper, StreamTable, Switch, TabStyle, Tabs,
-    TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tint, Toast, Toasts, Tooltip, Tree,
-    Treemap, UseForm, WithTooltip, use_toasts, validate,
+    Accordion, Alert, Answer, Autocomplete, Badge, Border, Breadcrumb, Button, ButtonGroup,
+    Calendar, Candles, Card, Chart, Check, Column, DataTable, Date, DatePicker, Dialog, DialogSize,
+    Diff, Dir, Divider, Drawer, Edge, Editor, Entry, Feed, FileBrowser, FileViewer, Footer, Form,
+    Graph, Heatmap, History, Input, InputKind, Inspector, Kanban, Kbd, Kind, Ladder, Layers, Link,
+    List, LogView, Look, Markdown, Menu, MenuItem, Modal, Nav, Navbar, Offcanvas, Ohlc,
+    OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Segment, Select, Series,
+    Span, Sparks, Spinner, SpinnerStyle, StatusLine, Step, Stepper, StreamTable, Switch, TabStyle,
+    Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tint, Toast, Toasts, Tooltip,
+    Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -145,7 +145,7 @@ pub fn pictures() -> Vec<Picture> {
     all.extend(charts());
     all.extend(navigation());
     all.extend(lines_and_links().into_iter().chain(window_manager()));
-    all.extend(forms());
+    all.extend(forms().into_iter().chain(more_forms()));
     all.extend(files_and_text());
     all.extend(work_and_tools());
     all.extend(units());
@@ -774,6 +774,18 @@ fn forms() -> Vec<Picture> {
             Script::keys(&[KeyCode::Tab, KeyCode::Tab, KeyCode::Tab]),
         ),
     ]
+}
+
+/// More of the forms.
+fn more_forms() -> Vec<Picture> {
+    vec![shot(
+        "component-autocomplete",
+        "Autocomplete: options under their headings, narrowed by what's typed",
+        autocomplete(),
+        60,
+        14,
+        Script::keys(&[KeyCode::Tab, KeyCode::Char('p'), KeyCode::Char('e')]),
+    )]
 }
 
 /// `root` in `theme` at `width`×`height`, `tabs` presses of Tab after
@@ -1890,6 +1902,22 @@ fn select() -> Element {
             .selected(0)
             .into(),
     ])
+}
+
+fn autocomplete() -> Element {
+    let food = [
+        ("apple", "Fruit"),
+        ("pear", "Fruit"),
+        ("plum", "Fruit"),
+        ("leek", "Vegetables"),
+        ("parsnip", "Vegetables"),
+        ("pepper", "Vegetables"),
+    ];
+    Autocomplete::new(
+        food.map(|(name, group)| i3tui_components::Suggestion::new(name).group(group)),
+    )
+    .label("Food")
+    .into()
 }
 
 fn check() -> Element {

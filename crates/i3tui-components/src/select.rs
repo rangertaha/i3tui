@@ -5,7 +5,7 @@ use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, PartId, Size
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
 
-use crate::base::{Common, Shared, common_options, write};
+use crate::base::{Common, Shared, bold, common_options, write};
 use crate::form::Field;
 use i3tui_kernel::KeyAction;
 use i3tui_text::cells::width;
@@ -265,6 +265,8 @@ pub(crate) struct Choice {
     /// The characters what's typed matched.
     pub(crate) hits: Vec<usize>,
     pub(crate) checked: Option<bool>,
+    /// A group's heading, not an option: muted, and never the cursor's.
+    pub(crate) heading: bool,
     /// A word at the right, like how often it's used.
     pub(crate) right: String,
     /// A muted line between the text and the word, from `Lg`.
@@ -343,6 +345,16 @@ impl Draw for Choices {
             };
             let index = u32::try_from(i).unwrap_or(u32::MAX);
             let mut c = c.part(PartId::new(ROW, index), Rect::new(0, y, area.width, 1));
+            if row.heading {
+                write(
+                    &mut c,
+                    (0, 0),
+                    &row.text,
+                    area.width,
+                    self.muted.patch(bold()),
+                );
+                continue;
+            }
             let on = self.cursor == Some(i);
             let lay = |s: Style| if on { s.patch(self.chosen) } else { s };
             if on {
@@ -578,6 +590,7 @@ mod imp {
                         text: options[*i].clone(),
                         hits: hits.clone(),
                         checked: multi.then(|| picked.contains(i)),
+                        heading: false,
                         right: String::new(),
                         note: String::new(),
                     })

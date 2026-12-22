@@ -235,6 +235,7 @@ fn tab_among_own_stops_lets_tab_out() {
     // no stops of their own to go round. A table's menu is a modal, which
     // may hold Tab.
     let passes_on = [
+        "autocomplete/imp.rs",
         "base.rs",
         "rows/menu.rs",
         "term.rs",
