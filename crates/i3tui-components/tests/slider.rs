@@ -339,3 +339,34 @@ fn it_slides_in_unless_motion_is_reduced() {
         }
     }
 }
+
+/// Pushing, the content is squeezed into what the panel leaves: its
+/// button, at its top left, moves to the right of a panel on the left,
+/// where sliding over leaves it under the panel.
+#[test]
+fn pushing_squeezes_the_content_beside_it() {
+    let at = |push: bool| {
+        let pressed = Rc::new(RefCell::new(0));
+        let slider = Slider::new(Text::new("PANEL"))
+            .over(under(&pressed))
+            .edge(Edge::Left)
+            .share(50)
+            .push(push)
+            .open(true);
+        let mut t = app(slider, 40, 6);
+        t.frame();
+        let screen = t.screen();
+        let row = rows_with(&t, "Under").first().copied();
+        (row.and_then(|y| column_of(&t, y, "Under")), screen)
+    };
+    let (pushed, screen) = at(true);
+    assert!(
+        pushed.is_some_and(|x| x >= 20),
+        "beside the panel at {pushed:?}:\n{screen}"
+    );
+    let (over, screen) = at(false);
+    assert!(
+        over.is_none_or(|x| x < 20),
+        "under the panel at {over:?}:\n{screen}"
+    );
+}

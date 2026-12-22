@@ -24,6 +24,7 @@ struct Props {
     edge: Edge,
     share: u16,
     open: bool,
+    push: bool,
     on_close: Option<Callback<()>>,
     report: Reporter,
 }
@@ -49,6 +50,7 @@ impl Slider {
                 edge: Edge::Right,
                 share: 40,
                 open: false,
+                push: false,
                 on_close: None,
                 report: Reporter::default(),
             },
@@ -84,6 +86,14 @@ impl Slider {
     #[must_use]
     pub fn share(mut self, percent: u16) -> Self {
         self.props.share = percent.clamp(1, 100);
+        self
+    }
+
+    /// Pushes the content aside as it slides in, squeezing it into what's
+    /// left of the area, instead of sliding over it. Over unless set.
+    #[must_use]
+    pub fn push(mut self, push: bool) -> Self {
+        self.props.push = push;
         self
     }
 
@@ -229,17 +239,20 @@ mod imp {
                 edge: p.edge,
                 cells,
                 covered: p.open,
+                push: p.push,
             })
         }
     }
 
-    /// The panel's place: the content gets the whole area, the cover too
-    /// while it's open, and the panel its `cells` on its edge.
+    /// The panel's place: its `cells` on its edge. The content gets the
+    /// whole area, or what the panel leaves when it pushes; the cover the
+    /// content's place while it's open.
     #[derive(Clone, Copy, PartialEq)]
     struct Edges {
         edge: Edge,
         cells: u16,
         covered: bool,
+        push: bool,
     }
 
     impl Layout for Edges {
@@ -265,8 +278,31 @@ mod imp {
                     Rect::new(area.x, area.bottom() - h, area.width, h)
                 }
             };
-            let cover = if self.covered { area } else { Rect::default() };
-            out.extend([area, cover, panel]);
+            let content = if self.push {
+                match self.edge {
+                    Edge::Left => {
+                        Rect::new(panel.right(), area.y, area.width - panel.width, area.height)
+                    }
+                    Edge::Right => Rect::new(area.x, area.y, area.width - panel.width, area.height),
+                    Edge::Top => Rect::new(
+                        area.x,
+                        panel.bottom(),
+                        area.width,
+                        area.height - panel.height,
+                    ),
+                    Edge::Bottom => {
+                        Rect::new(area.x, area.y, area.width, area.height - panel.height)
+                    }
+                }
+            } else {
+                area
+            };
+            let cover = if self.covered {
+                content
+            } else {
+                Rect::default()
+            };
+            out.extend([content, cover, panel]);
         }
     }
 

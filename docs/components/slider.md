@@ -42,6 +42,7 @@ It covers its share of its own area, not the screen: put it where the content it
 | `.title(s)` | `impl Into<String>` | none | its first row, bold |
 | `.edge(e)` | `Edge` | `Right` | `Left`, `Right`, `Top`, `Bottom` |
 | `.share(n)` | `u16` | `40` | how much of its area it covers, in percent of the width (left, right) or height (top, bottom), 1 to 100 |
+| `.push(on)` | `bool` | `false` | pushes the content aside as it slides in, squeezing it into what's left of the area, instead of sliding over it |
 | `.open(b)` | `bool` | `false` | slid in or not |
 | `.on_close(f)` | `impl Fn()` | none | `Esc`, a click outside it, or the focus leaving it |
 

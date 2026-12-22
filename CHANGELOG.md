@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `Slider::push(true)`: it pushes the content aside as it slides in, squeezing it into what's left, instead of sliding over it. Example `slider/push.rs`.
 - `Remote`: what's set of components from outside, by id: a value (an `Input`'s so far), the focus, or hiding. A linked app takes its host's `set` messages through it. A component wrapped for autofocus, disabling or an id now passes on what its card lends, so with `Border::Auto` it still draws no box of its own inside the card. New `Cx::focus_asker` asks for the focus without watching it.
 - `Terminal::linked(true)`: the program, an i3tui app, joins the Terminal over a socket of its own (`I3TUI_LINK`), draws in the app's colours and look, puts its title and status on the border, and its components' events come out of the Terminal's `on_event`. Program panes from the picker are linked.
 - An app shown by another joins it: `--link ADDRESS`, `I3TUI_LINK` or `App::builder().link(..)`. It takes the host's colours and look, sends every component's events up the link, pings while quiet, and joins again as the same run when the host comes back; events that come while it's down are dropped. New `EventTap` hears every component below it, `Theme::role_colours` and `with_role_colours` carry a theme across, and `Cx::peek_context` reads a provider without depending on it.
