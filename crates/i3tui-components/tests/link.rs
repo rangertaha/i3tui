@@ -112,7 +112,7 @@ fn with_no_url_it_only_presses() {
 }
 
 /// A browser provided above it gets the URL followed, for the host to
-/// open; `on_open` still says it.
+/// open; `on_open` isn't called then, so the app doesn't open it too.
 #[test]
 fn a_browser_above_it_gets_the_url() {
     let heard = Heard::default();
@@ -124,7 +124,7 @@ fn a_browser_above_it_gets_the_url() {
     t.press(KeyCode::Enter);
     t.frame();
     assert_eq!(browser.take().as_deref(), Some("https://example.com/docs"));
-    assert_eq!(heard.said(), ["open https://example.com/docs"]);
+    assert!(heard.said().is_empty(), "{:?}", heard.said());
 }
 
 /// Its events say `open` with the URL and `press` with its label.

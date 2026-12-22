@@ -73,9 +73,10 @@ impl Link {
         self
     }
 
-    /// Calls `f` with its URL each time it's followed, whether a host's
-    /// browser opens it or not: with no browser above it, this is where
-    /// the app opens it itself.
+    /// Calls `f` with its URL each time it's followed with no host's
+    /// browser above it to open it: this is where the app opens it
+    /// itself. Where the host opens it, `f` isn't called, so nothing
+    /// opens it twice.
     #[must_use]
     pub fn on_open(mut self, f: impl Fn(&str) + 'static) -> Self {
         self.props.on_open = Some(Callback::new(move |url: String| f(&url)));
@@ -130,11 +131,13 @@ mod imp {
             );
             let follow = move || {
                 if let Some(url) = &url {
+                    // The host's browser opens it; else the app is told.
                     if let Some(browser) = &browser {
                         browser.open(url.clone());
+                    } else {
+                        fire(open.as_ref(), url.clone());
+                        sender.send("open", url);
                     }
-                    fire(open.as_ref(), url.clone());
-                    sender.send("open", url);
                 }
                 fire(press.as_ref(), ());
                 sender.send("press", &label);
