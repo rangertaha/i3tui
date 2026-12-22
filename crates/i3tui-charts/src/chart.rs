@@ -119,10 +119,21 @@ mod imp {
     use ratatui_core::layout::Rect;
 
     use super::Props;
-    use crate::draw::{self, Colours, Place};
+    use crate::draw::{self, Colours, Last, Place, Scales};
     use crate::frame::Frame;
-    use crate::scale::{PriceScale, TimeScale};
+    use crate::paint;
+    use crate::scale::TimeScale;
+    use crate::series::{Series, resolve};
     use crate::surface::Cells;
+
+    /// The series whose newest value a pane's axis shows: its first price
+    /// series, else its first.
+    fn main(series: &[Series]) -> Option<&Series> {
+        series
+            .iter()
+            .find(|s| !s.kind().is_volume())
+            .or_else(|| series.first())
+    }
 
     pub(super) struct FinanceChart;
 
@@ -149,9 +160,9 @@ mod imp {
         panes: Vec<Option<Fitted>>,
     }
 
-    /// A pane's price scale, its labels and the step between them.
+    /// A pane's scales, its labels and the step between them.
     struct Fitted {
-        scale: PriceScale,
+        scales: Scales,
         labels: Vec<(u16, String)>,
         step: Option<f64>,
     }
@@ -178,8 +189,9 @@ mod imp {
             let mut painted = Painted::blank(area);
             let whole = painted.cells.area;
             let inner = boxed.draw(&mut painted.cells, whole, focused);
-            let times: Rc<[NaiveDateTime]> = draw::timeline(p.series.iter()).into();
-            let laid = lay_out(inner, p, &v, &times);
+            let series = resolve(&p.series);
+            let times: Rc<[NaiveDateTime]> = draw::timeline(series.iter()).into();
+            let laid = lay_out(inner, &series, p.log != v.log, &v, &times);
             if times.is_empty() {
                 let text = "no bars yet";
                 put(
@@ -192,7 +204,7 @@ mod imp {
                     colours.muted,
                 );
             } else {
-                paint(&mut painted.cells, &laid, p, &v, &times, &colours);
+                paint(&mut painted.cells, &laid, &series, &v, &times, &colours);
             }
             *seen.borrow_mut() = Seen {
                 frame: laid.frame,
@@ -208,7 +220,13 @@ mod imp {
     /// Lays the chart out in `inner`: the axis as wide as its widest
     /// label, found again until it holds, as the labels follow the bars
     /// the room leaves in view.
-    fn lay_out(inner: Rect, p: &Props, v: &View, times: &[NaiveDateTime]) -> Laid {
+    fn lay_out(
+        inner: Rect,
+        series: &[Series],
+        log: bool,
+        v: &View,
+        times: &[NaiveDateTime],
+    ) -> Laid {
         let mut axis = 4;
         let mut tries = 0;
         loop {
@@ -219,21 +237,24 @@ mod imp {
                 .panes
                 .iter()
                 .map(|rect| {
-                    let scale = draw::fit(&p.series, times, &range, p.log != v.log)?;
-                    let (labels, step) = draw::labels(&scale, rect.height);
+                    let scales = draw::fit(series, times, &range, log);
+                    if scales.price.is_none() && scales.volume.is_none() {
+                        return None;
+                    }
+                    let (labels, step) = draw::labels(&scales, rect.height);
                     Some(Fitted {
-                        scale,
+                        scales,
                         labels,
                         step,
                     })
                 })
                 .collect();
-            let last = p.series.first().and_then(|s| s.bars().last());
+            let last = main(series).and_then(Last::of);
             let widest = panes
                 .iter()
                 .flatten()
                 .flat_map(|f| {
-                    let newest = last.map(|bar| draw::last_text(bar, f.step));
+                    let newest = last.map(|last| last.text(f.step));
                     f.labels.iter().map(|(_, l)| l.clone()).chain(newest)
                 })
                 .map(|text| width(&text).get())
@@ -254,7 +275,7 @@ mod imp {
     fn paint(
         buf: &mut Buffer,
         laid: &Laid,
-        p: &Props,
+        series: &[Series],
         v: &View,
         times: &[NaiveDateTime],
         c: &Colours,
@@ -263,21 +284,25 @@ mod imp {
         let range = v.time.visible(times, cols);
         for (rect, fitted) in laid.frame.panes.iter().zip(&laid.panes) {
             let Some(fitted) = fitted else { continue };
-            let at = Place {
+            let place = |scale| Place {
                 times,
                 time: &v.time,
                 range: range.clone(),
-                scale: fitted.scale,
+                scale,
                 size: (rect.width, rect.height),
             };
             let mut surface = Cells::new(buf, *rect);
-            for series in &p.series {
-                draw::series(&mut surface, series, &at, c);
+            for (turn, one) in series.iter().enumerate() {
+                if let Some(scale) = fitted.scales.of(one.kind()) {
+                    paint::series(&mut surface, one, turn, &place(scale), c);
+                }
             }
             draw::price_axis(buf, *rect, laid.frame.axis, &fitted.labels, c);
-            if let Some(bar) = p.series.first().and_then(|s| s.bars().last()) {
+            let main = main(series);
+            let newest = main.and_then(|one| Some((fitted.scales.of(one.kind())?, Last::of(one)?)));
+            if let Some((scale, last)) = newest {
                 let pane = (*rect, laid.frame.axis);
-                draw::last_price(buf, pane, &fitted.scale, bar, fitted.step, c);
+                draw::last_price(buf, pane, &scale, &last, fitted.step, c);
             }
         }
         if let Some(y) = laid.frame.time {

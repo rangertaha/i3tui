@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use chrono::NaiveDateTime;
 use i3tui_components::Ohlc;
+use i3tui_rows::num::Finite;
 use i3tui_theme::Role;
 
 /// The most bars a series keeps, the newest.
@@ -17,6 +18,41 @@ pub enum Kind {
     /// Candlesticks: a body from open to close and a wick from low to
     /// high, up in the theme's up colour and down in its down colour.
     Candlestick,
+    /// OHLC bars: a line from low to high, the open a tick on its left
+    /// and the close a tick on its right.
+    Bar,
+    /// A line through the closes, in braille dots.
+    Line,
+    /// A line through the closes with the ground under it tinted.
+    Area,
+    /// A line through the closes, in the up colour above this price and
+    /// the down colour below it, the ground between tinted.
+    Baseline(Finite),
+    /// A column from 0 to each close, up from 0 in the up colour and
+    /// down in the down colour, or all in the series' own.
+    Histogram,
+    /// A column for each bar's volume, in the colour of its bar's way,
+    /// on a scale of its own along the bottom of its pane.
+    Volume,
+}
+
+impl Kind {
+    /// Whether it's drawn on the volume scale of its pane, not the
+    /// price scale.
+    #[must_use]
+    pub const fn is_volume(self) -> bool {
+        matches!(self, Self::Volume)
+    }
+
+    /// The value of `bar` a series of this kind shows: its volume or its
+    /// close.
+    #[must_use]
+    pub const fn value(self, bar: &Ohlc) -> Finite {
+        match self {
+            Self::Volume => bar.volume,
+            _ => bar.close,
+        }
+    }
 }
 
 /// What [`Series::update`] did with a bar.
@@ -39,29 +75,79 @@ pub struct Series {
     bars: Rc<Vec<Ohlc>>,
     role: Option<Role>,
     title: Option<String>,
+    /// The series whose bars it shows.
+    follows: Option<String>,
 }
 
 impl Series {
-    fn of(kind: Kind, id: impl Into<String>) -> Self {
+    fn made(kind: Kind, id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             kind,
             bars: Rc::new(Vec::new()),
             role: None,
             title: None,
+            follows: None,
         }
     }
 
     /// Candlesticks, named `id`.
     #[must_use]
     pub fn candlestick(id: impl Into<String>) -> Self {
-        Self::of(Kind::Candlestick, id)
+        Self::made(Kind::Candlestick, id)
+    }
+
+    /// OHLC bars, named `id`.
+    #[must_use]
+    pub fn bar(id: impl Into<String>) -> Self {
+        Self::made(Kind::Bar, id)
+    }
+
+    /// A line through the closes, named `id`.
+    #[must_use]
+    pub fn line(id: impl Into<String>) -> Self {
+        Self::made(Kind::Line, id)
+    }
+
+    /// A line through the closes with the ground under it tinted, named
+    /// `id`.
+    #[must_use]
+    pub fn area(id: impl Into<String>) -> Self {
+        Self::made(Kind::Area, id)
+    }
+
+    /// A line through the closes, up above `base` and down below it,
+    /// named `id`. A `base` that isn't finite is 0.
+    #[must_use]
+    pub fn baseline(id: impl Into<String>, base: f64) -> Self {
+        Self::made(Kind::Baseline(Finite::or(base, Finite::ZERO)), id)
+    }
+
+    /// Columns from 0 to each close, named `id`.
+    #[must_use]
+    pub fn histogram(id: impl Into<String>) -> Self {
+        Self::made(Kind::Histogram, id)
+    }
+
+    /// Each bar's volume as a column, named `id`. Give it the bars of a
+    /// price series, or [`Series::of`] one.
+    #[must_use]
+    pub fn volume(id: impl Into<String>) -> Self {
+        Self::made(Kind::Volume, id)
     }
 
     /// Its bars, as [`Series::set_data`] takes them.
     #[must_use]
     pub fn data(mut self, bars: impl AsRef<[Ohlc]>) -> Self {
         self.set_data(bars);
+        self
+    }
+
+    /// Shows the bars of series `id` on the same chart in place of its
+    /// own, as they change: volume under the candles it's of.
+    #[must_use]
+    pub fn of(mut self, id: impl Into<String>) -> Self {
+        self.follows = Some(id.into());
         self
     }
 
@@ -144,6 +230,24 @@ impl Series {
         self.title.as_deref().unwrap_or(&self.id)
     }
 
+    /// The series whose bars it shows, if not its own.
+    #[must_use]
+    pub fn follows(&self) -> Option<&str> {
+        self.follows.as_deref()
+    }
+
+    /// The same series with `bars` as its bars, shared, not copied.
+    pub(crate) fn with_bars(&self, bars: Rc<Vec<Ohlc>>) -> Self {
+        let mut series = self.clone();
+        series.bars = bars;
+        series
+    }
+
+    /// Its bars, shared.
+    pub(crate) fn shared_bars(&self) -> Rc<Vec<Ohlc>> {
+        Rc::clone(&self.bars)
+    }
+
     /// The colour it was given, if any.
     #[must_use]
     pub const fn colour(&self) -> Option<Role> {
@@ -165,4 +269,24 @@ impl Series {
 #[must_use]
 pub fn point(time: NaiveDateTime, value: f64) -> Ohlc {
     Ohlc::new(time, value, value, value, value)
+}
+
+/// `series` with each one that follows another given that one's bars.
+/// One following a series that isn't there, or that follows another in
+/// turn, keeps its own.
+pub(crate) fn resolve(series: &[Series]) -> Vec<Series> {
+    series
+        .iter()
+        .map(|one| {
+            let followed = one.follows().and_then(|id| {
+                series
+                    .iter()
+                    .find(|s| s.id() == id && s.follows().is_none())
+            });
+            match followed {
+                Some(other) => one.with_bars(other.shared_bars()),
+                None => one.clone(),
+            }
+        })
+        .collect()
 }

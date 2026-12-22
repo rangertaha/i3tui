@@ -9,20 +9,22 @@ use i3tui_components::Ohlc;
 use i3tui_components::extend::{Skin, put};
 use i3tui_rows::num::{self, Finite};
 use i3tui_text::cells::width;
-use i3tui_theme::{Role, Tone};
+use i3tui_theme::{Role, Theme, Tone, mix};
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
-use ratatui_core::style::Style;
+use ratatui_core::style::{Color, Style};
 
 use crate::scale::{PriceScale, TimeScale};
 use crate::series::{Kind, Series};
-use crate::surface::Surface;
 
 /// The most cells a price on the axis takes.
 pub(crate) const LABEL_ROOM: u16 = 10;
 
 /// The styles a chart draws in, from the theme.
 pub(crate) struct Colours {
+    theme: Theme,
+    /// No colour: lines and blocks keep their shapes, tints are left off.
+    plain: bool,
     pub(crate) up: Style,
     pub(crate) down: Style,
     pub(crate) muted: Style,
@@ -37,21 +39,57 @@ impl Colours {
     pub(crate) fn of(skin: &Skin) -> Self {
         let (up, _) = skin.tone(Tone::Up, false);
         let (down, _) = skin.tone(Tone::Down, false);
-        let theme = skin.theme();
-        let tone = |t| theme.tone(t, false).text.colour();
+        let theme = skin.theme().clone();
         Self {
             up,
             down,
             muted: skin.muted(),
             line: skin.ink(theme.blended(skin.role(Role::Unfocused))),
-            up_block: skin.block(tone(Tone::Up)),
-            down_block: skin.block(tone(Tone::Down)),
+            up_block: skin.block(theme.tone(Tone::Up, false).text.colour()),
+            down_block: skin.block(theme.tone(Tone::Down, false).text.colour()),
+            plain: skin.look.plain,
+            theme,
         }
     }
 
     /// The style of a bar that went up, or down.
     pub(crate) const fn way(&self, up: bool) -> Style {
         if up { self.up } else { self.down }
+    }
+
+    /// The colour of the up or the down way.
+    pub(crate) fn way_colour(&self, up: bool) -> Color {
+        let tone = if up { Tone::Up } else { Tone::Down };
+        self.theme.tone(tone, false).text.colour()
+    }
+
+    /// Text and lines in `colour`, none when plain.
+    pub(crate) fn ink(&self, colour: Color) -> Style {
+        if self.plain {
+            Style::new()
+        } else {
+            Style::new().fg(colour)
+        }
+    }
+
+    /// `colour` with `part` percent of the ground mixed in.
+    pub(crate) fn faded(&self, colour: Color, part: u16) -> Color {
+        mix(colour, self.theme.colour(Role::Ground), part)
+    }
+
+    /// A ground of `colour` mixed `part` percent into the theme's, none
+    /// when plain.
+    pub(crate) fn tint(&self, colour: Color, part: u16) -> Option<Style> {
+        let ground = self.theme.colour(Role::Ground);
+        (!self.plain).then(|| Style::new().bg(mix(ground, colour, part)))
+    }
+
+    /// The colour of the series at place `at` on the chart: its own role,
+    /// else the theme's series colours in turn.
+    pub(crate) fn series(&self, series: &Series, at: usize) -> Color {
+        let turn = u8::try_from(at % 5).unwrap_or(0) + 1;
+        self.theme
+            .colour(series.colour().unwrap_or(Role::Series(turn)))
     }
 }
 
@@ -88,24 +126,58 @@ pub(crate) fn in_view<'s>(
 /// The prices of `bar` a scale fits for a series of `kind`.
 fn prices(kind: Kind, bar: &Ohlc) -> [Finite; 2] {
     match kind {
-        Kind::Candlestick => [bar.low, bar.high],
+        Kind::Candlestick | Kind::Bar => [bar.low, bar.high],
+        // A baseline's base isn't fitted, as in lightweight-charts: the
+        // line takes the pane, and a base out of view leaves it one way.
+        Kind::Line | Kind::Area | Kind::Baseline(_) => [bar.close, bar.close],
+        Kind::Histogram => [bar.close, Finite::ZERO],
+        Kind::Volume => [bar.volume, Finite::ZERO],
     }
 }
 
-/// A pane's price scale fitted to its bars in view. None with no bars.
+/// A pane's scales: the price scale of its price series, and the volume
+/// scale of its volume series along its bottom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Scales {
+    pub(crate) price: Option<PriceScale>,
+    pub(crate) volume: Option<PriceScale>,
+}
+
+impl Scales {
+    /// The scale a series of `kind` is drawn on.
+    pub(crate) fn of(&self, kind: Kind) -> Option<PriceScale> {
+        if kind.is_volume() {
+            self.volume
+        } else {
+            self.price
+        }
+    }
+}
+
+/// A pane's scales fitted to its bars in view: the price scale log when
+/// asked, the volume scale linear from 0 along the bottom quarter, or
+/// all the pane when it has no price series.
 pub(crate) fn fit(
     series: &[Series],
     times: &[NaiveDateTime],
     range: &Range<usize>,
     log: bool,
-) -> Option<PriceScale> {
-    let all = series.iter().flat_map(|s| {
-        in_view(s, times, range)
+) -> Scales {
+    let prices_of = |volume: bool| {
+        series
             .iter()
-            .flat_map(|bar| prices(s.kind(), bar))
-            .map(Finite::get)
-    });
-    PriceScale::fit(all, log)
+            .filter(move |s| s.kind().is_volume() == volume)
+            .flat_map(move |s| {
+                in_view(s, times, range)
+                    .iter()
+                    .flat_map(|bar| prices(s.kind(), bar))
+                    .map(Finite::get)
+            })
+    };
+    let price = PriceScale::fit(prices_of(false), log);
+    let top = if price.is_some() { 0.75 } else { 0.1 };
+    let volume = PriceScale::fit(prices_of(true), false).map(|v| v.margins(top, 0.0));
+    Scales { price, volume }
 }
 
 /// The fewest places a price is said with, by its size.
@@ -115,6 +187,11 @@ pub(crate) fn places(price: f64) -> usize {
         p if p >= 1.0 => 2,
         _ => 4,
     }
+}
+
+/// A volume as an axis writes it: short, `12.5k`.
+pub(crate) fn volume_text(volume: f64) -> String {
+    num::short(volume, 0)
 }
 
 /// A price as the axis writes it: with the places of the step between
@@ -154,31 +231,26 @@ impl Place<'_> {
     }
 }
 
-/// Draws `series` on `surface`.
-pub(crate) fn series(surface: &mut dyn Surface, series: &Series, at: &Place<'_>, c: &Colours) {
-    let bars = in_view(series, at.times, &at.range);
-    match series.kind() {
-        Kind::Candlestick => {
-            for bar in bars {
-                let Some(x) = at.x(bar.time) else { continue };
-                let style = c.way(bar.up());
-                // Up hollow, down filled, so they read without colour.
-                let body = if bar.up() { "┃" } else { "█" };
-                surface.span(x, (at.y(bar.high), at.y(bar.low)), "│", style);
-                let (top, bottom) = (bar.open.max(bar.close), bar.open.min(bar.close));
-                surface.span(x, (at.y(top), at.y(bottom)), body, style);
-            }
-        }
-    }
-}
-
 /// The labels down a pane's axis, each one's row in the pane and text,
-/// and the step between them.
-pub(crate) fn labels(scale: &PriceScale, rows: u16) -> (Vec<(u16, String)>, Option<f64>) {
+/// and the step between them: its price scale's, else its volume
+/// scale's.
+pub(crate) fn labels(scales: &Scales, rows: u16) -> (Vec<(u16, String)>, Option<f64>) {
+    let (scale, volume) = match (scales.price, scales.volume) {
+        (Some(price), _) => (price, false),
+        (None, Some(volume)) => (volume, true),
+        (None, None) => return (Vec::new(), None),
+    };
     let (ticks, step) = scale.ticks(rows);
     let labels = ticks
         .into_iter()
-        .map(|(row, price)| (row, price_text(price, step)))
+        .map(|(row, price)| {
+            let text = if volume {
+                volume_text(price)
+            } else {
+                price_text(price, step)
+            };
+            (row, text)
+        })
         .collect();
     (labels, step)
 }
@@ -205,30 +277,64 @@ pub(crate) fn price_axis(
     }
 }
 
-/// The newest price as the axis says it: to the places its size needs,
-/// or the labels' when they have more.
-pub(crate) fn last_text(bar: &Ohlc, step: Option<f64>) -> String {
-    let close = bar.close.get();
-    num::fixed(close, places(close).max(step.map_or(0, num::tick_places)))
+/// A series' newest value, and whether it went up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Last {
+    pub(crate) value: f64,
+    pub(crate) up: bool,
+    pub(crate) volume: bool,
 }
 
-/// The newest price on the axis, at its row in `pane`, in a block of
-/// the colour of its bar's way. Left off when it's out of view.
+impl Last {
+    /// The newest value of `series`. A candle or a bar went up when it
+    /// closed at or above its open; a value when it's at or above the
+    /// one before.
+    pub(crate) fn of(series: &Series) -> Option<Self> {
+        let kind = series.kind();
+        let bars = series.bars();
+        let newest = bars.last()?;
+        let up = match kind {
+            Kind::Candlestick | Kind::Bar | Kind::Volume => newest.up(),
+            _ => bars
+                .len()
+                .checked_sub(2)
+                .and_then(|i| bars.get(i))
+                .is_none_or(|before| newest.close >= before.close),
+        };
+        Some(Self {
+            value: kind.value(newest).get(),
+            up,
+            volume: kind.is_volume(),
+        })
+    }
+
+    /// As the axis says it: to the places its size needs, or the labels'
+    /// when they have more; a volume short.
+    pub(crate) fn text(&self, step: Option<f64>) -> String {
+        if self.volume {
+            return volume_text(self.value);
+        }
+        let places = places(self.value).max(step.map_or(0, num::tick_places));
+        num::fixed(self.value, places)
+    }
+}
+
+/// The newest value on the axis, at its row in `pane`, in a block of
+/// the colour of its way. Left off when it's out of view.
 pub(crate) fn last_price(
     buf: &mut Buffer,
     (pane, axis): (Rect, u16),
     scale: &PriceScale,
-    bar: &Ohlc,
+    last: &Last,
     step: Option<f64>,
     c: &Colours,
 ) {
-    let at = scale.fraction(bar.close.get());
-    if !(0.0..=1.0).contains(&at) {
+    if !(0.0..=1.0).contains(&scale.fraction(last.value)) {
         return;
     }
-    let y = pane.y + scale.row(bar.close.get(), pane.height);
-    let text = format!(" {} ", last_text(bar, step));
-    let style = if bar.up() { c.up_block } else { c.down_block };
+    let y = pane.y + scale.row(last.value, pane.height);
+    let text = format!(" {} ", last.text(step));
+    let style = if last.up { c.up_block } else { c.down_block };
     let room = buf.area.right().saturating_sub(axis + 1);
     put(buf, buf.area, axis + 1, y, &text, room, style);
 }

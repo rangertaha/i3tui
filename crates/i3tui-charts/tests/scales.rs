@@ -112,11 +112,11 @@ fn with_no_bars_nothing_is_in_view() {
 fn a_price_scale_fits_the_prices_with_room_above_and_below() {
     let scale = PriceScale::fit([100.0, 110.0, 105.0], false).unwrap_or_else(|| unreachable!());
     assert_eq!(scale.range(), (100.0, 110.0));
-    // A tenth of the height free above and below: 12 units in all.
+    // A tenth of the height free above and below.
     let top = scale.fraction(110.0);
     let bottom = scale.fraction(100.0);
-    assert!((top - 11.0 / 12.0).abs() < 1e-9, "{top}");
-    assert!((bottom - 1.0 / 12.0).abs() < 1e-9, "{bottom}");
+    assert!((top - 0.9).abs() < 1e-9, "{top}");
+    assert!((bottom - 0.1).abs() < 1e-9, "{bottom}");
     assert_eq!(scale.row(111.0, 13), 0);
     assert_eq!(scale.row(99.0, 13), 12);
     assert_eq!(scale.row(105.0, 13), 6);
@@ -130,7 +130,12 @@ fn a_price_scale_keeps_no_room_where_asked() {
         .unwrap_or_else(|| unreachable!())
         .margins(0.2, 0.0);
     assert!(scale.fraction(0.0).abs() < 1e-9);
-    assert!((scale.fraction(50.0) - 1.0 / 1.2).abs() < 1e-9);
+    assert!((scale.fraction(50.0) - 0.8).abs() < 1e-9);
+    // Along the bottom quarter, as volume under candles sits.
+    let low = PriceScale::fit([0.0, 50.0], false)
+        .unwrap_or_else(|| unreachable!())
+        .margins(0.75, 0.0);
+    assert!((low.fraction(50.0) - 0.25).abs() < 1e-9);
 }
 
 #[test]

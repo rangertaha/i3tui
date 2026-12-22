@@ -4,7 +4,6 @@
 
 use chrono::NaiveDateTime;
 use i3tui_rows::num::{self, Finite};
-use i3tui_rows::plot;
 
 /// The cells from one bar to the next, as `+` and `-` step through them.
 pub const SPACINGS: [u16; 8] = [1, 2, 3, 4, 6, 8, 12, 16];
@@ -127,8 +126,17 @@ impl TimeScale {
         if !(0..self.slots(cols)).contains(&slot) {
             return None;
         }
-        let x = slot * i64::from(self.spacing) + i64::from(self.spacing / 2);
-        u16::try_from(x).ok().filter(|x| *x < cols)
+        u16::try_from(self.x_past(index, times, cols))
+            .ok()
+            .filter(|x| *x < cols)
+    }
+
+    /// The column of bar `index`'s middle, past the plot's edges when
+    /// it's out of view, for a line that runs on off them.
+    #[must_use]
+    pub fn x_past(&self, index: usize, times: &[NaiveDateTime], cols: u16) -> i64 {
+        let slot = signed(index) - self.left(times, cols);
+        slot.saturating_mul(i64::from(self.spacing)) + i64::from(self.spacing / 2)
     }
 
     /// The place of the bar whose slot holds column `x`, none when no
@@ -214,6 +222,23 @@ impl TimeScale {
     }
 }
 
+/// The least round step, 1, 2, 2.5 or 5 times a power of ten, that
+/// puts at most `most` of its multiples from `low` to `high`.
+fn round_step(low: f64, high: f64, most: usize) -> f64 {
+    let most = u32::try_from(most.max(1)).unwrap_or(u32::MAX);
+    let raw = num::span(low, high) / f64::from(most);
+    if !(raw.is_finite() && raw > 0.0) {
+        return 1.0;
+    }
+    let power = 10_f64.powf(raw.log10().floor());
+    [1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0]
+        .into_iter()
+        .map(|m| m * power)
+        .filter(|step| step.is_finite() && *step > 0.0)
+        .find(|step| (high / step).floor() - (low / step).ceil() + 1.0 <= f64::from(most))
+        .unwrap_or(raw)
+}
+
 /// The nearest of [`SPACINGS`] to `cells`.
 fn nearest_spacing(cells: u16) -> u16 {
     SPACINGS
@@ -275,12 +300,14 @@ impl PriceScale {
         })
     }
 
-    /// The shares of the height kept free above and below, each from 0
-    /// to 0.45.
+    /// The shares of the height kept free above and below, as
+    /// lightweight-charts' `scaleMargins`: a tenth each by default, and
+    /// at most nine tenths together, the top's taken first.
     #[must_use]
     pub fn margins(mut self, top: f64, bottom: f64) -> Self {
-        self.top = Finite::or(top, Finite::ZERO).clamp_to(Finite::ZERO, Finite::lossy(0.45));
-        self.bottom = Finite::or(bottom, Finite::ZERO).clamp_to(Finite::ZERO, Finite::lossy(0.45));
+        let most = Finite::lossy(0.9);
+        self.top = Finite::or(top, Finite::ZERO).clamp_to(Finite::ZERO, most);
+        self.bottom = Finite::or(bottom, Finite::ZERO).clamp_to(Finite::ZERO, most - self.top);
         self
     }
 
@@ -303,8 +330,9 @@ impl PriceScale {
     /// The ends of what it shows, margins and all, as it measures them.
     fn ends(&self) -> (f64, f64) {
         let span = num::span(self.low.get(), self.high.get());
-        let low = self.low.get() - span * self.bottom.get();
-        let high = self.high.get() + span * self.top.get();
+        let whole = span / (1.0 - self.top.get() - self.bottom.get()).max(0.1);
+        let low = self.low.get() - whole * self.bottom.get();
+        let high = self.high.get() + whole * self.top.get();
         (low, high.max(low + f64::EPSILON))
     }
 
@@ -377,7 +405,7 @@ impl PriceScale {
             return (labels, None);
         }
         let (low, high) = self.ends();
-        let (_, _, step) = plot::ticks(low, high, most);
+        let step = round_step(low, high, most);
         let first = (low / step).ceil() * step;
         let mut labels: Vec<(u16, f64)> = Vec::new();
         // Bounded: never more labels than the most asked for and a few.
@@ -399,6 +427,13 @@ impl PriceScale {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_round_step_leaves_at_most_the_labels_asked_for() {
+        assert!((round_step(95.5, 105.5, 4) - 2.5).abs() < 1e-12);
+        assert!((round_step(0.0, 100.0, 5) - 25.0).abs() < 1e-12);
+        assert!((round_step(5.0, 5.0, 3) - 1.0).abs() < 1e-12);
+    }
 
     #[test]
     fn the_nearest_spacing_is_one_of_the_steps() {

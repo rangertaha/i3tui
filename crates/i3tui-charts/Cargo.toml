@@ -42,5 +42,13 @@ i3tui-app.workspace = true
 name = "finance_chart-candles"
 path = "examples/finance_chart/candles.rs"
 
+[[example]]
+name = "finance_chart-bars"
+path = "examples/finance_chart/bars.rs"
+
+[[example]]
+name = "finance_chart-lines"
+path = "examples/finance_chart/lines.rs"
+
 [lints]
 workspace = true

@@ -1,8 +1,10 @@
 //! Charts for i3tui, drawn in terminal cells.
 //!
 //! [`FinanceChart`] draws bars over time the way lightweight-charts
-//! does: candlesticks on a time scale that pans and zooms and follows
-//! the newest bar, and a price scale fitted to the bars in view.
+//! does: candlesticks, OHLC bars, lines, areas, baselines, histograms
+//! and volume on a time scale that pans and zooms and follows the newest
+//! bar, and a price scale fitted to the bars in view. Series are drawn
+//! on a surface of cells, braille for lines and blocks for columns.
 //!
 //! ```
 //! use chrono::NaiveDate;
@@ -26,6 +28,7 @@
 mod chart;
 mod draw;
 mod frame;
+mod paint;
 mod scale;
 mod series;
 mod surface;

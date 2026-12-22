@@ -70,3 +70,16 @@ impl Walk {
         (0..n).map(|_| self.bar()).collect()
     }
 }
+
+/// The mean of the last `n` closes at each bar, from the `n`th on.
+pub(crate) fn average(bars: &[Ohlc], n: usize) -> Vec<Ohlc> {
+    let n = n.max(1);
+    bars.windows(n)
+        .filter_map(|run| {
+            let last = run.last()?;
+            let sum: f64 = run.iter().map(|bar| bar.close.get()).sum();
+            let count = f64::from(u32::try_from(n).unwrap_or(1));
+            Some(i3tui_charts::point(last.time, sum / count))
+        })
+        .collect()
+}
