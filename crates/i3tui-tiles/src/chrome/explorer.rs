@@ -15,17 +15,16 @@
 //! only grows searches what the last one found.
 
 use super::Canvas;
-use crate::manager::Spot;
+use super::finder::{FinderRow, FinderView, Said};
+use super::hosted::Hosted;
+use super::telescope::Order;
+use i3tui_theme::Variant;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use ratatui::buffer::Buffer;
-use ratatui::layout::{Alignment, Position, Rect};
-use ratatui::style::Modifier;
-use ratatui::text::Span;
-use ratatui::widgets::{Block, Widget as _};
+use ratatui::layout::{Position, Rect};
 
 use super::{Flow, Overlay, Query, fuzzy};
 use crate::app::App;
@@ -33,7 +32,6 @@ use crate::keys::{Chord, Key};
 use crate::layout::{self, Screen};
 use crate::manager::Manager;
 use crate::paths;
-use crate::text::cells;
 use crate::theme::Theme;
 use crate::tree::PaneId;
 use i3tui_core::selection::Selection;
@@ -102,12 +100,10 @@ pub(crate) struct Explorer {
     last: Option<(String, Vec<usize>)>,
     /// The list's keys, as every list's (`gg`, `Ctrl+d`, `PageDown`).
     nav: super::NavKeys,
-    /// Where it was drawn, the list in it and its first row: what a click
-    /// picks, and how far a page goes.
-    drawn: Option<(Rect, Rect, usize)>,
-    /// The first row in sight: it moves only when the cursor would leave
-    /// the view.
-    top: usize,
+    /// How many rows a page is: the list's height as last drawn.
+    page: usize,
+    /// It drawn as components, made at its first draw.
+    hosted: Option<Hosted<FinderView, Said>>,
 }
 
 impl Explorer {
@@ -128,8 +124,8 @@ impl Explorer {
             index: None,
             last: None,
             nav: super::NavKeys::default(),
-            drawn: None,
-            top: 0,
+            page: 1,
+            hosted: None,
         };
         explorer.refresh();
         explorer
@@ -137,8 +133,7 @@ impl Explorer {
 
     /// How many rows a page is: the list's height as last drawn.
     fn page(&self) -> usize {
-        self.drawn
-            .map_or(1, |(_, list, _)| usize::from(list.height))
+        self.page
     }
 
     /// The folder's entries, read once.
@@ -362,115 +357,93 @@ impl Explorer {
         Flow::Stay
     }
 
-    /// Draws `node`, row `index`, at row `y` of `list`: its number from
-    /// the row on, its guides, its mark and its name.
-    fn draw_row(
-        &self,
-        node: &Node,
-        index: usize,
-        y: u16,
-        list: Rect,
-        theme: &Theme,
-        buf: &mut Buffer,
-    ) {
-        let on = index == self.on.index();
-        let base = if on {
-            theme.plain().patch(theme.tabs)
-        } else {
-            theme.plain()
-        };
-        buf.set_style(Rect::new(list.x, y, list.width, 1), base);
-        // The line's number, from the row on (vim's relativenumber).
-        let number = format!("{:>3} ", index.abs_diff(self.on.index())); // ascii: a number
-        let number_style = if on {
-            base.add_modifier(Modifier::BOLD)
-        } else {
-            theme.dim()
-        };
-        crate::text::put(buf, list.x, y, &number, 4, number_style);
-        let mut guides = String::new();
-        if self.query.text().trim().is_empty() && node.depth > 0 {
+    /// `node`, row `index`, as the finder shows it: its number from the
+    /// row on (vim's relativenumber), its guides, its mark and its name,
+    /// a folder in the accent.
+    fn finder_row(&self, node: &Node, index: usize) -> FinderRow {
+        let filtered = !self.query.text().trim().is_empty();
+        let mut lead = format!("{:>3} ", index.abs_diff(self.on.index())); // ascii: a number
+        if !filtered && node.depth > 0 {
             for was_last in &node.above {
-                guides.push_str(if *was_last { "  " } else { "│ " });
+                lead.push_str(if *was_last { "  " } else { "│ " });
             }
-            guides.push_str(if node.last { "└─" } else { "├─" });
+            lead.push_str(if node.last { "└─" } else { "├─" });
         }
-        let name = if self.query.text().trim().is_empty() {
-            // The root's own name, as snacks shows it.
-            paths::name_of(&node.path)
-        } else {
-            self.relative(&node.path)
-        };
-        let mark = match (node.dir, self.open.contains(&node.path)) {
+        lead.push_str(match (node.dir, self.open.contains(&node.path)) {
             (true, true) => "▾ ",
             (true, false) => "▸ ",
             (false, _) => "  ",
-        };
-        let x = list.x + 4;
-        let room = list.width.saturating_sub(4);
-        crate::text::put(buf, x, y, &guides, usize::from(room), theme.dim());
-        let x = x + i3tui_text::cells::width(&guides).get();
-        let name_style = if node.dir {
-            base.patch(theme.focused).add_modifier(Modifier::BOLD)
+        });
+        let name = if filtered {
+            self.relative(&node.path)
         } else {
-            base
+            // The root's own name, as snacks shows it.
+            paths::name_of(&node.path)
         };
-        // Deep in a narrow box the guides fill the row: the mark is cut
-        // at its edge, never drawn on the border.
-        let left = usize::from(list.right().saturating_sub(x));
-        crate::text::put(buf, x, y, mark, left.min(2), name_style);
-        let spans = crate::text::marked(
-            &name,
-            |at| node.hits.contains(&at),
-            name_style.patch(theme.indicator),
-            name_style,
-        );
-        crate::text::put_line(
-            buf,
-            x + 2,
-            y,
-            &ratatui::text::Line::from(spans),
-            room.saturating_sub(i3tui_text::cells::width(&guides).get() + 2),
-        );
+        let shift = lead.chars().count();
+        FinderRow {
+            text: format!("{lead}{name}"),
+            hits: node.hits.iter().map(|at| at + shift).collect(),
+            detail: String::new(),
+            chip: None,
+            variant: node.dir.then_some(Variant::Primary),
+        }
     }
 
-    /// Where the forms' list is drawn over the explorer in `area`, its
-    /// frame included: what a click on it is read against too.
-    fn forms_area(area: Rect) -> Rect {
-        let width = area.width.saturating_sub(8).min(100);
-        let height = cells(FORMS.len()) + 2;
-        Rect::new(
-            area.x + (area.width - width) / 2,
-            area.y + area.height.saturating_sub(height) / 2,
-            width,
-            height.min(area.height),
-        )
-    }
-
-    /// Draws the forms' list over the explorer, in `area`.
-    fn draw_choosing(&self, area: Rect, theme: &Theme, buf: &mut Buffer) {
-        let Some((path, on)) = &self.choosing else {
-            return;
-        };
-        let inner = framed(
-            "Insert into the terminal",
-            Self::forms_area(area),
-            theme,
-            buf,
-        );
-        for (row, name) in FORMS.iter().enumerate() {
-            let y = inner.y + cells(row);
-            if y >= inner.y + inner.height {
-                break;
-            }
-            let line = format!(" {}. {name}: {}", row + 1, self.form(path, row));
-            let style = if row == *on {
-                theme.selected_row()
-            } else {
-                theme.plain()
+    /// The view: the forms of the file being chosen, or the tree.
+    fn view(&self) -> FinderView {
+        if let Some((path, on)) = &self.choosing {
+            let rows: Vec<FinderRow> = FORMS
+                .iter()
+                .enumerate()
+                .map(|(at, name)| FinderRow {
+                    // The whole path matters: in the text, never cut at
+                    // half the row as a detail is.
+                    text: format!("{}. {name}: {}", at + 1, self.form(path, at)),
+                    hits: Vec::new(),
+                    detail: String::new(),
+                    chip: None,
+                    variant: None,
+                })
+                .collect();
+            return FinderView {
+                title: "Insert into the terminal".to_owned(),
+                hint: format!("{} · 1-7 or Enter inserts · Esc", paths::name_of(path)),
+                query: String::new(),
+                cursor: 0,
+                total: rows.len(),
+                rows,
+                on: *on,
+                tabs: Vec::new(),
+                tab: 0,
+                preview: None,
+                order: Order::Down,
+                foot: None,
             };
-            buf.set_style(Rect::new(inner.x, y, inner.width, 1), style);
-            crate::text::put(buf, inner.x, y, &line, usize::from(inner.width), style);
+        }
+        let total = if self.searched == 0 {
+            self.rows.len()
+        } else {
+            self.searched
+        };
+        FinderView {
+            title: "Explorer".to_owned(),
+            hint: "/ filters · l opens · h closes · - goes up · Esc".to_owned(),
+            query: self.query.text().to_owned(),
+            cursor: self.query.split().0.chars().count(),
+            rows: self
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(index, node)| self.finder_row(node, index))
+                .collect(),
+            on: self.on.index(),
+            total,
+            tabs: Vec::new(),
+            tab: 0,
+            preview: None,
+            order: Order::Down,
+            foot: None,
         }
     }
 }
@@ -503,24 +476,6 @@ fn quoted(text: &str, home: bool) -> String {
         ("", text)
     };
     format!("{lead}'{}'", rest.replace('\'', r"'\''"))
-}
-
-/// Clears `area` and draws a box with square corners (its lines the theme's) there, `title`
-/// centred on its top line; gives the inside.
-fn framed(title: &str, area: Rect, theme: &Theme, buf: &mut Buffer) -> Rect {
-    crate::text::clear(buf, area);
-    let block = Block::bordered()
-        .border_set(theme.lines())
-        .border_style(Theme::coloured(theme.focused))
-        .title(Span::styled(
-            format!(" {title} "),
-            Theme::coloured(theme.focused).add_modifier(Modifier::BOLD),
-        ))
-        .title_alignment(Alignment::Center)
-        .style(theme.plain());
-    let inner = block.inner(area);
-    block.render(area, buf);
-    inner
 }
 
 impl<A: App> Overlay<A> for Explorer {
@@ -648,122 +603,89 @@ impl<A: App> Overlay<A> for Explorer {
 
     fn draw(
         &mut self,
-        _: &Manager<A>,
+        manager: &Manager<A>,
         screen: &Screen,
         theme: &Theme,
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
         let area = buf.place(layout::floating(screen.whole()));
-        let inner = framed("Explorer", area, theme, buf);
-        if inner.height < 3 {
-            return None;
-        }
-        // The filter, how many are shown of how many, and a line under them.
-        let of = if self.searched == 0 {
-            self.rows.len()
-        } else {
-            self.searched
-        };
-        let count = format!("{}/{of}", self.rows.len());
-        let prompt = format!("> {}", self.query.text());
-        crate::text::put(
-            buf,
-            inner.x,
-            inner.y,
-            &prompt,
-            usize::from(inner.width),
-            theme.plain(),
-        );
-        let count_x = inner.x
-            + inner
-                .width
-                .saturating_sub(i3tui_text::cells::width(&count).get());
-        crate::text::put(
-            buf,
-            count_x,
-            inner.y,
-            &count,
-            usize::from(inner.width),
-            theme.dim(),
-        );
-        let rule = "─".repeat(usize::from(inner.width));
-        crate::text::put(
-            buf,
-            inner.x,
-            inner.y + 1,
-            &rule,
-            usize::from(inner.width),
-            Theme::coloured(theme.focused),
-        );
-        let list = Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 2);
-        let height = usize::from(list.height).max(1);
-        let top = super::list::in_sight(self.top, self.on.index(), self.rows.len(), height);
-        self.top = top;
-        self.drawn = Some((area, list, top));
-        for (line, (index, node)) in self
-            .rows
-            .iter()
-            .enumerate()
-            .skip(top)
-            .take(height)
-            .enumerate()
-        {
-            self.draw_row(node, index, list.y + cells(line), list, theme, buf);
-        }
-        if self.choosing.is_some() {
-            // A form clicked is picked as its number would be; the list
-            // under them takes no click.
-            let forms = Self::forms_area(area);
-            let inner = Rect::new(
-                forms.x + 1,
-                forms.y + 1,
-                forms.width.saturating_sub(2),
-                forms.height.saturating_sub(2),
-            );
-            for (line, form) in inner.rows().zip(0..FORMS.len()) {
-                buf.hit(line, Spot::Choice(form));
+        // The results' rows: less the prompt and the two frames.
+        self.page = usize::from(area.height.saturating_sub(3 + 2)).max(1);
+        let view = self.view();
+        let smooth = manager.smooth();
+        let hosted = match &mut self.hosted {
+            Some(hosted) => {
+                hosted.set(view);
+                hosted
             }
-        } else {
-            buf.rows(list, top, self.rows.len(), Some(self.on.index()));
-        }
-        self.draw_choosing(area, theme, buf);
-        if self.filtering {
-            buf.typing(Rect::new(inner.x, inner.y, inner.width, 1));
-            let typed = i3tui_text::cells::width("> ").count()
-                + i3tui_text::cells::width(self.query.split().0).count();
-            let at = inner.x + cells(typed).min(inner.width.saturating_sub(1));
-            return Some(Position::new(at, inner.y));
-        }
-        None
+            None => self
+                .hosted
+                .insert(Hosted::new(FinderView::tree, view).opaque()),
+        };
+        hosted.draw(area, theme, smooth, buf);
+        let cursor = hosted
+            .cursor()
+            .filter(|_| self.filtering && self.choosing.is_none())?;
+        buf.typing(Rect::new(area.x, cursor.y, area.width, 1));
+        Some(cursor)
     }
 
     fn chip(&self) -> &'static str {
         "EXPLORE"
     }
 
-    /// A click on a row opens it, as Enter on it; one elsewhere in it is
-    /// nothing; one outside it is Esc, as in every finder.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
+    /// A click on a row opens it, as Enter on it, and on a form picks
+    /// it; the wheel moves the row on; a click outside is Esc, as in
+    /// every finder.
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
         let choosing = self.choosing.is_some();
-        match spot {
-            // A form picked as its number picks it, as in every list.
-            Some(Spot::Choice(form)) if choosing => match u8::try_from(form) {
-                Ok(form) => self.choose_key(Chord::plain(Key::Char(char::from(b'1' + form)))),
-                Err(_) => Flow::Stay,
-            },
-            None if choosing => self.choose_key(Chord::plain(Key::Esc)),
-            Some(Spot::Row(row)) if !choosing => {
-                self.go(row);
-                // Opened as Enter in the list opens it, the filter kept.
-                if self.filtering {
-                    self.query.remember(manager);
-                    self.filtering = false;
+        let said = self.hosted.as_mut().and_then(|hosted| hosted.mouse(mouse));
+        let Some(said) = said else {
+            return Some(match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) if choosing => {
+                    self.choose_key(Chord::plain(Key::Esc))
                 }
-                self.key(Chord::plain(Key::Enter), manager)
+                MouseEventKind::Down(MouseButton::Left) => {
+                    self.key(Chord::plain(Key::Esc), manager)
+                }
+                _ => Flow::Stay,
+            });
+        };
+        for said in said {
+            match said {
+                // A form picked as its number picks it.
+                Said::Pick(form) if choosing => {
+                    return Some(match u8::try_from(form) {
+                        Ok(form) if usize::from(form) < FORMS.len() => {
+                            self.choose_key(Chord::plain(Key::Char(char::from(b'1' + form))))
+                        }
+                        _ => Flow::Stay,
+                    });
+                }
+                Said::On(form) if choosing => {
+                    if let Some((_, on)) = self.choosing.as_mut() {
+                        *on = form.min(FORMS.len() - 1);
+                    }
+                }
+                Said::Pick(row) => {
+                    self.go(row);
+                    // Opened as Enter in the list opens it, the filter kept.
+                    if self.filtering {
+                        self.query.remember(manager);
+                        self.filtering = false;
+                    }
+                    return Some(self.key(Chord::plain(Key::Enter), manager));
+                }
+                Said::On(row) => self.go(row),
+                Said::Tab(_) => {}
             }
-            Some(_) => Flow::Stay,
-            None => self.key(Chord::plain(Key::Esc), manager),
         }
+        Some(Flow::Stay)
     }
 }
 

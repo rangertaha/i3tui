@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- The explorer drawn as components, as a finder: the tree's guides, marks and line numbers in each row, folders in the accent colour, and a file's forms to insert as a list of their own. A click opens a row or picks a form, the wheel moves.
 - Settings drawn as components, as a finder: Node and Colours are its tabs, each setting's value at the right of its row, and a label or a colour is typed in its line, a bad colour's reason under it all. A click on a row or a tab goes there.
 - Help shows its cursor again: drawn as components, its typed line had no focus, so no cursor.
 - The menu's drop-downs are drawn with the Menu component: a click on an item picks it, the wheel over one moves its cursor. The bar's titles and the line that teaches each item's command are drawn as before.

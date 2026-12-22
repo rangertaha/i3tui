@@ -505,6 +505,7 @@ impl<A: App> Overlay<A> for Chooser<A> {
                 hits: row.hits,
                 detail: row.note,
                 chip: (!row.chip.is_empty()).then(|| (row.chip, variant_of(row.tone))),
+                variant: None,
             })
             .collect();
         let view = FinderView {

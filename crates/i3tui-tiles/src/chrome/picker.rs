@@ -540,6 +540,7 @@ impl<A: App> Overlay<A> for Picker {
                 hits,
                 detail: item.note,
                 chip: None,
+                variant: None,
             })
             .collect();
         let item_on = shown_items.get(on);

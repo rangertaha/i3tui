@@ -54,6 +54,8 @@ pub(crate) struct FinderRow {
     pub(crate) detail: String,
     /// A word before the text, on the variant's colour.
     pub(crate) chip: Option<(String, i3tui_theme::Variant)>,
+    /// The text's colour, when not the usual.
+    pub(crate) variant: Option<i3tui_theme::Variant>,
 }
 
 /// What the row on looks like, beside the results.
@@ -106,6 +108,9 @@ fn finder(cx: &mut Cx, (view, out): &(FinderView, Outbox<Said>)) -> Element {
         }
         if let Some((word, variant)) = &row.chip {
             item = item.chip(word, *variant);
+        }
+        if let Some(variant) = row.variant {
+            item = item.variant(variant);
         }
         item
     });

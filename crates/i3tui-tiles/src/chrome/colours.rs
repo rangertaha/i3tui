@@ -277,6 +277,7 @@ impl Colours {
                         .trim_end()
                         .to_owned(),
                     chip: None,
+                    variant: None,
                 }
             })
             .collect();

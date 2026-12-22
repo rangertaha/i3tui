@@ -550,6 +550,7 @@ impl Menu {
                     hits,
                     detail: note,
                     chip: None,
+                    variant: None,
                 }
             })
             .collect();

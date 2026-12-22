@@ -541,6 +541,7 @@ fn finder_row(text: &str, detail: &str) -> FinderRow {
         hits: Vec::new(),
         detail: detail.to_owned(),
         chip: None,
+        variant: None,
     }
 }
 

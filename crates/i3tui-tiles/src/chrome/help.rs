@@ -451,6 +451,7 @@ impl<A: App> Overlay<A> for Help {
                     hits,
                     detail: row.place.clone(),
                     chip: None,
+                    variant: None,
                 }
             })
             .collect();

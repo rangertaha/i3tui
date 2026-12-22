@@ -106,7 +106,7 @@ fn a_deep_folder_s_mark_stays_inside_the_box() {
     let shown = screen(&mut m, 40, 20);
     let right = shown
         .lines()
-        .find_map(|line| line.chars().position(|c| c == '╮'))
+        .find_map(|line| line.chars().position(|c| c == '┐'))
         .unwrap_or_else(|| panic!("a box: {shown}"));
     for line in shown.lines().filter(|line| line.contains('│')) {
         let chars: Vec<char> = line.chars().collect();
