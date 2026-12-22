@@ -5,6 +5,7 @@ use i3tui_kernel::{Callback, Element, element};
 
 use crate::base::{Common, Reporter, Slot, common_options};
 use crate::layer::Edge;
+use crate::tooltip::CloseReason;
 use i3tui_kernel::KeyAction;
 
 /// A panel that slides in from one edge of its own area, over the
@@ -30,7 +31,7 @@ struct Props {
     push: bool,
     passive: bool,
     bare: bool,
-    on_close: Option<Callback<()>>,
+    on_close: Option<Callback<CloseReason>>,
     report: Reporter,
 }
 
@@ -131,11 +132,12 @@ impl Drawer {
         self
     }
 
-    /// Called on `Esc`, a click outside it, or the focus leaving it, while
-    /// it's open. Set `open(false)` here to slide it away.
+    /// Called with why, while it's open: [`CloseReason::Esc`] on `Esc`,
+    /// [`CloseReason::Outside`] on a click outside it or the focus leaving
+    /// it. Set `open(false)` here to slide it away.
     #[must_use]
-    pub fn on_close(mut self, f: impl Fn() + 'static) -> Self {
-        self.props.on_close = Some(Callback::new(move |()| f()));
+    pub fn on_close(mut self, f: impl Fn(CloseReason) + 'static) -> Self {
+        self.props.on_close = Some(Callback::new(f));
         self
     }
 
@@ -176,7 +178,7 @@ mod imp {
     };
     use ratatui_core::layout::Rect;
 
-    use super::{Props, share_of, shown};
+    use super::{CloseReason, Props, share_of, shown};
     use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
     use crate::layer::{Edge, panel};
 
@@ -237,9 +239,9 @@ mod imp {
             let on_close = p.on_close.clone();
             let sender = p.report.sender(cx);
             let heard = on_close.is_some() || sender.listening();
-            let close: Rc<dyn Fn()> = Rc::new(move || {
-                fire(on_close.as_ref(), ());
-                sender.send("close", ());
+            let close: Rc<dyn Fn(CloseReason)> = Rc::new(move |reason| {
+                fire(on_close.as_ref(), reason);
+                sender.send("close", crate::modal::word(reason));
             });
 
             let mut under = Stack::new();
@@ -251,7 +253,7 @@ mod imp {
             let away = Rc::clone(&close);
             let cover: Element = Element::from(Stack::new()).on_click(move |_| {
                 if heard {
-                    away();
+                    away(CloseReason::Outside);
                 }
                 Handled::Yes
             });
@@ -355,7 +357,7 @@ mod imp {
 
     /// A close, compared by the closure it holds.
     #[derive(Clone)]
-    struct Closer(Rc<dyn Fn()>);
+    struct Closer(Rc<dyn Fn(CloseReason)>);
 
     impl PartialEq for Closer {
         fn eq(&self, other: &Self) -> bool {
@@ -397,7 +399,7 @@ mod imp {
             cx.use_effect(has, move |has: &bool| {
                 let left = had.replace(*has) && !*has;
                 if left && open && heard {
-                    (close.0)();
+                    (close.0)(CloseReason::Outside);
                 }
             });
 
@@ -412,7 +414,7 @@ mod imp {
                 .focusable(true)
                 .on_key(move |key: &KeyEvent| {
                     if key.code == KeyCode::Esc && open && heard {
-                        (close.0)();
+                        (close.0)(CloseReason::Esc);
                         Handled::Yes
                     } else {
                         Handled::No

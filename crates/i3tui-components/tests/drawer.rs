@@ -21,7 +21,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use i3tui_components::{Button, ComponentEvent, Drawer, Edge, Look};
+use i3tui_components::{Button, CloseReason, ComponentEvent, Drawer, Edge, Look};
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Cx, Element, KeyCode, Provider, Stack, Text, component};
 use i3tui_theme::Theme;
@@ -35,11 +35,12 @@ fn under(pressed: &Rc<RefCell<u32>>) -> Element {
         .into()
 }
 
-/// What a test keeps of the app: the closes counted, the presses on the
-/// content's button, and the drawer's open state once rendered.
+/// What a test keeps of the app: the closes counted and why, the presses
+/// on the content's button, and the drawer's open state once rendered.
 #[derive(Clone, Default)]
 struct Kept {
     closes: Rc<RefCell<u32>>,
+    why: Rc<RefCell<Vec<CloseReason>>>,
     pressed: Rc<RefCell<u32>>,
     open: Rc<RefCell<Option<i3tui_kernel::State<bool>>>>,
 }
@@ -64,13 +65,15 @@ fn shown(cx: &mut Cx, p: &Demo) -> Element {
     let open = cx.use_state(|| true);
     *p.kept.open.borrow_mut() = Some(open);
     let closes = Rc::clone(&p.kept.closes);
+    let why = Rc::clone(&p.kept.why);
     let mut drawer = Drawer::new(Text::new("PANEL"))
         .over(under(&p.kept.pressed))
         .edge(p.edge)
         .share(p.share)
         .open(open.get())
-        .on_close(move || {
+        .on_close(move |reason| {
             *closes.borrow_mut() += 1;
+            why.borrow_mut().push(reason);
             open.set(false);
         });
     if let Some(title) = p.title {
@@ -187,6 +190,7 @@ fn esc_slides_it_away() {
     t.press(KeyCode::Esc);
     t.frame();
     assert_eq!(*kept.closes.borrow(), 1);
+    assert_eq!(*kept.why.borrow(), [CloseReason::Esc]);
     assert!(!t.screen().contains("PANEL"), "{}", t.screen());
 }
 
@@ -205,6 +209,7 @@ fn a_click_outside_slides_it_away_and_reaches_nothing_under() {
     t.click(x + 1, y);
     t.frame();
     assert_eq!(*kept.closes.borrow(), 1, "{}", t.screen());
+    assert_eq!(*kept.why.borrow(), [CloseReason::Outside]);
     assert_eq!(*kept.pressed.borrow(), 0, "the click went under it");
     assert!(!t.screen().contains("PANEL"));
     // Closed, a click under reaches the button.
@@ -420,7 +425,7 @@ fn passive_it_leaves_the_clicks_and_the_focus_where_they_are() {
         .share(50)
         .passive(true)
         .open(true)
-        .on_close(move || *count.borrow_mut() += 1);
+        .on_close(move |_| *count.borrow_mut() += 1);
     let mut t = app(drawer, 40, 6);
     t.frame();
     let Some(x) = column_of(&t, 0, "Under") else {

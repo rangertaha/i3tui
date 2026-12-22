@@ -4,6 +4,7 @@
 use i3tui_kernel::{Callback, Element, KeyAction, element};
 
 use crate::base::{Common, Reporter, common_options};
+use crate::tooltip::CloseReason;
 
 /// One item of a [`Menu`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,7 +91,7 @@ struct Props {
     selected: usize,
     on_submit: Option<Callback<usize>>,
     on_select: Option<Callback<usize>>,
-    on_close: Option<Callback<()>>,
+    on_close: Option<Callback<CloseReason>>,
     report: Reporter,
 }
 
@@ -153,10 +154,10 @@ impl Menu {
         self
     }
 
-    /// Called on `Esc`, `h` or `Left`.
+    /// Called on `Esc`, `h` or `Left`, with [`CloseReason::Esc`].
     #[must_use]
-    pub fn on_close(mut self, f: impl Fn() + 'static) -> Self {
-        self.props.on_close = Some(Callback::new(move |()| f()));
+    pub fn on_close(mut self, f: impl Fn(CloseReason) + 'static) -> Self {
+        self.props.on_close = Some(Callback::new(f));
         self
     }
 
@@ -200,7 +201,7 @@ mod imp {
     use i3tui_theme::Role;
     use ratatui_core::style::{Modifier, Style};
 
-    use super::{MenuItem, Props, State, letters};
+    use super::{CloseReason, MenuItem, Props, State, letters};
     use crate::base::{Skin, fire, use_follow};
 
     pub(super) struct Menu;
@@ -388,7 +389,14 @@ mod imp {
                 }
             };
             let (go_key, pick_key) = (go.clone(), pick.clone());
-            let close = p.on_close.clone();
+            let close = {
+                let on_close = p.on_close.clone();
+                let sender = sender.clone();
+                i3tui_kernel::Callback::new(move |()| {
+                    fire(on_close.as_ref(), CloseReason::Esc);
+                    sender.send("close", "esc");
+                })
+            };
             let keyed_marks = marks.clone();
             let (go_wheel, pick_click) = (go.clone(), pick);
             let rows = Rows {
@@ -401,15 +409,7 @@ mod imp {
             leaf(rows)
                 .focusable(len > 0)
                 .on_key(move |key: &KeyEvent| {
-                    keyed(
-                        key,
-                        at,
-                        len,
-                        &keyed_marks,
-                        &go_key,
-                        &pick_key,
-                        close.as_ref(),
-                    )
+                    keyed(key, at, len, &keyed_marks, &go_key, &pick_key, Some(&close))
                 })
                 .on_click(move |mouse: &MouseEvent| {
                     let Some((_, y)) = mouse.local() else {

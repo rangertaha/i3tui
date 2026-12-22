@@ -35,7 +35,7 @@ fn demo(cx: &mut Cx, _: &Demo) -> Element {
         .share(34)
         .over(buttons)
         .open(from.get().is_some())
-        .on_close(move || from.set(None))
+        .on_close(move |_| from.set(None))
         .into()
 }
 

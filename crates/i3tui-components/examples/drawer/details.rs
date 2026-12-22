@@ -39,7 +39,7 @@ fn demo(cx: &mut Cx, _: &Demo) -> Element {
         .over(list)
         .share(50)
         .open(shown.get().is_some())
-        .on_close(move || shown.set(None))
+        .on_close(move |_| shown.set(None))
         .into()
 }
 

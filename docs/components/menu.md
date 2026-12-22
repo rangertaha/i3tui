@@ -44,7 +44,7 @@ Each item's underlined letter is its first one not taken by an item above it, an
 | `.selected(i)` | `usize` | `0` | the item the cursor is on, and whenever you change it |
 | `.on_submit(f)` | `impl Fn(usize)` | none | an item picked |
 | `.on_select(f)` | `impl Fn(usize)` | none | the cursor moved |
-| `.on_close(f)` | `impl Fn()` | none | `Esc`, `h` or `Left` |
+| `.on_close(f)` | `impl Fn(CloseReason)` | none | `Esc`, `h` or `Left` |
 
 Plus the [common options](../extend/contract.md#options-every-component-has).
 
@@ -84,7 +84,7 @@ A click picks the item under it; the wheel moves the cursor.
 |---|---|---|
 | `on_submit` | the item's place | `Enter`, its letter or a click on it; never for a dimmed item |
 | `on_select` | the item's place | the cursor moved, by a key or the wheel |
-| `on_close` | nothing | `Esc`, `h` or `Left` |
+| `on_close` | `CloseReason::Esc` (`"esc"` to `on_event`) | `Esc`, `h` or `Left` |
 
 Its `on_event` stream has `submit` and `select` for the same.
 

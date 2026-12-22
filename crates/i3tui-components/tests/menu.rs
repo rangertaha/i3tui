@@ -42,7 +42,7 @@ impl Heard {
         Menu::new(items)
             .on_submit(move |i| picked.0.borrow_mut().push(format!("pick {i}")))
             .on_select(move |i| moved.0.borrow_mut().push(format!("on {i}")))
-            .on_close(move || closed.0.borrow_mut().push("close".to_owned()))
+            .on_close(move |why| closed.0.borrow_mut().push(format!("close {why:?}")))
     }
 
     fn said(&self) -> Vec<String> {
@@ -103,7 +103,10 @@ fn keys_move_pick_and_close() {
     t.press(KeyCode::Char('k'));
     t.press(KeyCode::Enter);
     t.press(KeyCode::Esc);
-    assert_eq!(heard.said(), ["on 1", "on 2", "on 1", "pick 1", "close"]);
+    assert_eq!(
+        heard.said(),
+        ["on 1", "on 2", "on 1", "pick 1", "close Esc"]
+    );
 }
 
 /// An item's underlined letter picks it at once.

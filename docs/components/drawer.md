@@ -18,7 +18,7 @@ Drawer::new(details())
     .edge(Edge::Right)
     .share(50)
     .open(open.get())
-    .on_close(move || open.set(false))
+    .on_close(move |_| open.set(false))
 #     .into()
 # }
 ```
@@ -31,7 +31,7 @@ It covers its share of its own area, not the screen: put it where the content it
 
 - `.open(true)` slides it in, `.open(false)` slides it away, and one shown open slides in as it first shows. It slides for 150 ms, and with reduced motion it's there or gone at once.
 - Open, it takes the focus, so its keys work at once.
-- A click outside it, the focus leaving it (Tab past its last field, a click on a focusable outside) or `Esc` calls `on_close`. Set `open(false)` there. A click outside goes no further: it doesn't press what's under it.
+- A click outside it, the focus leaving it (Tab past its last field, a click on a focusable outside) or `Esc` calls `on_close` with why: `CloseReason::Esc` or `CloseReason::Outside`. Set `open(false)` there. A click outside goes no further: it doesn't press what's under it.
 - Closed, what's inside it keeps its state, so it opens again where you left it.
 
 ## Options
@@ -47,7 +47,7 @@ It covers its share of its own area, not the screen: put it where the content it
 | `.passive(on)` | `bool` | `false` | takes neither the focus nor the clicks: the content keeps its keys and clicks, and closes it itself, as a List's levels do |
 | `.bare(on)` | `bool` | `false` | no frame nor title: what's in it draws its own |
 | `.open(b)` | `bool` | `false` | slid in or not |
-| `.on_close(f)` | `impl Fn()` | none | `Esc`, a click outside it, or the focus leaving it |
+| `.on_close(f)` | `impl Fn(CloseReason)` | none | `Esc`, a click outside it, or the focus leaving it |
 
 Plus the [common options](../extend/contract.md#options-every-component-has).
 
@@ -70,7 +70,7 @@ Plus the [common options](../extend/contract.md#options-every-component-has).
 
 | callback | gets | when |
 |---|---|---|
-| `on_close` | nothing | `Esc`, a click outside it, or the focus leaving it, while it's open |
+| `on_close` | `CloseReason`: `Esc`, or `Outside` for a click outside it or the focus leaving it (`"esc"`, `"outside"` to `on_event`) | while it's open |
 
 Its `on_event` stream has `close` for the same.
 

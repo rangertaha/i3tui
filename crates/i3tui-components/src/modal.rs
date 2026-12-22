@@ -172,7 +172,7 @@ impl From<Modal> for Element {
 }
 
 /// The word `on_event` gets for `reason`.
-const fn word(reason: CloseReason) -> &'static str {
+pub(crate) const fn word(reason: CloseReason) -> &'static str {
     match reason {
         CloseReason::Esc => "esc",
         CloseReason::Outside => "outside",

@@ -35,7 +35,7 @@ fn demo(cx: &mut Cx, _: &Demo) -> Element {
         MenuItem::new("Passthrough").dimmed(true),
     ])
     .autofocus(true)
-    .on_close(move || open.set(false));
+    .on_close(move |_| open.set(false));
     let row = Row::new().child(Col::new(6).child(top));
     let row = if open.get() {
         row.child(Col::new(6).child(modes))

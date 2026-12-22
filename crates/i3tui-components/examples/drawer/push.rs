@@ -28,7 +28,7 @@ fn demo(cx: &mut Cx, _: &Demo) -> Element {
         .push(true)
         .over(content)
         .open(open.get())
-        .on_close(move || open.set(false))
+        .on_close(move |_| open.set(false))
         .into()
 }
 

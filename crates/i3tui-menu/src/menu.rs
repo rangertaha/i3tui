@@ -404,7 +404,7 @@ fn menu(cx: &mut Cx, p: &Props) -> Element {
         .edge(Edge::Right)
         .share(DRAWER_SHARE)
         .open(open.get())
-        .on_close(move || open.set(false))
+        .on_close(move |_| open.set(false))
         .into()
 }
 
