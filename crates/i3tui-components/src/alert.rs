@@ -4,7 +4,7 @@ use i3tui_kernel::{Callback, Element, element};
 use i3tui_theme::Variant;
 
 use crate::base::{Common, Reporter, Slot, common_options};
-use crate::keys::KeyHelp;
+use i3tui_kernel::KeyAction;
 
 /// A one-line message. One word at the start is in the variant's colour,
 /// the rest of the line is plain text.
@@ -28,10 +28,11 @@ struct Props {
 
 impl Alert {
     /// The keys it takes, as help lists them.
-    pub const KEYS: &'static [KeyHelp] = &[
-        KeyHelp::new("Esc, x", "dismiss it, when dismissible"),
-        KeyHelp::new("Tab", "the next focusable child, such as a button"),
-    ];
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new(
+        "dismiss",
+        &["Esc", "x"],
+        "dismiss it, when dismissible",
+    )];
 
     /// An Info alert saying `message`.
     #[must_use]
@@ -138,6 +139,8 @@ mod imp {
 
     impl Component for Alert {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Alert::KEYS;
 
         fn render(&self, cx: &mut Cx, props: &Props) -> Element {
             let skin = Skin::of(cx);

@@ -111,6 +111,18 @@ impl ComponentPane {
         }
     }
 
+    /// With its components' keys remapped as `keymap` says.
+    #[must_use]
+    pub fn with_keymap(self, keymap: i3tui_kernel::Keymap) -> Self {
+        self.kernel.borrow_mut().set_keymap(keymap);
+        self
+    }
+
+    /// Its components' keys remapped as `keymap` says, from the next key.
+    pub fn set_keymap(&self, keymap: i3tui_kernel::Keymap) {
+        self.kernel.borrow_mut().set_keymap(keymap);
+    }
+
     /// With its clock read from `clock`, a test's or a picture's.
     #[must_use]
     pub fn with_clock(mut self, clock: Clock) -> Self {
@@ -279,7 +291,18 @@ impl<A: App> Component<A> for ComponentPane {
     }
 
     fn own_keys(&self) -> Vec<(String, String)> {
-        self.notes.keys()
+        // A linked program's keys, as it told them, or the focused
+        // component's, as the kernel remaps them.
+        let told = self.notes.keys();
+        if !told.is_empty() {
+            return told;
+        }
+        self.kernel
+            .borrow()
+            .focused_keys(self.view)
+            .into_iter()
+            .map(|hint| (hint.keys.join(", "), hint.does.to_owned()))
+            .collect()
     }
 
     fn save(&self) -> serde_json::Value {

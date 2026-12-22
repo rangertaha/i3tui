@@ -6,7 +6,7 @@ use i3tui_theme::Variant;
 
 use crate::base::{Common, Reporter, Slot, common_options};
 use crate::card::Border;
-use crate::keys::KeyHelp;
+use i3tui_kernel::KeyAction;
 
 /// Sections stacked in one border, each a shaded title row you open and
 /// close.
@@ -42,10 +42,12 @@ impl Default for Accordion {
 
 impl Accordion {
     /// The keys it takes, as help lists them.
-    pub const KEYS: &'static [KeyHelp] = &[
-        KeyHelp::new("j, k", "the title below, above"),
-        KeyHelp::new("Enter, Space", "open or close it"),
-        KeyHelp::new("Tab", "into the open section"),
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j", "Down"], "the title below"),
+        KeyAction::new("prev", &["k", "Up"], "the title above"),
+        KeyAction::new("first", &["Home"], "the first title"),
+        KeyAction::new("last", &["End", "G"], "the last title"),
+        KeyAction::new("toggle", &["Enter", "Space"], "open or close it"),
     ];
 
     /// No sections yet.
@@ -145,6 +147,8 @@ mod imp {
 
     impl Component for Accordion {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Accordion::KEYS;
 
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);

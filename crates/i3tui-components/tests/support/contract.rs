@@ -190,6 +190,14 @@ pub(crate) fn broken_in(files: &[(String, String)]) -> Vec<String> {
     wrong
 }
 
+/// Whether a component's source names its keys: a public table of
+/// actions, given to its `Component` impl, which the kernel remaps and
+/// lists in help.
+fn names_keys(text: &str) -> bool {
+    text.contains("pub const KEYS: &'static [KeyAction]")
+        && text.contains("const KEYS: &'static [i3tui_kernel::KeyAction] = super::")
+}
+
 /// Whether `text` is a component's source: it has the shared options.
 fn is_component(text: &str) -> bool {
     text.contains("common_options!(")
@@ -297,7 +305,6 @@ pub(crate) const NOT_YET: &[(&str, &[&str])] = &[
 /// the keys it takes, sends what it fires to `on_event`, and takes the
 /// value it changes from outside.
 pub(crate) fn rules_broken_in(files: &[(String, String)]) -> Vec<String> {
-    let keys_listed = std::fs::read_to_string(src().join("keys.rs")).unwrap_or_default();
     let mut wrong = Vec::new();
     for (file, text) in files {
         if !is_component(text) {
@@ -308,18 +315,11 @@ pub(crate) fn rules_broken_in(files: &[(String, String)]) -> Vec<String> {
                 .iter()
                 .any(|(r, files)| *r == rule && files.contains(&file.as_str()))
         };
-        if text.contains(".on_key(") && !excused("keys") {
-            if text.contains("pub const KEYS: &'static [KeyHelp]") {
-                for name in public_components(text) {
-                    let lists =
-                        text.contains(&format!("impl {name} {{\n    /// The keys it takes"));
-                    if lists && !keys_listed.contains(&format!("\"{name}\" => {name}::KEYS")) {
-                        wrong.push(format!("{file}: {name}::KEYS isn't in keys_of (keys.rs)"));
-                    }
-                }
-            } else {
-                wrong.push(format!("{file}: takes keys but has no `pub const KEYS`"));
-            }
+        if text.contains(".on_key(") && !excused("keys") && !names_keys(text) {
+            wrong.push(format!(
+                "{file}: takes keys but has no `pub const KEYS: &'static [KeyAction]` \
+                 given to its `Component` as `const KEYS`"
+            ));
         }
         let fires_events = events_in(&[(file.clone(), text.clone())])
             .iter()
@@ -354,7 +354,7 @@ pub(crate) fn rules_kept_but_listed() -> Vec<String> {
             let keeps = {
                 // Checked as if not excused.
                 let breaks = match *rule {
-                    "keys" => text.contains(".on_key(") && !text.contains("pub const KEYS"),
+                    "keys" => text.contains(".on_key(") && !names_keys(text),
                     "events" => {
                         events_in(&alone)
                             .iter()

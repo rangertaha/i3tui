@@ -365,6 +365,33 @@ fn left_pane(cx: &mut Cx, _: &()) -> Element {
 
 On the next start what's saved is read back over the file. `forget(id)` drops it, so the section reads as the file writes it again. Your config file is never written, and a `data` path that would make the state file the config file is an issue, with nothing saved.
 
+## Keys
+
+Any component's keys can be changed. `[keys]` holds a table for each kind
+of component, named as its type is (`list`, `button`, `accordion`, case
+aside), giving an action the keys it takes in place of its own:
+
+```toml
+[keys.accordion]
+next = ["n", "Down"]
+prev = "p"
+
+[components.orders.keys]
+press = "Ctrl-s"
+```
+
+A component's own `keys`, in its section, are for it alone and win over
+its kind's. An action given keys loses its own: `j` above does nothing in
+an accordion now, and goes on to what's around it. Help lists the keys as
+they are. Each component's page names its actions, and `Kernel` keeps the
+keymap the app gives it, read again on `:reload`.
+
+A key is a character (`j`, `G`, `?`) or a named key: `Enter`, `Esc`,
+`Tab`, `Space`, `Backspace`, `Delete`, `Up`, `Down`, `Left`, `Right`,
+`Home`, `End`, `PageUp`, `PageDown`, `Insert`, `F1`…`F24`. Before it go any
+of `Ctrl-`, `Alt-`, `Shift-` and `Super-`. A key that doesn't read is a
+config issue and remaps nothing.
+
 ## Theme
 
 `theme = "amber"` picks the app's theme. It's handed to the `ThemeProvider` above the config when the app starts and whenever a reload changes it. A theme you pick in code with `App::builder().theme(..)` wins over the file's.

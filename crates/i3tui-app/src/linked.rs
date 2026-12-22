@@ -50,18 +50,11 @@ pub(crate) struct FocusTo {
 }
 
 impl FocusTo {
-    /// The focus is on the container at `path`: the keys of the nearest
-    /// component on it that lists its keys go to the host.
-    pub(crate) fn focused(&self, path: Option<&str>) {
-        let keys: KeyList = path
-            .into_iter()
-            .flat_map(|path| path.rsplit('/'))
-            .map(|segment| segment.split('#').next().unwrap_or(segment))
-            .map(i3tui_components::keys_of)
-            .find(|keys| !keys.is_empty())
-            .unwrap_or_default()
+    /// The focused component takes `keys` now: they go to the host.
+    pub(crate) fn focused(&self, keys: &[i3tui_kernel::KeyHint]) {
+        let keys: KeyList = keys
             .iter()
-            .map(|k| (k.keys.to_owned(), k.does.to_owned()))
+            .map(|k| (k.keys.join(", "), k.does.to_owned()))
             .collect();
         if self.sent.borrow().as_ref() == Some(&keys) {
             return;

@@ -23,6 +23,20 @@
 # bootstrap-light, i3tui-cb) or a theme file ending in .toml.
 theme = "tron"
 
+# Keys of your own for what components do: a table for each kind of
+# component, each action given the keys it takes in place of its own,
+# which then do nothing there. One component alone takes its own in its
+# section, under [components.ID.keys]. Help lists the keys as they are.
+# A component's actions are on its page in the docs.
+#
+#   [keys.button]
+#   press = ["Enter", "p"]
+#
+#   [keys.accordion]
+#   next = ["n", "Down"]
+#   prev = ["p", "Up"]
+[keys]
+
 [paths]
 # Where the session is saved: workspaces, splits, tabs and floats, and
 # each pane's state. It's made when something is first saved. This file

@@ -499,3 +499,29 @@ fn keys_the_tree_tells_are_listed_in_help() {
         rows.iter().map(|r| (&r.place, &r.keys)).collect::<Vec<_>>()
     );
 }
+
+/// A pane of components lists in help the keys of the one with the
+/// focus, as a keymap remapped them.
+#[test]
+fn help_lists_the_focused_components_keys_as_remapped() -> Result<(), i3tui_kernel::BadKey> {
+    let mut keymap = i3tui_kernel::Keymap::new();
+    keymap.kind("Button", "press", ["p", "Ctrl-p"])?;
+    let mut m = hosting(move || {
+        ComponentPane::new(
+            "Save",
+            i3tui_components::Button::new("Save").autofocus(true),
+        )
+        .with_keymap(keymap.clone())
+        .focus_first()
+    });
+    let _ = screen(&mut m, 60, 12);
+    let _ = screen(&mut m, 60, 12);
+    let rows = m.help();
+    assert!(
+        rows.iter()
+            .any(|row| row.keys == "p, Ctrl-p" && row.does == "press it"),
+        "{:?}",
+        rows.iter().map(|r| (&r.place, &r.keys)).collect::<Vec<_>>()
+    );
+    Ok(())
+}

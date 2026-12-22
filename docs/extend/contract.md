@@ -106,17 +106,26 @@ host does this with its `set` messages.
 
 ## Focus and keys
 
-A component that takes keys is focusable, lets Tab out of it, and lists
-its keys:
+A component that takes keys is focusable, lets Tab out of it, and names
+what it does from the keyboard: each action, its keys and what it does.
 
 ```rust
-# use i3tui::components::{Button, KeyHelp, keys_of};
-assert!(keys_of("Button").contains(&KeyHelp::new("Enter, Space", "press it")));
+# use i3tui::components::Button;
+# use i3tui::kernel::KeyAction;
+assert!(Button::KEYS.contains(&KeyAction::new("press", &["Enter", "Space"], "press it")));
 ```
 
-`Name::KEYS` is the list, and `keys_of(name)` finds it by the name the
-focused path has, so `?` and the leader's panel show the keys of what has
-the focus.
+`Name::KEYS` is the table, given to its `Component` as `const KEYS`. The
+kernel knows it from there, so it can:
+
+- list the focused component's keys in `?` and the leader's panel
+  (`Kernel::focused_keys`);
+- remap them. A `Keymap` gives an action other keys for every
+  component of a kind or for one by its id, and an app reads it from the
+  config's [`[keys]`](../customize/app-config.md#keys). The kernel
+  translates a remapped key into the action's own before the component's
+  handlers hear it. A key the remap took from the action does nothing
+  there and goes on to what's around.
 
 ## Theming
 

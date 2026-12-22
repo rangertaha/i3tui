@@ -30,6 +30,8 @@ pub(crate) struct Hosted {
     runtime: Runtime,
     /// Told where the focus is after each frame, when linked to a host.
     focus_to: Option<crate::linked::FocusTo>,
+    /// A keymap the config changed to, for the kernel.
+    keymap: crate::app::KeymapSlot,
 }
 
 impl Hosted {
@@ -52,7 +54,14 @@ impl Hosted {
             exiting: false,
             runtime,
             focus_to: None,
+            keymap: crate::app::KeymapSlot::default(),
         }
+    }
+
+    /// Giving the kernel each keymap the config changes to in `slot`.
+    pub(crate) fn keymap(mut self, slot: crate::app::KeymapSlot) -> Self {
+        self.keymap = slot;
+        self
     }
 
     /// Telling `focus_to` where the focus is after each frame.
@@ -102,8 +111,11 @@ impl Turned for Hosted {
             self.kernel.resize(self.view, viewport);
         }
         self.kernel.frame(self.view, frame.buffer_mut());
+        if let Some(keymap) = self.keymap.borrow_mut().take() {
+            self.kernel.set_keymap(keymap);
+        }
         if let Some(focus_to) = &self.focus_to {
-            focus_to.focused(self.kernel.focused(self.view));
+            focus_to.focused(&self.kernel.focused_keys(self.view));
         }
     }
 

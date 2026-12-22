@@ -197,7 +197,7 @@ fn a_linked_app_tells_the_host_the_focused_components_keys() {
     };
     assert!(
         keys.iter()
-            .any(|k| k.keys == "h, l" && k.does.contains("before")),
+            .any(|k| k.keys == "h, Left" && k.does.contains("before")),
         "{keys:?}"
     );
 }

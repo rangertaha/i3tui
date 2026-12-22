@@ -4,8 +4,8 @@
 use i3tui_kernel::{Callback, Element, element};
 
 use crate::base::{Common, Reporter, Slot, common_options};
-use crate::keys::KeyHelp;
 use crate::layer::Edge;
+use i3tui_kernel::KeyAction;
 
 /// A panel that slides in from one edge of its own area, over the
 /// content under it, by a share of that area. A click outside it, the
@@ -31,13 +31,7 @@ struct Props {
 
 impl Slider {
     /// The keys it takes, for help.
-    pub const KEYS: &'static [KeyHelp] = &[
-        KeyHelp::new("Esc", "slide it away"),
-        KeyHelp::new(
-            "Tab",
-            "the next focusable inside; leaving it slides it away",
-        ),
-    ];
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new("close", &["Esc"], "slide it away")];
 
     /// A closed slider holding `panel`, over nothing yet.
     #[must_use]
@@ -168,6 +162,8 @@ mod imp {
 
     impl Component for Slider {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Slider::KEYS;
 
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);

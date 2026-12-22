@@ -276,8 +276,12 @@ impl Common {
     /// The element you get for component `el`. Events start at the
     /// emitter's parent, so `el` goes one container down: `.on::<E>()`
     /// on what you get then catches what the component emits.
-    pub(crate) fn apply(self, el: Element) -> Element {
+    pub(crate) fn apply(self, mut el: Element) -> Element {
         let disabled = self.disabled == Disabled::Covered;
+        // A keymap can remap this one's keys alone, by its id.
+        if let Some(id) = &self.id {
+            el = el.keys_id(id.as_str());
+        }
         // One with an id can be set from outside, by a host through a
         // `Remote`.
         let mut el: Element = if self.autofocus || disabled || self.id.is_some() {

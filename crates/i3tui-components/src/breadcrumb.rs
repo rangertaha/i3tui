@@ -6,7 +6,7 @@ use i3tui_theme::Variant;
 use ratatui_core::layout::Rect;
 
 use crate::base::{Common, Reporter, common_options};
-use crate::keys::KeyHelp;
+use i3tui_kernel::KeyAction;
 
 /// A row of items, root first, you can go back up through.
 #[derive(Clone)]
@@ -27,10 +27,20 @@ struct Props {
 
 impl Breadcrumb {
     /// The keys it takes, as help lists them.
-    pub const KEYS: &'static [KeyHelp] = &[
-        KeyHelp::new("h, Left", "the item before, over the folded ones"),
-        KeyHelp::new("l, Right", "the item after, over the folded ones"),
-        KeyHelp::new("Enter", "go to it"),
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new(
+            "prev",
+            &["h", "Left"],
+            "the item before, over the folded ones",
+        ),
+        KeyAction::new(
+            "next",
+            &["l", "Right"],
+            "the item after, over the folded ones",
+        ),
+        KeyAction::new("first", &["Home"], "the first item"),
+        KeyAction::new("last", &["End", "G"], "the last item"),
+        KeyAction::new("go", &["Enter"], "go to it"),
     ];
 
     /// The path, root first.
@@ -250,6 +260,8 @@ mod imp {
 
     impl Component for Breadcrumb {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Breadcrumb::KEYS;
 
         fn render(&self, cx: &mut Cx, props: &Props) -> Element {
             let skin = Skin::of(cx);

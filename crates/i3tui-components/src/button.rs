@@ -10,8 +10,8 @@ use crate::base::{
     Common, Flow, Reporter, Skin, Strip, bold, clicked, common_options, fire, focus_style,
     is_press, step, use_frame,
 };
-use crate::keys::KeyHelp;
 use crate::spinner::SpinnerStyle;
+use i3tui_kernel::KeyAction;
 
 /// Does something when pressed: its label on a block of colour.
 #[derive(Clone)]
@@ -33,7 +33,8 @@ struct ButtonProps {
 
 impl Button {
     /// The keys it takes, as help lists them.
-    pub const KEYS: &'static [KeyHelp] = &[KeyHelp::new("Enter, Space", "press it")];
+    pub const KEYS: &'static [KeyAction] =
+        &[KeyAction::new("press", &["Enter", "Space"], "press it")];
 
     /// A Secondary button labelled `label`.
     #[must_use]
@@ -176,9 +177,12 @@ struct GroupProps {
 
 impl ButtonGroup {
     /// The keys it takes, as help lists them.
-    pub const KEYS: &'static [KeyHelp] = &[
-        KeyHelp::new("h, l", "the button before, after"),
-        KeyHelp::new("Enter, Space", "choose it"),
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("prev", &["h", "Left"], "the button before"),
+        KeyAction::new("next", &["l", "Right"], "the button after"),
+        KeyAction::new("first", &["Home"], "the first button"),
+        KeyAction::new("last", &["End", "G"], "the last button"),
+        KeyAction::new("choose", &["Enter", "Space"], "choose it"),
     ];
 
     /// One button per label.
@@ -240,6 +244,8 @@ mod imp {
     impl Component for Button {
         type Props = ButtonProps;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Button::KEYS;
+
         fn render(&self, cx: &mut Cx, props: &ButtonProps) -> Element {
             let skin = Skin::of(cx);
             let (text, style) = face(&skin, props);
@@ -283,6 +289,8 @@ mod imp {
 
     impl Component for ButtonGroup {
         type Props = GroupProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::ButtonGroup::KEYS;
 
         fn render(&self, cx: &mut Cx, props: &GroupProps) -> Element {
             let skin = Skin::of(cx);

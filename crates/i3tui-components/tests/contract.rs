@@ -9,7 +9,7 @@ use support::app;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use i3tui_components::{Button, ButtonGroup, ComponentEvent, KeyHelp, keys_of};
+use i3tui_components::{Button, ButtonGroup, ComponentEvent};
 use i3tui_kernel::{Element, KeyCode, Stack};
 
 fn heard() -> (
@@ -103,11 +103,55 @@ fn autofocus_takes_the_focus_as_it_shows() {
     assert!(t.focused().is_some());
 }
 
+/// A component's keys are remapped by its kind or by its id: the new
+/// key does what the old did, the old does nothing, and help lists the
+/// new.
 #[test]
-fn keys_are_listed_by_the_name_the_focused_path_has() {
-    assert_eq!(keys_of("Button"), Button::KEYS);
-    assert!(keys_of("ButtonGroup").contains(&KeyHelp::new("h, l", "the button before, after")));
-    assert_eq!(keys_of("NoSuchComponent"), &[]);
+fn keys_are_remapped_by_kind_and_by_id_and_help_lists_them() -> Result<(), i3tui_kernel::BadKey> {
+    let pressed = Rc::new(RefCell::new(Vec::new()));
+    let button = |id: &'static str| {
+        let log = Rc::clone(&pressed);
+        Button::new(id)
+            .id(id)
+            .on_press(move || log.borrow_mut().push(id))
+    };
+    let mut keymap = i3tui_kernel::Keymap::new();
+    keymap.kind("Button", "press", ["p"])?;
+    keymap.id("quit", "press", ["q"])?;
+    let mut t = app(
+        Stack::new()
+            .child(button("save").autofocus(true))
+            .child(button("quit")),
+        30,
+        3,
+    );
+    t.kernel_mut().set_keymap(keymap);
+    t.frame();
+    t.frame();
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Char('p'));
+    t.frame();
+    assert_eq!(
+        *pressed.borrow(),
+        ["save"],
+        "p presses, Enter is taken away"
+    );
+    let hints = t.kernel().focused_keys(t.view());
+    assert_eq!(
+        hints.first().map(|h| h.keys.clone()),
+        Some(vec!["p".to_owned()])
+    );
+    t.press(KeyCode::Tab);
+    t.frame();
+    t.press(KeyCode::Char('p'));
+    t.press(KeyCode::Char('q'));
+    t.frame();
+    assert_eq!(
+        *pressed.borrow(),
+        ["save", "quit"],
+        "its id's key, not its kind's"
+    );
+    Ok(())
 }
 
 /// A tap above the tree hears every component's events, those with no

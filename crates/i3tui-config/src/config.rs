@@ -23,8 +23,9 @@ use crate::setting::{self, Scope};
 
 /// The keys an app config has at its top, besides `include`, which
 /// names the files read under it. Anything else is an issue.
-pub const KEYS: [&str; 8] = [
+pub const KEYS: [&str; 9] = [
     "theme",
+    "keys",
     "paths",
     "sources",
     "services",
@@ -35,8 +36,9 @@ pub const KEYS: [&str; 8] = [
 ];
 
 /// The tables of [`KEYS`]: all but `theme`.
-const TABLES: [&str; 7] = [
+const TABLES: [&str; 8] = [
     "paths",
+    "keys",
     "sources",
     "services",
     "scripts",
@@ -79,6 +81,9 @@ pub struct Config {
     kept: Rc<Vec<Issue>>,
     /// What reading each section into its type found, by id.
     noted: Rc<BTreeMap<String, Vec<Issue>>>,
+    /// The keys `[keys]` and each component's `keys` give components'
+    /// actions.
+    keymap: Rc<i3tui_kernel::Keymap>,
     /// The saved state, a table for each id.
     state: Rc<Table>,
     state_file: Option<PathBuf>,
@@ -272,6 +277,17 @@ impl Config {
             at = at.get(part)?.as_table()?;
         }
         Some(at)
+    }
+
+    /// The keys the file gives components' actions in place of their
+    /// own: `[keys.list]` with `next = ["n", "Down"]` for every List,
+    /// and `[components.hosts.keys]` for the one with id `hosts` alone,
+    /// over its kind's. Set it on the kernel with
+    /// [`Kernel::set_keymap`](i3tui_kernel::Kernel::set_keymap). A key
+    /// that doesn't read is in [`Config::issues`] and remaps nothing.
+    #[must_use]
+    pub fn keymap(&self) -> &i3tui_kernel::Keymap {
+        &self.keymap
     }
 
     /// What's saved for `id` over its section.
@@ -546,8 +562,10 @@ impl Config {
                 issues.push(issue(&format!("components.{id}"), why));
             }
         }
+        let keymap = read_keymap(&doc, &mut |key, why| issues.push(issue(key, why)));
         Self {
             lookup: None,
+            keymap: Rc::new(keymap),
             file: file.map(Path::to_path_buf),
             files: Rc::new(files),
             doc: Rc::new(doc),
@@ -567,6 +585,86 @@ impl Config {
 
 /// `[paths]`, each from the folder of the file that wrote it, and able
 /// to name each other. What doesn't expand is an issue and left out.
+/// The keymap `[keys]` and each component's `keys` table write, telling
+/// `issue` (the dotted key and why) of each action that didn't read.
+fn read_keymap(doc: &Table, issue: &mut dyn FnMut(&str, String)) -> i3tui_kernel::Keymap {
+    let mut keymap = i3tui_kernel::Keymap::new();
+    for (kind, actions) in doc
+        .get("keys")
+        .and_then(Value::as_table)
+        .into_iter()
+        .flatten()
+    {
+        let at = format!("keys.{kind}");
+        let Some(actions) = actions.as_table() else {
+            issue(
+                &at,
+                "should be a table of actions and their keys".to_owned(),
+            );
+            continue;
+        };
+        for (action, keys) in actions {
+            let at = format!("{at}.{action}");
+            match key_names(keys) {
+                Ok(keys) => {
+                    if let Err(bad) = keymap.kind(kind, action, keys) {
+                        issue(&at, bad.to_string());
+                    }
+                }
+                Err(why) => issue(&at, why),
+            }
+        }
+    }
+    let mut stack: Vec<(String, &Table)> = doc
+        .get("components")
+        .and_then(Value::as_table)
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, value)| Some((id.clone(), value.as_table()?)))
+        .collect();
+    while let Some((id, section)) = stack.pop() {
+        for (key, value) in section {
+            let Some(table) = value.as_table() else {
+                continue;
+            };
+            if key != "keys" {
+                stack.push((format!("{id}.{key}"), table));
+                continue;
+            }
+            for (action, keys) in table {
+                let at = format!("components.{id}.keys.{action}");
+                match key_names(keys) {
+                    Ok(keys) => {
+                        if let Err(bad) = keymap.id(&id, action, keys) {
+                            issue(&at, bad.to_string());
+                        }
+                    }
+                    Err(why) => issue(&at, why),
+                }
+            }
+        }
+    }
+    keymap
+}
+
+/// The key names `value` writes: one in quotes, or a list of them.
+fn key_names(value: &Value) -> Result<Vec<&str>, String> {
+    let wrong = || {
+        let kind = value.type_str();
+        let a = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
+            "an"
+        } else {
+            "a"
+        };
+        format!("should be a key in quotes or a list of them, not {a} {kind}")
+    };
+    match value {
+        Value::String(key) => Ok(vec![key.as_str()]),
+        Value::Array(keys) => keys.iter().map(|k| k.as_str().ok_or_else(wrong)).collect(),
+        _ => Err(wrong()),
+    }
+}
+
 fn read_paths(
     doc: &Table,
     files: &Files,

@@ -219,6 +219,11 @@ impl Builder {
             return Err(RunError::NotATerminal.into());
         }
         let mut kernel = Kernel::new();
+        // The keys the config gives components, and again as it reloads.
+        if let Some(config) = &config {
+            kernel.set_keymap(config.keymap().clone());
+        }
+        let keymap = KeymapSlot::default();
         if let Some(level) = self.instrument {
             kernel.instrument(level);
         }
@@ -248,6 +253,13 @@ impl Builder {
             }
             None => (root, None),
         };
+        let root = i3tui_kernel::component(
+            keys_out,
+            KeysOut {
+                slot: keymap.clone(),
+                child: Rc::new(root),
+            },
+        );
         let root = compose(
             root,
             Gives {
@@ -263,7 +275,9 @@ impl Builder {
             size.unwrap_or_else(|| ratatui::crossterm::terminal::size().unwrap_or((80, 24)));
         let viewport = Viewport::new(width, height);
         let view = kernel.add_view(root, viewport);
-        Ok(Hosted::new(kernel, view, viewport, quit, self.runtime).focus_to(focus_to))
+        Ok(Hosted::new(kernel, view, viewport, quit, self.runtime)
+            .focus_to(focus_to)
+            .keymap(keymap))
     }
 }
 
@@ -282,6 +296,37 @@ struct Gives {
     config: Option<Config>,
     code_theme: bool,
     breakpoints: Option<Breakpoints>,
+}
+
+/// The keymap the config has now, put here as it changes for the run
+/// loop to give the kernel.
+pub(crate) type KeymapSlot = Rc<std::cell::RefCell<Option<i3tui_kernel::Keymap>>>;
+
+#[derive(Clone)]
+struct KeysOut {
+    slot: KeymapSlot,
+    child: Rc<Element>,
+}
+
+impl PartialEq for KeysOut {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.slot, &other.slot) && Rc::ptr_eq(&self.child, &other.child)
+    }
+}
+
+/// Its child, under the config, putting the config's keymap in the slot
+/// each time it changes.
+fn keys_out(cx: &mut i3tui_kernel::Cx, p: &KeysOut) -> Element {
+    use i3tui_config::UseConfig as _;
+    if cx.use_config_setter().is_some() {
+        let keymap = cx.use_context_select(|config: &Config| config.keymap().clone());
+        let seen = cx.use_ref(|| keymap.clone());
+        if *seen.borrow() != keymap {
+            seen.borrow_mut().clone_from(&keymap);
+            *p.slot.borrow_mut() = Some(keymap);
+        }
+    }
+    (*p.child).clone()
 }
 
 /// `root` under what the app gives it, the theme outermost.
