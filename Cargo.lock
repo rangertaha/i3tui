@@ -1168,6 +1168,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-menu"
+version = "0.1.0"
+dependencies = [
+ "i3tui-app",
+ "i3tui-components",
+ "i3tui-kernel",
+ "i3tui-runtime",
+ "i3tui-text",
+ "i3tui-theme",
+ "i3tui-tiles",
+ "ratatui",
+ "ratatui-core",
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
 name = "i3tui-num"
 version = "0.1.0"
 dependencies = [

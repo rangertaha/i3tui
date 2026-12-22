@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `i3tui-menu`: dmenu in a terminal, with rofi's modes. Lines from stdin, the one picked on stdout, 0 when picked and 1 on Esc; `-p`, `-l`, `-i`, `-c`, `-b`; `-show` and `-modi` with Tab between the modes; `run` runs a program on `$PATH`, and `window` is a `Mode` behind a feature, for an i3 IPC client to fill. Piped stdin works: the keys come from `/dev/tty` and the menu draws there, stdout kept for the answer.
 - DataTable: Shift and the arrows select a block of cells: `y` copies it as tab-separated lines, a paste starts at its top left, `Ctrl+D` fills it down and Delete empties it, each one undo step.
 - DataTable: `o` adds a row and `D` or Delete deletes one, asked first; both are fetched again and taken back by `Ctrl+Z`. A note under the rows now sits beside where you are, not in its place.
 - DataTable: `y` and `Ctrl+C` copy the cell, `Y` the row as tab-separated text; a paste fills cells from the cursor's, a row saved at a time; `Ctrl+Z` and `Ctrl+Y` undo and redo saved changes. `on_copy` too.
