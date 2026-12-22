@@ -179,8 +179,20 @@ name = "navbar-workspaces"
 path = "examples/navbar/workspaces.rs"
 
 [[example]]
+name = "mode-badge"
+path = "examples/mode/badge.rs"
+
+[[example]]
 name = "status_line-editor"
 path = "examples/status_line/editor.rs"
+
+[[example]]
+name = "windows-list"
+path = "examples/windows/list.rs"
+
+[[example]]
+name = "workspaces-bar"
+path = "examples/workspaces/bar.rs"
 
 [lints]
 workspace = true

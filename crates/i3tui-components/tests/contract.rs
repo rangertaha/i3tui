@@ -440,4 +440,59 @@ fn a_remote_sets_tags_a_day_and_a_step() {
         assert!(!after.contains(gone), "{gone} still:\n{after}");
     }
     assert_ne!(before, after);
+
+#[path = "support/fake_i3.rs"]
+#[allow(dead_code)]
+mod fake_i3;
+
+/// The components that watch i3: Workspaces' keys remap under
+/// `[keys.workspaces]`; Windows is a List, its keys a List's and remapped
+/// under `[keys.list]`; Mode takes none of its own.
+#[test]
+fn the_i3_components_keys_remap_under_their_kinds() -> Result<(), i3tui_kernel::BadKey> {
+    use i3tui_components::{List, Mode, Windows, Workspaces};
+
+    let i3 = fake_i3::I3::default();
+    *i3.tree
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = serde_json::json!(
+        {"type": "workspace", "name": "1", "nodes": [{"id": 5, "name": "shell", "window": 1}]}
+    );
+    let rt = i3.launch(vec![fake_i3::workspaces(&[
+        ("1", 1, "eDP-1", 0, true, true, false),
+        ("2", 2, "eDP-1", 0, false, false, false),
+    ])]);
+    let mut keymap = i3tui_kernel::Keymap::new();
+    keymap.kind("Workspaces", "next", ["n"])?;
+    keymap.kind("List", "pick", ["o"])?;
+    let mut t = fake_i3::app_on(&rt, Workspaces::new().autofocus(true), 40, 1);
+    t.kernel_mut().set_keymap(keymap.clone());
+    assert!(support::frames_until(&mut t, "2"), "{}", t.screen());
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Char('n'));
+    t.press(KeyCode::Enter);
+    t.frame();
+    assert_eq!(i3.commands(1), [r#"workspace "2""#], "n moves, l is taken");
+    let hints = t.kernel().focused_keys(t.view());
+    assert!(hints.iter().any(|h| h.keys == ["n"]), "{hints:?}");
+
+    let mut t = fake_i3::app_on(&rt, Windows::new(), 40, 5);
+    t.kernel_mut().set_keymap(keymap);
+    assert!(support::frames_until(&mut t, "shell"), "{}", t.screen());
+    assert_eq!(Windows::KEYS, List::KEYS);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('o'));
+    t.frame();
+    assert_eq!(i3.commands(2)[1], "[con_id=5] focus");
+
+    let mut t = fake_i3::app_on(&rt, Mode::new(), 40, 1);
+    t.press(KeyCode::Tab);
+    t.frame();
+    let hints = t.kernel().focused_keys(t.view());
+    assert!(
+        hints.iter().all(|h| h.does.contains("unit")),
+        "only its source badge's: {hints:?}"
+    );
+    rt.stop_all();
+    Ok(())
 }
