@@ -665,6 +665,9 @@ fn undo_brings_a_deleted_row_back_and_takes_an_added_one_away() {
     t.press(KeyCode::Char('D'));
     t.press(KeyCode::Char('y'));
     assert!(saved(&mut t, &source, |s| count(s) == 4));
+    // Undo takes back what the table has heard was done, not what the
+    // source did before the answer came.
+    assert!(frames_until(&mut t, "deleted k0"), "{}", t.screen());
     t.press_with(KeyCode::Char('z'), Mods::CTRL);
     assert!(saved(&mut t, &source, |s| name_in(s, "k0").as_deref()
         == Some("row 0")));
