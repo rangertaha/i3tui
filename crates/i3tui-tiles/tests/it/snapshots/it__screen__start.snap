@@ -16,7 +16,7 @@ expression: terminal.backend()
 "        │                              │ │                             │        "
 "        │                              │ │                             │        "
 "        │ Chart              component │ │                             │        "
-"        │▌Table    component · default │ │                             │        "
+"        │▌Table         component · d… │ │                             │        "
 "        └──────────────────────────────┘ │                             │        "
 "        ┌─ Launch ─────────────────────┐ │                             │        "
 "        │> type to find in ever… 2 / 2 │ │                             │        "

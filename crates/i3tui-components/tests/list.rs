@@ -150,15 +150,15 @@ fn from_the_bottom_the_first_row_is_last_and_up_goes_to_the_next() {
     );
 }
 
-/// A row's detail sits at its right, muted, and gives way on a narrow
-/// row so the text keeps room.
+/// A row's detail sits at its right, cut short to half the row at
+/// most, and gives way on a row too narrow for even that.
 #[test]
 fn a_detail_sits_at_the_right_and_gives_way_when_narrow() {
     use i3tui_components::ListItem;
-    let list = || {
-        List::new([ListItem::new("split").detail("tree")]).border(i3tui_components::Border::None)
+    let list = |detail: &str| {
+        List::new([ListItem::new("split").detail(detail)]).border(i3tui_components::Border::None)
     };
-    let mut t = app(list(), 30, 2);
+    let mut t = app(list("tree"), 30, 2);
     t.frame();
     let (Some((text_x, y)), Some((detail_x, dy))) =
         (find_on_screen(&t, "split"), find_on_screen(&t, "tree"))
@@ -167,15 +167,17 @@ fn a_detail_sits_at_the_right_and_gives_way_when_narrow() {
     };
     assert_eq!(y, dy);
     assert!(detail_x > text_x + 10, "at the right:\n{}", t.screen());
-    let mut narrow = app(list(), 12, 2);
+    let mut cut = app(list("a long way from here"), 20, 2);
+    cut.frame();
+    assert!(
+        find_on_screen(&cut, "split").is_some() && find_on_screen(&cut, "a long").is_some(),
+        "both, the detail cut short:\n{}",
+        cut.screen()
+    );
+    let mut narrow = app(list("tree"), 6, 2);
     narrow.frame();
     assert!(
-        find_on_screen(&narrow, "tree").is_none(),
-        "{}",
-        narrow.screen()
-    );
-    assert!(
-        find_on_screen(&narrow, "split").is_some(),
+        find_on_screen(&narrow, "tr").is_none(),
         "{}",
         narrow.screen()
     );

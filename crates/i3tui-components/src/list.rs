@@ -55,7 +55,7 @@ impl ListItem {
     }
 
     /// A word or two at the right, muted: where the row is from, what
-    /// kind it is. The text is cut short before it is.
+    /// kind it is. Half the row at most, cut short past that.
     #[must_use]
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
@@ -586,9 +586,10 @@ impl Body {
             let at = end.saturating_add(slide);
             write(c, (at, y), &line.badge, bw, line.badge_style);
         }
-        // Only where the text keeps some room of its own.
-        let dw = width(&line.detail).get();
-        if dw > 0 && end.saturating_sub(x) > dw + 8 {
+        // Half the row at most, cut short past that, so the text keeps
+        // room of its own; none where even three cells won't fit.
+        let dw = width(&line.detail).get().min(end.saturating_sub(x) / 2);
+        if dw >= 3 {
             end = end.saturating_sub(dw + 1);
             let at = end.saturating_add(slide);
             // On the cursor's row, in its colours: muted wouldn't read there.
@@ -597,7 +598,7 @@ impl Body {
             } else {
                 self.looks.muted
             };
-            write(c, (at, y), &line.detail, dw, style);
+            write_fit(c, (at, y), &line.detail, dw, Shrink::End, style);
         }
         let room = end.saturating_sub(x).saturating_sub(1);
         if slide > 0 {

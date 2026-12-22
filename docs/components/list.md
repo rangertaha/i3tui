@@ -456,7 +456,7 @@ A variant colours the row's text, and its badge takes the same colour and a lett
 | `ListItem::badge(n)` | `u64` | none | a count at the right |
 | `ListItem::key(k)` | `impl Into<Key>` | index | keeps its state across reorders |
 | `ListItem::marked(places)` | `impl IntoIterator<Item = usize>` | none | the characters at these places (from 0) bold in the accent: the letters a search matched |
-| `ListItem::detail(text)` | `impl Into<String>` | none | a word or two at the right, muted: where the row is from, what kind it is. It gives way on a row too narrow for both |
+| `ListItem::detail(text)` | `impl Into<String>` | none | a word or two at the right, muted: where the row is from, what kind it is. Half the row at most, cut short past that |
 | `ListItem::chip(word, variant)` | `impl Into<String>`, `Variant` | none | a word before the text on the variant's colour: a state, `running` or `failed`. Every chip in the list is as wide as the widest, so the texts line up |
 | `Feed::rows(rows)` | `impl IntoIterator<Item = Value>` |  | rows from code, as a snapshot; with no schema, their fields are its columns |
 | `Feed::json_lines(r)` | `impl Read + Send` |  | one change a line |
