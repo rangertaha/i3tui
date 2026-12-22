@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- The screen's and each pane's status line drawn with the StatusLine component, as they read before; the underline marking where the next pane opens stays.
 - StatusLine: one row of segments, as nvim's lualine draws its own, the right giving way first when they don't fit, the left's first always shown; on the bar's ground or the terminal's own. Its own tests, example and docs page.
 - The bar drawn as a Navbar: MENU its brand, each workspace a link, the one showing lit, one with errors in the danger colour and one with matches in the info one, the notices, the time and the mode at its right, each whole or not at all.
 - A block of the terminal's own colour (a theme's `transparent` bar) writes in the theme's text colour: white was drawn on it, white on white on a light terminal.

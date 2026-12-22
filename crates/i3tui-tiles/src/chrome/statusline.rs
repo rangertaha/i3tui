@@ -15,10 +15,11 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
+use super::hosted::Hosted;
 use crate::config::{Segment, StatusLine};
-use crate::text::cells;
 use crate::theme::Theme;
-use i3tui_text::cells::{CellStr, width};
+use i3tui_components::{Ground, Segment as Seg, Tint};
+use i3tui_kernel::Element;
 
 /// What a pane's status line can show, each part as its pane gives it.
 #[derive(Debug, Default, Clone)]
@@ -45,63 +46,55 @@ pub(crate) struct Parts {
     pub(crate) own: Vec<(String, String)>,
 }
 
-/// A run of text and its style.
-type Piece = (String, Style);
-
 impl Parts {
-    /// The pieces of one segment, none when it has nothing to show; the
-    /// mode `whole` (`Command`), else its first letter.
-    fn pieces(&self, segment: &Segment, band: Style, whole: bool, theme: &Theme) -> Vec<Piece> {
-        let chip = self
-            .mode
-            .as_ref()
-            .map_or_else(|| Theme::chip(theme.focused), |(_, style)| *style);
-        let strong = band.patch(theme.text);
+    /// One segment as the `StatusLine` shows it, empty when it has nothing
+    /// to show; the mode `whole` (`Command`), else its first letter.
+    fn segment(&self, segment: &Segment, whole: bool, theme: &Theme) -> Seg {
+        let chip = Tint::Chip(
+            self.mode
+                .as_ref()
+                .and_then(|(_, style)| style.bg)
+                .unwrap_or_else(|| theme.focused.colour()),
+        );
+        let one = |text: Option<&str>, tint| {
+            text.filter(|text| !text.is_empty())
+                .map_or_else(Seg::new, |text| Seg::text(text, tint))
+        };
         match segment {
-            Segment::Mode => self
-                .mode
-                .iter()
-                .map(|(word, style)| {
-                    let word = if whole { titled(word) } else { initials(word) };
-                    (format!(" {word} "), style.add_modifier(Modifier::BOLD))
-                })
-                .collect(),
-            Segment::Git => self.git.as_ref().map_or_else(Vec::new, |git| {
-                let mut pieces = vec![(format!("  {} ", git.branch), strong)];
+            Segment::Mode => self.mode.iter().fold(Seg::new(), |seg, (word, _)| {
+                let word = if whole { titled(word) } else { initials(word) };
+                seg.strong(format!(" {word} "), chip)
+            }),
+            Segment::Git => self.git.as_ref().map_or_else(Seg::new, |git| {
+                let mut seg = Seg::new().add(format!("  {} ", git.branch), Tint::Text);
                 for (count, sign, colour) in [
                     (git.added, '+', theme.ok),
                     (git.changed, '~', theme.warning),
                     (git.deleted, '-', theme.danger),
                 ] {
                     if count > 0 {
-                        pieces.push((format!("{sign}{count} "), band.patch(colour)));
+                        seg = seg.add(format!("{sign}{count} "), Tint::Colour(colour.colour()));
                     }
                 }
-                pieces
+                seg
             }),
-            Segment::Path => one(self.path.as_deref(), band.patch(theme.text)),
-            Segment::Pane => one(self.pane.as_deref(), band.patch(theme.text)),
-            Segment::Status => one(self.status.as_deref(), band),
-            Segment::Keys => self
-                .keys
-                .iter()
-                .flat_map(|(keys, title)| {
-                    [
-                        (
-                            format!(" {}", super::frame::key_text(keys)),
-                            band.patch(theme.focused).add_modifier(Modifier::BOLD),
-                        ),
-                        (format!(" {title} "), band),
-                    ]
-                })
-                .collect(),
-            Segment::Program => one(self.program.as_deref(), band),
+            Segment::Path => one(self.path.as_deref(), Tint::Text),
+            Segment::Pane => one(self.pane.as_deref(), Tint::Text),
+            Segment::Status => one(self.status.as_deref(), Tint::Plain),
+            Segment::Keys => self.keys.iter().fold(Seg::new(), |seg, (keys, title)| {
+                seg.strong(
+                    format!(" {}", super::frame::key_text(keys)),
+                    Tint::Colour(theme.focused.colour()),
+                )
+                .add(format!(" {title} "), Tint::Plain)
+            }),
+            Segment::Program => one(self.program.as_deref(), Tint::Plain),
             Segment::Host => one(
                 self.host
                     .as_deref()
                     .map(|host| format!("@{host}"))
                     .as_deref(),
-                band.patch(theme.info),
+                Tint::Colour(theme.info.colour()),
             ),
             Segment::Position => one(self.position.as_deref(), chip),
             Segment::Percent => one(
@@ -115,7 +108,7 @@ impl Parts {
                     .iter()
                     .find(|(named, _)| named == name)
                     .map(|(_, text)| text.as_str()),
-                band.patch(theme.text),
+                Tint::Text,
             ),
         }
     }
@@ -151,97 +144,107 @@ pub(crate) fn titled(word: &str) -> String {
 /// written whole.
 pub(crate) const WHOLE_MODE: u16 = 100;
 
-/// A segment of one text, padded; none when there is none.
-fn one(text: Option<&str>, style: Style) -> Vec<Piece> {
-    text.filter(|text| !text.is_empty())
-        .map(|text| vec![(format!(" {text} "), style)])
-        .unwrap_or_default()
-}
+/// The status line's components, kept between frames.
+pub(crate) type LineHost = std::cell::RefCell<Option<Hosted<LineView>>>;
 
-fn wide(pieces: &[Piece]) -> usize {
-    pieces.iter().map(|(text, _)| width(text).count()).sum()
-}
-
-/// Draws the whole status line on `line`: the left's segments from the
-/// left edge, the right's up to the right edge. What does not fit is
-/// left out, the right's first segments first, then the left's last
-/// cut short.
-pub(crate) fn draw(buf: &mut Buffer, line: Rect, shows: &StatusLine, parts: &Parts, theme: &Theme) {
-    // On no colour of its own: the terminal's background shows through.
-    let band = Style::from(theme.muted).bg(ratatui::style::Color::Reset);
-    draw_on(buf, line, shows, parts, (band, false), theme);
+/// Draws a pane's status line on `line`, on the terminal's own
+/// background: the left's segments from the left edge, the right's up to
+/// the right edge, the right giving way first.
+pub(crate) fn draw(
+    host: &LineHost,
+    buf: &mut Buffer,
+    line: Rect,
+    (shows, parts): (&StatusLine, &Parts),
+    theme: &Theme,
+) {
+    draw_on(
+        host,
+        buf,
+        line,
+        (shows, parts),
+        (Ground::Clear, false),
+        theme,
+    );
 }
 
 /// Draws the screen's status line on `line`, as nvim's: on the bar's
 /// band, the mode written whole when the line is [`WHOLE_MODE`] wide.
 pub(crate) fn draw_screen(
+    host: &LineHost,
     buf: &mut Buffer,
     line: Rect,
-    shows: &StatusLine,
-    parts: &Parts,
+    (shows, parts): (&StatusLine, &Parts),
     theme: &Theme,
 ) {
     let whole = line.width >= WHOLE_MODE;
-    draw_on(buf, line, shows, parts, (theme.on_bar(), whole), theme);
+    draw_on(host, buf, line, (shows, parts), (Ground::Bar, whole), theme);
 }
 
-/// Draws a status line on `line`, on `band`, the mode whole or not.
+/// Draws a status line on `line`, on `ground`, the mode whole or not.
 fn draw_on(
+    host: &LineHost,
     buf: &mut Buffer,
     line: Rect,
-    shows: &StatusLine,
-    parts: &Parts,
-    (band, whole): (Style, bool),
+    (shows, parts): (&StatusLine, &Parts),
+    (ground, whole): (Ground, bool),
     theme: &Theme,
 ) {
     let line = line.intersection(buf.area);
     if line.is_empty() {
         return;
     }
-    blank(buf, line, band);
-    let total = usize::from(line.width);
-    let left: Vec<Vec<Piece>> = shows
-        .left
-        .iter()
-        .map(|segment| parts.pieces(segment, band, whole, theme))
-        .filter(|pieces| !pieces.is_empty())
+    let segments = |list: &[Segment]| -> Vec<Seg> {
+        list.iter()
+            .map(|segment| parts.segment(segment, whole, theme))
+            .collect()
+    };
+    let view = LineView {
+        left: segments(&shows.left),
+        right: segments(&shows.right),
+        ground,
+    };
+    // What marks the row (the underline of the edge the next pane opens
+    // at) stays: the line is drawn over it.
+    let marks: Vec<(u16, Option<ratatui::style::Color>)> = (line.x..line.right())
+        .filter(|x| buf[(*x, line.y)].modifier.contains(Modifier::UNDERLINED))
+        .map(|x| (x, Some(buf[(x, line.y)].underline_color)))
         .collect();
-    let mut right: Vec<Vec<Piece>> = shows
-        .right
-        .iter()
-        .map(|segment| parts.pieces(segment, band, whole, theme))
-        .filter(|pieces| !pieces.is_empty())
-        .collect();
-    // The mode always shows; the right gives way to it and the rest of
-    // the left up to a few cells.
-    let left_wide: usize = left.iter().map(|pieces| wide(pieces)).sum();
-    let least = left_wide.min(left.first().map_or(0, |pieces| wide(pieces)) + 8);
-    while !right.is_empty()
-        && least + right.iter().map(|pieces| wide(pieces)).sum::<usize>() > total
-    {
-        right.remove(0);
-    }
-    let right: Vec<Piece> = right.into_iter().flatten().collect();
-    let right_wide = wide(&right);
-    let mut x = line.x;
-    let mut room = total.saturating_sub(right_wide);
-    for (text, style) in left.into_iter().flatten() {
-        if room == 0 {
-            break;
+    let mut host = host.borrow_mut();
+    let host = match host.as_mut() {
+        Some(host) => {
+            host.set(view);
+            host
         }
-        let text = CellStr::new(&text).fit(room);
-        let used = text
-            .as_cell_str()
-            .draw(buf, (x, line.y), room, style)
-            .count();
-        x += cells(used);
-        room = room.saturating_sub(used);
+        None => host.insert(Hosted::new(LineView::tree, view).opaque()),
+    };
+    host.draw(line, theme, false, buf);
+    for (x, colour) in marks {
+        let cell = &mut buf[(x, line.y)];
+        cell.modifier.insert(Modifier::UNDERLINED);
+        if let Some(colour) = colour {
+            cell.underline_color = colour;
+        }
     }
-    let mut x = line.x + cells(total.saturating_sub(right_wide));
-    for (text, style) in right {
-        let text = CellStr::new(&text);
-        text.draw(buf, (x, line.y), text.width(), style);
-        x += text.width().get();
+}
+
+/// What a status line shows.
+#[derive(Clone, PartialEq)]
+pub(crate) struct LineView {
+    left: Vec<Seg>,
+    right: Vec<Seg>,
+    ground: Ground,
+}
+
+impl LineView {
+    fn tree(&self, _: &super::hosted::Outbox<()>) -> Element {
+        let line = self.left.iter().fold(
+            i3tui_components::StatusLine::new().ground(self.ground),
+            |line, seg| line.left(seg.clone()),
+        );
+        self.right
+            .iter()
+            .fold(line, |line, seg| line.right(seg.clone()))
+            .into()
     }
 }
 
@@ -306,7 +309,13 @@ mod tests {
     fn the_left_from_the_left_edge_the_right_up_to_the_right_edge() {
         let mut buf = Buffer::empty(Rect::new(0, 0, 70, 1));
         let area = buf.area;
-        draw(&mut buf, area, &full(), &parts(), &Theme::default());
+        draw(
+            &LineHost::default(),
+            &mut buf,
+            area,
+            (&full(), &parts()),
+            &Theme::default(),
+        );
         let line = text(&buf, 70);
         assert!(
             line.starts_with(" C   main +1 ~4 -2  ~/Projects/imux"),
@@ -319,7 +328,13 @@ mod tests {
     fn the_right_gives_way_first_the_mode_last() {
         let mut buf = Buffer::empty(Rect::new(0, 0, 22, 1));
         let area = buf.area;
-        draw(&mut buf, area, &full(), &parts(), &Theme::default());
+        draw(
+            &LineHost::default(),
+            &mut buf,
+            area,
+            (&full(), &parts()),
+            &Theme::default(),
+        );
         let line = text(&buf, 22);
         assert!(line.starts_with(" C "), "{line:?}");
         assert!(
@@ -339,7 +354,13 @@ mod tests {
         let theme = Theme::default();
         let mut buf = Buffer::empty(Rect::new(0, 0, 120, 1));
         let area = buf.area;
-        draw_screen(&mut buf, area, &StatusLine::default(), &parts, &theme);
+        draw_screen(
+            &LineHost::default(),
+            &mut buf,
+            area,
+            (&StatusLine::default(), &parts),
+            &theme,
+        );
         let line = text(&buf, 120);
         assert!(line.starts_with(" Command  1>1>3 "), "{line:?}");
         assert!(line.ends_with(" zsh  1:1 "), "{line:?}");
@@ -348,7 +369,13 @@ mod tests {
         // Narrow: the mode's first letter.
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 1));
         let area = buf.area;
-        draw_screen(&mut buf, area, &StatusLine::default(), &parts, &theme);
+        draw_screen(
+            &LineHost::default(),
+            &mut buf,
+            area,
+            (&StatusLine::default(), &parts),
+            &theme,
+        );
         assert!(
             text(&buf, 40).starts_with(" C  1>1>3 "),
             "{:?}",
@@ -363,7 +390,13 @@ mod tests {
         assert_eq!(initials("VISUAL › SCROLL"), "V › S");
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 1));
         let area = buf.area;
-        draw(&mut buf, area, &full(), &parts(), &Theme::default());
+        draw(
+            &LineHost::default(),
+            &mut buf,
+            area,
+            (&full(), &parts()),
+            &Theme::default(),
+        );
         let path = buf[(20, 0)].clone();
         assert_eq!(path.bg, ratatui::style::Color::Reset, "{path:?}");
     }

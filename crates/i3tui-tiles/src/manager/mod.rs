@@ -684,6 +684,10 @@ pub struct Manager<A: App = NoApp> {
     pub(crate) which_panel: std::cell::RefCell<
         Option<crate::chrome::hosted::Hosted<crate::chrome::whichkey::WhichPanel>>,
     >,
+    /// The focused pane's status line's components.
+    pub(crate) pane_line: crate::chrome::statusline::LineHost,
+    /// The screen's status line's components.
+    pub(crate) screen_line: crate::chrome::statusline::LineHost,
     /// The bar's components.
     pub(crate) bar_host:
         std::cell::RefCell<Option<crate::chrome::hosted::Hosted<crate::chrome::bar::BarView>>>,
@@ -824,6 +828,8 @@ impl<A: App> Manager<A> {
             panel_since: None,
             which_panel: std::cell::RefCell::new(None),
             bar_host: std::cell::RefCell::new(None),
+            pane_line: std::cell::RefCell::new(None),
+            screen_line: std::cell::RefCell::new(None),
             edge_flash: None,
             exploded: false,
             resizing: false,

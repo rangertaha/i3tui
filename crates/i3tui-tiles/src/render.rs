@@ -2109,7 +2109,13 @@ impl<A: App> Manager<A> {
     ) {
         if self.statusbars.whole(focused) {
             let parts = self.status_parts(id, focused, theme);
-            crate::chrome::statusline::draw(buf, line, &self.config().statusline, &parts, theme);
+            crate::chrome::statusline::draw(
+                &self.pane_line,
+                buf,
+                line,
+                (&self.config().statusline, &parts),
+                theme,
+            );
         } else {
             crate::chrome::statusline::draw_hidden(buf, line);
         }
@@ -2145,7 +2151,13 @@ impl<A: App> Manager<A> {
                 ..crate::chrome::statusline::Parts::default()
             }
         };
-        crate::chrome::statusline::draw_screen(buf, line, &self.config().statusline, &parts, theme);
+        crate::chrome::statusline::draw_screen(
+            &self.screen_line,
+            buf,
+            line,
+            (&self.config().statusline, &parts),
+            theme,
+        );
     }
 
     /// Where pane `id` is in the tiling, as a status line says it: its
