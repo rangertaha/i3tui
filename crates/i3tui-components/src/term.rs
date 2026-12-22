@@ -19,7 +19,8 @@ pub(crate) struct Asked {
     pub(crate) bell: bool,
     /// The colours it answers a program's asking with: the theme's.
     pub(crate) colours: Option<Colours>,
-    /// Answers for the program, written back to it after each read.
+    /// Answers for the program, written back to it and emptied after
+    /// each read: at most what one read of 8 KiB asked for.
     pub(crate) replies: Vec<u8>,
 }
 
