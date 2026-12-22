@@ -357,6 +357,21 @@ While you type in the field, `/` and `:` and every letter are characters. On a c
 The `tags` commands on `:` aren't built yet.
 :::
 
+<!-- actions: TagInput -->
+`TagInput`'s actions, remapped in `[keys.taginput]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `add` | `Enter` | add the tag typed, or the suggestion |
+| `suggestion-next` | `Down` | the suggestion below |
+| `suggestion-prev` | `Up` | the suggestion above |
+| `left` | `Left`, `h` | to the tags, or the tag before |
+| `right` | `Right`, `l` | the tag after, on the tags |
+| `remove` | `Delete`, `x` | remove the tag, on the tags |
+| `remove-last` | `Backspace` | remove the last tag, nothing typed |
+| `close` | `Esc` | close the suggestions, or leave the tags |
+<!-- /actions -->
+
 ## Mouse
 
 Click the field to put the cursor in it. Click a chip to remove it, or its `x`. Click a match to add it. Paste with the terminal's paste to add many at once. The wheel scrolls the matches when there are more than fit.

@@ -155,6 +155,23 @@ It shows as many weeks as fit, the newest at the right, and scrolls sideways for
 `/` with a day in words, like `last friday`, and `:`, the command line, aren't built yet.
 :::
 
+<!-- actions: Heatmap -->
+`Heatmap`'s actions, remapped in `[keys.heatmap]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev-week` | `h`, `Left` | a week back |
+| `next-week` | `l`, `Right` | a week on |
+| `next` | `j`, `Down` | the day after |
+| `prev` | `k`, `Up` | the day before |
+| `prev-month` | `H` | a month back |
+| `next-month` | `L` | a month on |
+| `first` | `g g` | the first day |
+| `today` | `G` | today |
+| `pick` | `Enter` | pick the day |
+| `search` | `/` | jump to a typed date |
+<!-- /actions -->
+
 ## Mouse
 
 Pointing at a square shows its day in the bar; a click picks it. The wheel scrolls through the weeks, up going back and down going on, and so does `Shift` with the wheel.

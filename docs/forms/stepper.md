@@ -389,6 +389,16 @@ While you type in a field, `h`, `l` and `:` are characters.
 The steps row isn't a stop for focus yet, so `Shift+Tab` from the first field, `h`, `l`, `Enter` and `:` on it, and `Esc` back from it aren't built. `Esc` calls `on_cancel`.
 :::
 
+<!-- actions: Stepper -->
+`Stepper`'s actions, remapped in `[keys.stepper]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `Enter` | the next step, or finish on the last |
+| `finish` | `Ctrl-s` | finish, on the last step |
+| `cancel` | `Esc` | cancel |
+<!-- /actions -->
+
 ## Mouse
 
 Click a `DONE` step to go back to it. Click `Back` and `Next`. A step ahead of you that you can't go to yet doesn't react, and the bar says why. The wheel scrolls the step's body when it's taller than the pane.

@@ -182,6 +182,14 @@ With `.vim(true)`: `h j k l`, `w b e`, `0 ^ $`, `g g`, `Shift+g`, `i a o`, `x`, 
 `:`, the command line, isn't built yet. In normal mode it does nothing.
 :::
 
+<!-- actions: Textarea -->
+`Textarea`'s actions, remapped in `[keys.textarea]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `submit` | `Ctrl-s` | send the text |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

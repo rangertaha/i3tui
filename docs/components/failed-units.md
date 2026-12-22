@@ -29,6 +29,14 @@ Drawn by the code, one made-up unit failed:
 | `Enter`, `Space`, click | open the [Units panel](units-panel.md) at the right |
 | `Esc` | close it |
 
+<!-- actions: FailedUnits -->
+`FailedUnits`'s actions, remapped in `[keys.failedunits]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `open` | `Enter`, `Space` | open or close the units panel |
+<!-- /actions -->
+
 ## Options
 
 | builder method | type | default | does |

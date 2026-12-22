@@ -297,6 +297,24 @@ These keys aren't built yet:
 | `$mod+Shift+h/j/k/l` | move it among its siblings, when it's draggable |
 :::
 
+<!-- actions: TickerTape -->
+`TickerTape`'s actions, remapped in `[keys.tickertape]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `pause` | `Space` | pause or run the tape |
+| `prev` | `h` | the item before |
+| `next` | `l` | the item after |
+| `pick` | `Enter` | pick the symbol |
+| `open` | `o` | open the headline |
+| `faster` | `+`, `=` | scroll faster |
+| `slower` | `-` | scroll slower |
+| `reverse` | `r` | turn the tape round |
+| `search` | `/` | search the tape |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+<!-- /actions -->
+
 ## Mouse
 
 Pointing at the tape pauses it, and the item under the pointer is lit. A click on a symbol picks it, and a double click on a headline opens its story. The wheel moves the line by hand, so you can go back to the one that just went by.

@@ -173,6 +173,14 @@ An Input beside a Button above a Check list, at `Md`. The button sits on the inp
 
 It's a text field, so letters go into it. Vim keys don't apply here.
 
+<!-- actions: Input -->
+`Input`'s actions, remapped in `[keys.input]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `submit` | `Enter` | send what's typed, outside a form |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

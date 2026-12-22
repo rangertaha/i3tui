@@ -391,6 +391,26 @@ The views it picks bring their own keys, a Table's, an Inspector's, a Log view's
 `:`, the command line with this component's commands first, isn't built yet.
 :::
 
+<!-- actions: FileViewer -->
+`FileViewer`'s actions, remapped in `[keys.fileviewer]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | a line down |
+| `up` | `k`, `Up` | a line up |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the top |
+| `last` | `G`, `End` | the end |
+| `wrap` | `w` | wrap long lines or not |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `close` | `Esc` | clear the search, or close the file |
+<!-- /actions -->
+
 ## Mouse
 
 The wheel scrolls.

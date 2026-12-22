@@ -146,6 +146,34 @@ A Check on every row of a Table, at `Md`. A bar under it says how many are selec
 `:`, the command line, isn't built yet. `h` and `l` move between radios too.
 :::
 
+<!-- actions: Check -->
+`Check`'s actions, remapped in `[keys.check]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `toggle` | `Space` | tick or untick it |
+<!-- /actions -->
+
+<!-- actions: Switch -->
+`Switch`'s actions, remapped in `[keys.switch]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `toggle` | `Space` | tick or untick it |
+<!-- /actions -->
+
+<!-- actions: Radio -->
+`Radio`'s actions, remapped in `[keys.radio]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down`, `l`, `Right` | the option after |
+| `prev` | `k`, `Up`, `h`, `Left` | the option before |
+| `first` | `Home` | the first option |
+| `last` | `End`, `G` | the last option |
+| `choose` | `Space` | choose it |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

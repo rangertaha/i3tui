@@ -369,6 +369,23 @@ A [Badge](badge.md) in a [Navbar](navbar.md) can open a popover holding a [List]
 `$mod+Shift+hjkl`, `/` and `:` aren't built for popovers yet. `/` works in what a popover holds when that has its own search.
 :::
 
+<!-- actions: Tooltip -->
+`Tooltip`'s actions, remapped in `[keys.tooltip]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `close` | `Esc` | hide it |
+<!-- /actions -->
+
+<!-- actions: Popover -->
+`Popover`'s actions, remapped in `[keys.popover]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `open` | `Enter`, `Space` | open or close it, when it opens on a click |
+| `close` | `Esc` | close it |
+<!-- /actions -->
+
 ## Mouse
 
 Point and rest to show a tooltip. Click the trigger to open a popover and click it again, or click outside, to close it. Drag a popover by its title to move it. The wheel scrolls what a popover holds.

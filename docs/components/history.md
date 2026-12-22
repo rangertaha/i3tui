@@ -129,6 +129,19 @@ Below `Md` the preview goes and its first line shows under the results. Below `S
 | `Delete` | forget it |
 | `Esc` | close, nothing changed |
 
+<!-- actions: History -->
+`History`'s actions, remapped in `[keys.history]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `older` | `Up`, `Ctrl-p` | the entry above, older |
+| `newer` | `Down`, `Ctrl-n` | the entry below, newer |
+| `pick` | `Enter` | hand the entry back |
+| `run` | `Ctrl-o`, `Ctrl-Enter` | run the command |
+| `forget` | `Delete` | forget the entry |
+| `close` | `Esc` | close it |
+<!-- /actions -->
+
 ## Mouse
 
 A click picks an entry, a double click hands it back, and a click on a tab shows that kind.

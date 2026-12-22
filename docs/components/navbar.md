@@ -340,6 +340,19 @@ A dashboard at `Lg`: the bar over three Cards in a row.
 `$mod+m`, `$mod` with a menu's letter, `F10` and `:` come with the app menu and the chrome, and aren't built yet. Dragging the folded menu waits on [Floating](../layout/floating.md).
 :::
 
+<!-- actions: Navbar -->
+`Navbar`'s actions, remapped in `[keys.navbar]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down` | the link below, in the folded menu |
+| `prev` | `k`, `Up` | the link above, in the folded menu |
+| `first` | `Home` | the first link |
+| `last` | `End`, `G` | the last link |
+| `go` | `Enter`, `Space` | go to it |
+| `link` | `g 1-9` | the link at that place |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

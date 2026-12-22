@@ -425,6 +425,26 @@ A [Toast](toast.md) can announce an event. Here a reminder sits over the agenda 
 :::
 
 
+<!-- actions: Calendar -->
+`Calendar`'s actions, remapped in `[keys.calendar]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `left` | `h`, `Left` | the day before |
+| `right` | `l`, `Right` | the day after |
+| `down` | `j`, `Down` | a week on, or the next event |
+| `up` | `k`, `Up` | a week back, or the event before |
+| `month-back` | `H` | a month back, a week in the week view |
+| `month-on` | `L` | a month on, a week in the week view |
+| `today` | `t` | today |
+| `month` | `m` | the month |
+| `week` | `w` | the week |
+| `agenda` | `a` | the agenda |
+| `view` | `v` | the next view |
+| `open` | `Enter` | open the event, or the day's events |
+| `close` | `Esc` | close what's open |
+<!-- /actions -->
+
 ## Mouse
 
 A click on a day picks it, and a click on an event opens it. The wheel scrolls a week at a time, and with `Shift` a month. Click `<<` and `>>` for the month before and after, and the view's chip to change view.

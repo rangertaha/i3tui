@@ -465,6 +465,14 @@ With vim keys:
 `v`, `V`, `:`, and `d` and `y` with a motion other than a whole line, aren't built yet.
 :::
 
+<!-- actions: Editor -->
+`Editor`'s actions, remapped in `[keys.editor]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `save` | `Ctrl-s` | save the file |
+<!-- /actions -->
+
 ## Mouse
 
 :::{admonition} Not built yet

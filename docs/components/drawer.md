@@ -55,6 +55,14 @@ Plus the [common options](../extend/contract.md#options-every-component-has).
 | `Esc` | slide it away |
 | `Tab` | the next focusable inside; past the last, the focus leaves and it slides away |
 
+<!-- actions: Drawer -->
+`Drawer`'s actions, remapped in `[keys.drawer]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `close` | `Esc` | slide it away |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

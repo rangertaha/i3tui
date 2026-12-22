@@ -282,6 +282,25 @@ These keys aren't built yet:
 | `:` | the command line, this component's commands first |
 :::
 
+<!-- actions: Markdown -->
+`Markdown`'s actions, remapped in `[keys.markdown]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | a line down |
+| `up` | `k`, `Up` | a line up |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the top |
+| `last` | `G`, `End` | the end |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Events
 
 :::{admonition} Not built yet

@@ -64,6 +64,20 @@ Longer than its room, it scrolls, the cursor kept in sight.
 
 A click picks the item under it; the wheel moves the cursor.
 
+<!-- actions: Menu -->
+`Menu`'s actions, remapped in `[keys.menu]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down` | the item below |
+| `prev` | `k`, `Up` | the item above |
+| `first` | `Home` | the first item |
+| `last` | `End`, `G` | the last item |
+| `pick` | `Enter`, `l`, `Right` | pick it, or open its menu |
+| `close` | `Esc`, `h`, `Left` | close it |
+| `letter` | `a-z` | pick the item with that letter underlined |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

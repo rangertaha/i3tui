@@ -257,6 +257,18 @@ These keys aren't built yet:
 | `$mod+Ctrl+u` | stop a full-screen timer early, its line not run |
 :::
 
+<!-- actions: Timer -->
+`Timer`'s actions, remapped in `[keys.timer]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `toggle` | `Space` | start or pause it |
+| `restart` | `r` | start it again |
+| `more` | `+`, `=` | more time, counting down |
+| `less` | `-` | less time, counting down |
+| `lap` | `l` | a lap, counting up |
+<!-- /actions -->
+
 ## Mouse
 
 A click pauses or resumes it. While it has focus, the wheel adds or takes off a minute.

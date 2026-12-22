@@ -186,6 +186,18 @@ Under a Navbar at `Xs`. The links are folded into `≡`, and the breadcrumb keep
 `:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
 :::
 
+<!-- actions: Breadcrumb -->
+`Breadcrumb`'s actions, remapped in `[keys.breadcrumb]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev` | `h`, `Left` | the item before, over the folded ones |
+| `next` | `l`, `Right` | the item after, over the folded ones |
+| `first` | `Home` | the first item |
+| `last` | `End`, `G` | the last item |
+| `go` | `Enter` | go to it |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

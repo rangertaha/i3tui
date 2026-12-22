@@ -307,6 +307,30 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 
 The cursor is held by its node's path, not its row, so it stays on its node as nodes above it open, close or are read again. If its node goes, the cursor stays at its place, on the row now there.
 
+<!-- actions: Tree -->
+`Tree`'s actions, remapped in `[keys.tree]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | the row below |
+| `up` | `k`, `Up` | the row above |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the first row |
+| `last` | `G`, `End` | the last row |
+| `open` | `l`, `Right` | open it, or step in |
+| `activate` | `Enter` | open it and pick it |
+| `close` | `h`, `Left` | close it, or go to its parent |
+| `fold` | `z`, `z a`, `z o`, `z c`, `z R`, `z M` | then a toggle, o open, c close, R open all read, M close all |
+| `reload` | `r` | read its children again |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

@@ -190,6 +190,17 @@ The steps of a wizard in a Modal. The current step is the filled number, and Bac
 `:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
 :::
 
+<!-- actions: Pagination -->
+`Pagination`'s actions, remapped in `[keys.pagination]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev` | `h`, `Left` | the page before |
+| `next` | `l`, `Right` | the page after |
+| `first` | `Home`, `g g` | the first page |
+| `last` | `End`, `G` | the last page |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

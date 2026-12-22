@@ -320,6 +320,18 @@ A click on a title opens or closes it.
 `/`, `n` and `N`, searching section titles and what's in them, and `:`, the command line with this component's commands first, aren't built yet.
 :::
 
+<!-- actions: Accordion -->
+`Accordion`'s actions, remapped in `[keys.accordion]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down` | the title below |
+| `prev` | `k`, `Up` | the title above |
+| `first` | `Home` | the first title |
+| `last` | `End`, `G` | the last title |
+| `toggle` | `Enter`, `Space` | open or close it |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

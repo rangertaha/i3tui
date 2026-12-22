@@ -498,6 +498,32 @@ The map beside the graph at `Lg`, and the arrow at the border for an edge that g
 `a`, `M`, `m`, `:` and `$mod+Shift+hjkl` aren't built yet.
 :::
 
+<!-- actions: Graph -->
+`Graph`'s actions, remapped in `[keys.graph]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `left` | `h`, `Left` | the node to the left |
+| `right` | `l`, `Right` | the node to the right |
+| `down` | `j`, `Down` | the node below |
+| `up` | `k`, `Up` | the node above |
+| `first` | `g g` | the first node |
+| `last` | `G` | the last node |
+| `pick` | `Enter` | pick the node |
+| `zoom-in` | `+` | bigger boxes |
+| `zoom-out` | `-` | smaller boxes |
+| `zoom` | `z` | the next zoom |
+| `running` | `r` | the next running node |
+| `pan-left` | `H` | scroll left |
+| `pan-right` | `L` | scroll right |
+| `pan-up` | `K` | scroll up |
+| `pan-down` | `J` | scroll down |
+| `search` | `/` | search the nodes |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Mouse
 
 A click puts the cursor on a node, and a second click on it picks it. The wheel scrolls up and down, and `Shift` with the wheel sideways.

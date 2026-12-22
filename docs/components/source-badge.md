@@ -48,6 +48,14 @@ The word is always there, so it reads with no colour.
 | `Enter`, `Space`, click | open the unit's [Unit detail](unit-detail.md) in a panel at the right |
 | `Esc` | close it |
 
+<!-- actions: SourceBadge -->
+`SourceBadge`'s actions, remapped in `[keys.sourcebadge]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `open` | `Enter`, `Space` | open or close the unit's detail |
+<!-- /actions -->
+
 ## Options
 
 | builder method | type | default | does |

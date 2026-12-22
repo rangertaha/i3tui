@@ -216,6 +216,14 @@ Inside a Form in a Modal, a warning sits above the fields it's about. At `Sm` th
 `?` on a focused alert, showing its keys and the whole message, and `:`, the command line with this component's commands first, come with the chrome and aren't built for components yet.
 :::
 
+<!-- actions: Alert -->
+`Alert`'s actions, remapped in `[keys.alert]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `dismiss` | `Esc`, `x` | dismiss it, when dismissible |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

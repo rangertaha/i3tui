@@ -531,6 +531,30 @@ At `Sm`, deleting a card asks first in a [Modal](modal.md) with a danger edge. T
 `e`, `a` and `:` aren't built yet.
 :::
 
+<!-- actions: Kanban -->
+`Kanban`'s actions, remapped in `[keys.kanban]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `left` | `h`, `Left` | the column to the left |
+| `right` | `l`, `Right` | the column to the right |
+| `down` | `j`, `Down` | the card below |
+| `up` | `k`, `Up` | the card above |
+| `first` | `g g` | the first card |
+| `last` | `G` | the last card |
+| `column` | `1-9` | the column at that place |
+| `open` | `Enter` | open the card |
+| `prev-card` | `[` | the card before, while one is open |
+| `next-card` | `]` | the card after, while one is open |
+| `close` | `Esc` | close the card, or clear the search |
+| `collapse` | `c` | fold or unfold the column |
+| `cancel` | `x` | stop the task |
+| `clear-done` | `X` | take the finished tasks off |
+| `search` | `/` | search the cards |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+<!-- /actions -->
+
 ## Mouse
 
 Click a card to move to it, and click it again to open it. Click a column header to collapse it. The wheel moves through the column you're on.

@@ -245,6 +245,14 @@ At `Xs` and tall, cards stack and each keeps its own title. Padding drops to zer
 `:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
 :::
 
+<!-- actions: Card -->
+`Card`'s actions, remapped in `[keys.card]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `press` | `Enter` | press it, when it has an on_press |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

@@ -253,6 +253,18 @@ A Select as the rows-per-page control under a Table and a Pagination, in a Card,
 
 Closed, `j` and `k` don't open it.
 
+<!-- actions: Select -->
+`Select`'s actions, remapped in `[keys.select]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `pick` | `Enter` | open the list, or pick the option |
+| `toggle` | `Space` | open the list, or tick the option |
+| `next` | `Down`, `Ctrl-n`, `j` | the option below |
+| `prev` | `Up`, `Ctrl-p`, `k` | the option above |
+| `close` | `Esc` | close the list |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

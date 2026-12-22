@@ -472,6 +472,16 @@ A code beside a [Terminal](terminal.md) in two tiled panes, at `Lg`. The shell s
 
 `/` isn't used, since the code holds one text and there's nothing to search. A button next to it, like `Copy`, is its own component with its own keys.
 
+<!-- actions: Qr -->
+`Qr`'s actions, remapped in `[keys.qr]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `copy` | `c` | copy what it holds |
+| `invert` | `v` | swap dark and light |
+| `reveal` | `r` | show it again |
+<!-- /actions -->
+
 ## Mouse
 
 A click copies the text, like `c`. The wheel does nothing.

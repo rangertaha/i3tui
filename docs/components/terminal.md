@@ -426,6 +426,32 @@ In visual mode the moving keys and `/` work the same, and the selection follows.
 :::
 
 
+<!-- actions: Terminal -->
+`Terminal`'s actions, remapped in `[keys.terminal]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `half-up` | `Ctrl-u` | half a screen up, in command mode |
+| `half-down` | `Ctrl-d` | half a screen down, in command mode |
+| `left` | `h`, `Left` | the cell before, in command mode |
+| `right` | `l`, `Right` | the cell after, in command mode |
+| `down` | `j`, `Down` | the line below, in command mode |
+| `up` | `k`, `Up` | the line above, in command mode |
+| `line-start` | `0`, `Home` | the line's start |
+| `line-end` | `$`, `End` | the line's end |
+| `word` | `w` | the next word |
+| `word-back` | `b` | the word before |
+| `top` | `g` | the top of the scrollback |
+| `bottom` | `G` | the bottom |
+| `visual` | `v` | select by character |
+| `visual-line` | `V` | select by line |
+| `copy` | `y` | copy the selection |
+| `search` | `/` | search the scrollback |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `back` | `i`, `Esc` | back to the program |
+<!-- /actions -->
+
 ## Mouse
 
 The wheel scrolls the scrollback. Typing goes back to the live screen.

@@ -451,6 +451,26 @@ These keys aren't built yet:
 | `$mod+Shift+h/j/k/l` | move it among its siblings, when it's draggable |
 :::
 
+<!-- actions: Ladder -->
+`Ladder`'s actions, remapped in `[keys.ladder]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | the price below |
+| `up` | `k`, `Up` | the price above |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `first` | `g g` | the top price |
+| `last` | `G` | the bottom price |
+| `centre` | `c` | back to the middle, following it |
+| `buy` | `b` | buy at the price |
+| `sell` | `s` | sell at the price |
+| `cancel` | `x` | cancel my orders at the price |
+| `more` | `+`, `=` | a lot more |
+| `less` | `-` | a lot less |
+| `pick` | `Enter` | pick the price |
+<!-- /actions -->
+
 ## Mouse
 
 A click on the bid side of a price buys there, on the ask side sells there. A click on one of your own orders selects it, so `x` cancels it. The wheel scrolls and stops following, and a click on `FREE` centres it again.

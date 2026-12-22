@@ -264,6 +264,30 @@ No clipboard reaches a component, so `y` and `Y` hand what they copied to `.on_c
 
 The cursor is held by its line's path, so it stays on its key as containers above it open and close.
 
+<!-- actions: Inspector -->
+`Inspector`'s actions, remapped in `[keys.inspector]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | the line below |
+| `up` | `k`, `Up` | the line above |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the first line |
+| `last` | `G`, `End` | the last line |
+| `open` | `l`, `Right`, `Enter` | open it, or step in |
+| `close` | `h`, `Left` | close it, or go to its parent |
+| `fold` | `z`, `z a`, `z o`, `z c`, `z R`, `z M` | then a toggle, o open, c close, R open all, M close all |
+| `copy` | `y` | copy the value |
+| `copy-path` | `Y` | copy its path |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

@@ -529,6 +529,35 @@ These keys aren't built yet:
 | `$mod+Shift+hjkl` | move the diff, when it's draggable |
 :::
 
+<!-- actions: Diff -->
+`Diff`'s actions, remapped in `[keys.diff]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | the row below |
+| `up` | `k`, `Up` | the row above |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the first row |
+| `last` | `G`, `End` | the last row |
+| `left` | `h`, `Left` | scroll left |
+| `right` | `l`, `Right` | scroll right |
+| `forward` | `]`, `] c`, `] f` | then c the next change, f the next file |
+| `back` | `[`, `[ c`, `[ f` | then c the change before, f the file before |
+| `fold` | `z`, `z a`, `z o`, `z c`, `z R`, `z M` | then a toggle, o open, c fold the hunk, R open all, M fold all |
+| `layout` | `s` | split or unified |
+| `whitespace` | `i` | ignore whitespace or not |
+| `files` | `f` | show or hide the file strip |
+| `copy` | `y` | copy the hunk |
+| `pick` | `Enter` | pick the line |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Mouse
 
 A click puts the cursor on a line, a double click picks it. Click a hunk's shaded row to fold or open it. The wheel scrolls, `Shift` with the wheel goes sideways, and a split's two sides move together.

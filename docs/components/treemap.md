@@ -458,6 +458,26 @@ These keys aren't built yet:
 | `$mod+Shift+h/j/k/l` | move it among its siblings, when it's draggable |
 :::
 
+<!-- actions: Treemap -->
+`Treemap`'s actions, remapped in `[keys.treemap]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `left` | `h` | the tile to the left |
+| `down` | `j` | the tile below |
+| `up` | `k` | the tile above |
+| `right` | `l` | the tile to the right |
+| `first` | `g g` | the first tile |
+| `smallest` | `G` | the smallest tile |
+| `pick` | `Enter` | pick the tile |
+| `drill` | `d` | into the tile's group |
+| `up-level` | `u`, `Backspace` | back out of the group |
+| `search` | `/` | search the tiles |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Mouse
 
 Pointing at a tile selects it and shows it in the bar. A click picks it, and a click on a group's name or an `N more` tile drills in. A right click goes up.

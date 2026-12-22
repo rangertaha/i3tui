@@ -234,6 +234,26 @@ A Form at `Xs`. The buttons sit side by side under the fields, and wrap if the f
 `:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
 :::
 
+<!-- actions: Button -->
+`Button`'s actions, remapped in `[keys.button]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `press` | `Enter`, `Space` | press it |
+<!-- /actions -->
+
+<!-- actions: ButtonGroup -->
+`ButtonGroup`'s actions, remapped in `[keys.buttongroup]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev` | `h`, `Left` | the button before |
+| `next` | `l`, `Right` | the button after |
+| `first` | `Home` | the first button |
+| `last` | `End`, `G` | the last button |
+| `choose` | `Enter`, `Space` | choose it |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

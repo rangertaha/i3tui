@@ -395,6 +395,28 @@ Hotkeys are in the table under [Hotkeys](#hotkeys). Besides those:
 `$mod+a`, `:` and `$mod+Shift+h/j/k/l` aren't built yet.
 :::
 
+<!-- actions: OrderTicket -->
+`OrderTicket`'s actions, remapped in `[keys.orderticket]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `send` | `Ctrl-s` | send the order |
+| `enter` | `Enter` | edit, change or send the field |
+| `close` | `Esc` | stop editing, or clear the ticket |
+| `buy` | `b` | buy |
+| `sell` | `s` | sell |
+| `market` | `m` | a market order |
+| `limit` | `l` | a limit order |
+| `stop` | `t` | a stop order |
+| `more` | `+` | more |
+| `less` | `-` | less |
+| `next` | `j`, `Down` | the field below |
+| `prev` | `k`, `Up` | the field above |
+| `left` | `h`, `Left` | the choice to the left |
+| `right` | `Right` | the choice to the right |
+| `flip` | `Space` | the other side, on the side field |
+<!-- /actions -->
+
 ## Mouse
 
 Click a side or a type to choose it, `-` and `+` to step the quantity, a field to type in it, and the button to send. While the ticket has focus, the wheel over the quantity steps a lot, and over the price steps a tick. Without focus the wheel scrolls the page.

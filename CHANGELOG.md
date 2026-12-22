@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Each component's page lists its actions: the keys of each and the `[keys.<kind>]` table that remaps them, kept as its `KEYS` has them by a test (`UPDATE_DOCS=1` writes them).
 - Switch's keys remap under `[keys.switch]`, where they went under `[keys.check]`; the built-in editor's under `[keys.editor]`, where they went under `[keys.builtin]`.
 - Tiling: the whole tiling as a component, drawn where a tree puts it (beside a sidebar, in a tab), taking keys while focused and the mouse over it, its effects passed to `on_effect`. Example `tiling-beside`.
 - Command line: drawn as components, its completions a List and its line typed in a component that holds the cursor; a click on a completion runs it, the wheel scrolls them.

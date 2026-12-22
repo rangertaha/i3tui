@@ -274,6 +274,23 @@ The cursor is held by its span's key, so it stays on its span as the spans are s
 `:`, the command line with this component's commands first, isn't built yet.
 :::
 
+<!-- actions: Timeline -->
+`Timeline`'s actions, remapped in `[keys.timeline]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down` | the span below |
+| `prev` | `k`, `Up` | the span above |
+| `pan-back` | `h` | pan back in time |
+| `pan-on` | `l` | pan on in time |
+| `zoom-in` | `+`, `=` | zoom in |
+| `zoom-out` | `-` | zoom out |
+| `search` | `/` | search the spans |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

@@ -335,6 +335,32 @@ The filter panel isn't built yet: the level toggles and the text filter in an [O
 `:`, the command line with this component's commands first, isn't built yet.
 :::
 
+<!-- actions: LogView -->
+`LogView`'s actions, remapped in `[keys.logview]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | the line below |
+| `up` | `k`, `Up` | the line above, and stop following |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up, and stop following |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up, and stop following |
+| `first` | `Home`, `g g` | the first line |
+| `last` | `G`, `End` | the last line |
+| `follow` | `f` | follow new lines or not |
+| `errors` | `e` | show errors or not |
+| `warnings` | `w` | show warnings or not |
+| `info` | `i` | show info or not |
+| `debug` | `d` | show debug or not |
+| `trace` | `t` | show trace or not |
+| `pick` | `Enter` | pick the line |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match |
+| `prev-match` | `N` | the match before |
+| `clear` | `Esc` | show every level and clear the search |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

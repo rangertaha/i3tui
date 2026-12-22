@@ -182,6 +182,19 @@ A range that sets the window of a Sparks chart in a Card, at `Md`.
 `:`, the command line, isn't built yet. A click on the track or a drag moves the knob there, and the wheel steps it.
 :::
 
+<!-- actions: Range -->
+`Range`'s actions, remapped in `[keys.range]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `less` | `h`, `Left` | a step down |
+| `more` | `l`, `Right` | a step up |
+| `less-10` | `PageDown` | ten steps down |
+| `more-10` | `PageUp` | ten steps up |
+| `least` | `Home` | the least |
+| `most` | `End`, `G` | the most |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

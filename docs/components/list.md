@@ -542,6 +542,32 @@ In a level:
 
 The cursor is held by its row's key, so it stays on its row as rows come, go or are sorted. If its row goes, the cursor stays at its place, on the row now there.
 
+<!-- actions: List -->
+`List`'s actions, remapped in `[keys.list]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down` | the row below |
+| `prev` | `k`, `Up` | the row above |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the first row |
+| `last` | `End`, `G` | the last row |
+| `count` | `1-9` | a count before a move |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match, searching |
+| `prev-match` | `N` | the match before, searching |
+| `clear` | `Esc` | clear the search or the filter |
+| `sort` | `s` | the next sort |
+| `pick` | `Enter` | pick the row, or open its level |
+| `back` | `h`, `Esc` | back out of an open level |
+| `choose` | `Space` | tick the row, when several can be |
+| `actions` | `a` | the row's actions |
+| `menu` | `m` | the menu |
+<!-- /actions -->
+
 ## Mouse
 
 - A click on a row moves the cursor there, picks it and opens its fields. A double click does nothing more.

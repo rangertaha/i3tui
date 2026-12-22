@@ -854,6 +854,35 @@ These keys aren't built yet:
 | `:` | the command line |
 :::
 
+<!-- actions: StreamTable -->
+`StreamTable`'s actions, remapped in `[keys.streamtable]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down` | the row below |
+| `prev` | `k`, `Up` | the row above |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the first row |
+| `last` | `End`, `G` | the last row |
+| `count` | `1-9` | a count before a move |
+| `search` | `/` | search |
+| `next-match` | `n` | the next match, searching |
+| `prev-match` | `N` | the match before, searching |
+| `clear` | `Esc` | clear the search or the filter |
+| `sort` | `s` | the next sort |
+| `resort` | `S` | sort again now |
+| `left` | `h`, `Left` | the column before |
+| `right` | `l`, `Right` | the column after |
+| `copy` | `Ctrl-c` | copy the cell |
+| `pick` | `Enter` | pick the row, fold a group, or sort by a heading |
+| `choose` | `Space` | tick the row, when several can be |
+| `actions` | `a` | the row's actions |
+| `menu` | `m` | the menu |
+<!-- /actions -->
+
 ## Mouse
 
 Click a heading to sort by it, a row to move to it, a double click to pick it, and a group's line to open or close it. Right-click the headings for the menu and a row for its actions. The wheel scrolls.

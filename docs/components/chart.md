@@ -287,6 +287,21 @@ Below `Sm` the axes' labels drop, the title and the times under the axis, and th
 | `0` | all of it, no cursor |
 | `b` | lines or bars |
 
+<!-- actions: Chart -->
+`Chart`'s actions, remapped in `[keys.chart]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev` | `h` | the point before |
+| `next` | `l` | the point after |
+| `zoom-in` | `+`, `=` | zoom in |
+| `zoom-out` | `-` | zoom out |
+| `pan-back` | `H` | pan back in time |
+| `pan-on` | `L` | pan on in time |
+| `reset` | `0` | back to the whole series |
+| `bars` | `b` | switch between line and bars |
+<!-- /actions -->
+
 ## Events
 
 :::{admonition} Not built yet

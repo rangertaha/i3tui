@@ -248,6 +248,38 @@ Counts on a tab, like `Inbox  I:12` above, aren't built yet: a tab's label is te
 `:`, the command line with this component's commands first, comes with the chrome and isn't built for components yet.
 :::
 
+<!-- actions: Nav -->
+`Nav`'s actions, remapped in `[keys.nav]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev` | `h`, `Left` | the tab before, tabs in a row |
+| `next` | `l`, `Right` | the tab after, tabs in a row |
+| `up` | `k`, `Up` | the tab above, tabs down the side |
+| `down` | `j`, `Down` | the tab below, tabs down the side |
+| `first` | `Home` | the first tab |
+| `last` | `End`, `G` | the last tab |
+| `next-tab` | `Ctrl-PageDown`, `g t` | the next tab, from inside it |
+| `prev-tab` | `Ctrl-PageUp`, `g T` | the tab before, from inside it |
+| `pick` | `1-9` | the tab at that place |
+<!-- /actions -->
+
+<!-- actions: Tabs -->
+`Tabs`'s actions, remapped in `[keys.tabs]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev` | `h`, `Left` | the tab before, tabs in a row |
+| `next` | `l`, `Right` | the tab after, tabs in a row |
+| `up` | `k`, `Up` | the tab above, tabs down the side |
+| `down` | `j`, `Down` | the tab below, tabs down the side |
+| `first` | `Home` | the first tab |
+| `last` | `End`, `G` | the last tab |
+| `next-tab` | `Ctrl-PageDown`, `g t` | the next tab, from inside it |
+| `prev-tab` | `Ctrl-PageUp`, `g T` | the tab before, from inside it |
+| `pick` | `1-9` | the tab at that place |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

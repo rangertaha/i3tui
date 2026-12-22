@@ -355,6 +355,27 @@ A range picker beside a Table in a Card, at `Md`. The table keeps the jobs insid
 `i`, typing a date, and `:`, the command line, aren't built yet. `PageUp` and `PageDown` turn the month too, and in the time face digits set the time, `1425` for 14:25.
 :::
 
+<!-- actions: DatePicker -->
+`DatePicker`'s actions, remapped in `[keys.datepicker]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `pick` | `Enter` | open it, or pick the day |
+| `range-pick` | `Space` | open it, or pick an end of the range |
+| `left` | `h`, `Left` | the day before, a month on the months |
+| `right` | `l`, `Right` | the day after, a month on the months |
+| `up` | `k`, `Up` | a week back, four months on the months |
+| `down` | `j`, `Down` | a week on, four months on the months |
+| `back` | `H`, `PageUp` | a month back, a year on the months |
+| `on` | `L`, `PageDown` | a month on, a year on the months |
+| `today` | `t` | today |
+| `months` | `m` | pick by month |
+| `last-day` | `d` | the last day, as a range |
+| `last-week` | `w` | the last week, as a range |
+| `last-month` | `M` | the last 30 days, as a range |
+| `close` | `Esc` | close it, or drop the range's start |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

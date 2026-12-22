@@ -108,6 +108,26 @@ The sort, the filters and the search are the source's to do: the table asks for 
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
 
+<!-- actions: DataTable -->
+`DataTable`'s actions, remapped in `[keys.datatable]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `next` | `j`, `Down` | the row below |
+| `prev` | `k`, `Up` | the row above |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g` | the first row |
+| `last` | `End`, `G` | the last row |
+| `left` | `h`, `Left` | the column before |
+| `right` | `l`, `Right` | the column after |
+| `sort` | `s` | sort by the column |
+| `search` | `/` | search |
+| `filter` | `f` | filter the column |
+| `clear` | `F` | clear the search and filters |
+| `pick` | `Enter` | pick the row |
+<!-- /actions -->
+
 ## Mouse
 
 | does | what |

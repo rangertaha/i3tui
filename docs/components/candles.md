@@ -274,6 +274,17 @@ The cursor is held by its candle's time, so it stays on its candle as new ones c
 `:`, the command line with this component's commands first, isn't built yet.
 :::
 
+<!-- actions: Candles -->
+`Candles`'s actions, remapped in `[keys.candles]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `prev` | `h`, `Left` | the bar before |
+| `next` | `l`, `Right` | the bar after, or the newest |
+| `zoom-in` | `+`, `=` | wider bars |
+| `zoom-out` | `-` | narrower bars |
+<!-- /actions -->
+
 ## Events
 
 | callback | gets | when |

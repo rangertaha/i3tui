@@ -1006,6 +1006,37 @@ Folder lays its tiles two wide, running down.
 `:`, the command line with completion, isn't built yet.
 :::
 
+<!-- actions: FileBrowser -->
+`FileBrowser`'s actions, remapped in `[keys.filebrowser]` (see [Keys](../customize/app-config.md#keys)):
+
+| action | keys | does |
+|---|---|---|
+| `down` | `j`, `Down` | the entry below |
+| `up` | `k`, `Up` | the entry above |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown` | a page down |
+| `page-up` | `PageUp` | a page up |
+| `first` | `Home`, `g g` | the first entry |
+| `last` | `G`, `End` | the last entry |
+| `open` | `Enter` | open it |
+| `right` | `l`, `Right` | open it, or the next column |
+| `left` | `h`, `Left` | close it, or go up |
+| `parent` | `Backspace` | the folder above |
+| `toggle` | `Space` | open or close a folder |
+| `view` | `v` | the next view |
+| `navigator` | `1` | the navigator view |
+| `columns` | `2` | the columns view |
+| `list` | `3` | the list view |
+| `tree` | `4` | the tree view |
+| `tiles` | `5` | the folder view, in tiles |
+| `sort` | `s` | sort by the next field, in the list |
+| `hidden` | `z`, `z h` | then h show hidden files or not |
+| `reload` | `r` | read the folder again |
+| `search` | `/` | find by name, or type a path |
+| `clear` | `Esc` | clear the search |
+<!-- /actions -->
+
 ## Opening files
 
 The browser doesn't show files. It says which file you picked and leaves the showing to others, like a [File viewer](file-viewer.md) or your own handler:
