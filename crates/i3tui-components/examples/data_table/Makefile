@@ -8,6 +8,8 @@ C        := $(notdir $(CURDIR))
 ROOT     := ../../../..
 EXAMPLES := $(basename $(wildcard *.rs))
 SHELL    := bash
+# The rest example needs RestSource.
+FEATURES := --features rest
 
 .DEFAULT_GOAL := help
 .PHONY: help menu list test check screenshots $(EXAMPLES)
@@ -24,13 +26,13 @@ help: ## Show this help
 ##@ Run
 
 menu: ## Pick examples from a list and run them one after another
-	@cd $(ROOT) && cargo build -q -p i3tui-components $(addprefix --example $(C)-,$(EXAMPLES))
+	@cd $(ROOT) && cargo build -q -p i3tui-components $(FEATURES) $(addprefix --example $(C)-,$(EXAMPLES))
 	@while true; do \
 		echo; echo "$(C) examples: $(EXAMPLES)"; \
 		read -r -p "run which (Enter quits)? " pick || break; \
 		[ -z "$$pick" ] && break; \
 		if [[ " $(EXAMPLES) " == *" $$pick "* ]]; then \
-			(cd $(ROOT) && cargo run -q -p i3tui-components --example $(C)-$$pick); \
+			(cd $(ROOT) && cargo run -q -p i3tui-components $(FEATURES) --example $(C)-$$pick); \
 		else echo "no example $$pick"; fi; \
 	done
 
@@ -38,7 +40,7 @@ list: ## Names of the examples in this folder
 	@echo $(EXAMPLES)
 
 $(EXAMPLES):
-	cd $(ROOT) && cargo run -q -p i3tui-components --example $(C)-$@
+	cd $(ROOT) && cargo run -q -p i3tui-components $(FEATURES) --example $(C)-$@
 
 ##@ Check
 

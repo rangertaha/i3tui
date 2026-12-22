@@ -59,6 +59,63 @@ A `Column::time` value is a number of milliseconds since 1970, or text such as `
 
 An error is a short message: the table shows it in place of the rows that page would have held. `MemorySource` keeps rows in memory and answers as a service would, for tests, examples and sets small enough to hold. It orders only as far as the pages asked for: the first screen of a new sort costs about one pass over the rows, and `G` one more, not a sort of them all.
 
+`RestSource` asks a REST service for them: see [Over HTTP](#over-http).
+
+## Over HTTP
+
+`RestSource` is a source that asks a REST service, a request each call, on the table's own thread. It's behind the `rest` feature of `i3tui-components` (and of `i3tui`); `rest-tls` adds HTTPS.
+
+```rust
+# use i3tui::components::{Column, DataTable, RestApi, RestSource};
+# use std::time::Duration;
+# let _: i3tui::kernel::Element =
+DataTable::new(
+    [Column::new("Order").key("key"), Column::new("City"), Column::number("Total")],
+    RestSource::new("http://localhost:8080/api")
+        .api(RestApi::default().path("/orders").search_param("search"))
+        .timeout(Duration::from_secs(5)),
+)
+.editable(true)
+# .into();
+```
+
+It asks by this contract, the path and the parameter names as `RestApi` sets them:
+
+| request | answer |
+|---|---|
+| `GET /rows?sort=&dir=&q=&f.<col>=&offset=&limit=` | `{"rows": [...], "total": N}` |
+| `PATCH /rows/{key}`, the changed fields as a JSON object | the row as saved |
+| `POST /rows`, the row | the row as added, keyed |
+| `DELETE /rows/{key}` | anything, with a `2xx` status |
+
+`sort` and `dir` (`asc` or `desc`) are sent only when there's a sort, `q` only when there's a search, and each filter as `f.` and its column's key, `f.city=lis`. `offset` and `limit` always are. Names and values are percent-encoded, a key in a path too.
+
+An answer with a status of 400 or more is an error, shown as its status and the body's `error` or `message` field, or else its first line: `422 stock can't be below zero`. A service that can't be reached says `can't reach the service:` and why.
+
+| builder method | default | does |
+|---|---|---|
+| `RestSource::new(base)` |  | the service's URL, with a path of its own or not |
+| `.api(api)` | `RestApi::default()` | the rows' path and the parameter names, as below |
+| `.path(p)` | `/rows` | the rows' path alone |
+| `.timeout(d)` | 10 s | how long a request may take |
+| `RestApi::path(p)` | `/rows` | the rows' path; a row's is this and its key |
+| `.sort_param(n)`, `.dir_param(n)` | `sort`, `dir` | the sort's column and way |
+| `.search_param(n)` | `q` | the search |
+| `.filter_prefix(p)` | `f.` | before a filtered column's key; empty makes every other parameter a filter |
+| `.offset_param(n)`, `.limit_param(n)` | `offset`, `limit` | the window |
+
+### Serving one
+
+The `i3tui-serve` crate turns any `DataSource` into exactly that service, so a table can show rows another process keeps. `serve(addr, source)` serves until the listener fails; `Server` binds first, says the port a port 0 got, and stops. See [A REST service](../extend/serve.md).
+
+```rust,no_run
+# use i3tui::components::MemorySource;
+# use serde_json::json;
+let rows = MemorySource::new([json!({"key": "1", "name": "Ada"})]);
+i3tui_serve::serve("127.0.0.1:8080", rows)?;
+# Ok::<(), std::io::Error>(())
+```
+
 ## Examples
 
 ### million
@@ -78,6 +135,12 @@ An error is a short message: the table shows it in place of the rows that page w
 `DataTable` over a slow service: each answer takes 400 ms, as over a bad network. Rows show as `…` until their page is in; hold `j` or `PgDn` to run ahead of it. Sort with `s` and the rows you had stay, dimmed, until the new order comes.
 
 `make preview C=data_table E=slow`, or `make slow` in `crates/i3tui-components/examples/data_table/`.
+
+### rest
+
+`DataTable` over HTTP: `i3tui-serve` serves a thousand parts from memory on a free local port, on a thread of its own, and the table asks it through a `RestSource`. Sorting, filtering, searching and edits all go over the socket; stock below zero is refused, and the line under the rows says `422` and why.
+
+`make rest` in `crates/i3tui-components/examples/data_table/`, or `cargo run -p i3tui-components --features rest --example data_table-rest`.
 
 ## Options
 

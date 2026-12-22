@@ -53,6 +53,9 @@ i3tui-config.workspace = true
 portable-pty = { workspace = true, optional = true }
 # The pipe a program run as root through sudo gets its password from.
 rustix = { workspace = true, optional = true, features = ["fs"] }
+# A DataTable's rows from a REST service, plain HTTP; `rest-tls` adds
+# HTTPS.
+ureq = { workspace = true, optional = true }
 
 [features]
 default = ["terminal"]
@@ -65,6 +68,10 @@ terminal = ["dep:portable-pty", "dep:rustix", "i3tui-runtime/pty"]
 # Pictures: the Image component, and images in the file viewer and the
 # file browser's preview.
 images = ["i3tui-content/images"]
+# `RestSource`: a DataTable's rows from a REST service, over HTTP.
+rest = ["dep:ureq"]
+# The same over HTTPS too, by rustls.
+rest-tls = ["rest", "ureq/rustls"]
 
 [dev-dependencies]
 # The kernel's test kit: a headless app and the checks after each step.
@@ -75,6 +82,8 @@ proptest.workspace = true
 tempfile.workspace = true
 # Runs a component's example on its own, full screen, with no tiling.
 i3tui-app.workspace = true
+# The REST service the data table's rest example asks.
+i3tui-serve.workspace = true
 
 # Each component's examples, examples/NAME/WHICH.rs, run with
 # make preview C=NAME E=WHICH.
@@ -118,6 +127,11 @@ path = "examples/data_table/edit.rs"
 [[example]]
 name = "data_table-slow"
 path = "examples/data_table/slow.rs"
+
+[[example]]
+name = "data_table-rest"
+path = "examples/data_table/rest.rs"
+required-features = ["rest"]
 
 [[example]]
 name = "breadcrumb-folded"

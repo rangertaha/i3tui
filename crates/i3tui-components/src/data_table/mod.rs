@@ -5,10 +5,16 @@
 
 mod cache;
 mod edit;
+pub mod rest;
+#[cfg(feature = "rest")]
+mod rest_source;
 mod source;
 mod view;
 mod worker;
 
+pub use rest::RestApi;
+#[cfg(feature = "rest")]
+pub use rest_source::RestSource;
 pub use source::{DataSource, MemorySource, Page, Query};
 
 use std::fmt::Write as _;
@@ -89,7 +95,11 @@ impl DataTable {
         KeyAction::new("copy", &["y", "Ctrl-c"], "copy the cell"),
         KeyAction::new("copy-row", &["Y"], "copy the row, tabs between its cells"),
         KeyAction::new("undo", &["Ctrl-z"], "take back the last change"),
-        KeyAction::new("fill-down", &["Ctrl-d"], "fill the selection down, when editable"),
+        KeyAction::new(
+            "fill-down",
+            &["Ctrl-d"],
+            "fill the selection down, when editable",
+        ),
         KeyAction::new("add", &["o"], "add a row, when editable"),
         KeyAction::new(
             "delete",

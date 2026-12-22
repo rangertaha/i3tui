@@ -112,7 +112,9 @@ pub use candles::{Candles, Ohlc};
 pub use card::{Border, Card};
 pub use chart::{Chart, ChartKind, Series};
 pub use check::{Check, Radio, Switch};
-pub use data_table::{DataSource, DataTable, MemorySource, Page, Query};
+#[cfg(feature = "rest")]
+pub use data_table::RestSource;
+pub use data_table::{DataSource, DataTable, MemorySource, Page, Query, RestApi, rest};
 pub use date_picker::{Date, DatePicker, DateTime, Day, Days, today};
 pub use diff::{Diff, FoldChanged, HunkSelected, Layout, LayoutChanged, LinePicked, Side};
 pub use drawer::Drawer;

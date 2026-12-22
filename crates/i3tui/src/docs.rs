@@ -100,6 +100,7 @@ pages! {
     extend_layout => "extend/layout.md",
     extend_live_data => "extend/live-data.md",
     extend_module => "extend/module.md",
+    extend_serve => "extend/serve.md",
     extend_simulators => "extend/simulators.md",
     fdc3_agent => "fdc3/agent.md",
     fdc3_components => "fdc3/components.md",

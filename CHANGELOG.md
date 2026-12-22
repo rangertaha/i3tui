@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- DataTable: `RestSource` (feature `rest`, HTTPS with `rest-tls`) asks a REST service for its rows, `GET /rows` with the sort, filters, search and window, `PATCH`, `POST` and `DELETE` for edits; an error is its status and the service's word on it. The new `i3tui-serve` crate serves any `DataSource` by the same contract, read from one place, `i3tui_components::rest`. Example `data_table-rest`.
 - DataTable: Shift and the arrows select a block of cells: `y` copies it as tab-separated lines, a paste starts at its top left, `Ctrl+D` fills it down and Delete empties it, each one undo step.
 - DataTable: `o` adds a row and `D` or Delete deletes one, asked first; both are fetched again and taken back by `Ctrl+Z`. A note under the rows now sits beside where you are, not in its place.
 - DataTable: `y` and `Ctrl+C` copy the cell, `Y` the row as tab-separated text; a paste fills cells from the cursor's, a row saved at a time; `Ctrl+Z` and `Ctrl+Y` undo and redo saved changes. `on_copy` too.

@@ -39,6 +39,8 @@ fdc3 = ["dep:i3tui-fdc3"]
 instrument = ["i3tui-kernel/instrument"]
 highlight = ["components", "i3tui-components/highlight"]
 images = ["components", "i3tui-components/images"]
+rest = ["components", "i3tui-components/rest"]
+rest-tls = ["rest", "i3tui-components/rest-tls"]
 
 [lints]
 workspace = true
@@ -56,6 +58,10 @@ serde.workspace = true
 tokio.workspace = true
 # The simulators page registers them.
 i3tui-sims.workspace = true
+# The data table's and the REST service's pages: a RestSource and the
+# server it asks.
+i3tui-components = { workspace = true, features = ["rest"] }
+i3tui-serve.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
