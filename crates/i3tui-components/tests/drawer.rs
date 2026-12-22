@@ -370,3 +370,65 @@ fn pushing_squeezes_the_content_beside_it() {
         "under the panel at {over:?}:\n{screen}"
     );
 }
+
+/// Given cells, it covers that many, whatever its share; never more
+/// than its area.
+#[test]
+fn given_cells_it_covers_that_many() {
+    let at = |cells: u16| {
+        let drawer = Drawer::new(Text::new("PANEL"))
+            .over(Text::new("under"))
+            .cells(cells)
+            .bare(true)
+            .open(true);
+        let mut t = app(drawer, 40, 3);
+        t.frame();
+        column_of(&t, 0, "PANEL")
+    };
+    assert_eq!(at(10), Some(30));
+    assert_eq!(at(25), Some(15));
+    assert_eq!(at(99), Some(0), "held to its area");
+}
+
+/// Bare, it draws no frame nor title: what's in it starts at its edge.
+#[test]
+fn bare_it_draws_no_frame() {
+    let framed = Drawer::new(Text::new("PANEL")).share(50).open(true);
+    let mut t = app(framed, 40, 4);
+    t.frame();
+    assert_eq!(rows_with(&t, "PANEL"), [1], "framed: {}", t.screen());
+    let bare = Drawer::new(Text::new("PANEL"))
+        .title("Title")
+        .share(50)
+        .bare(true)
+        .open(true);
+    let mut t = app(bare, 40, 4);
+    t.frame();
+    assert_eq!(column_of(&t, 1, "PANEL"), Some(20), "{}", t.screen());
+    assert!(!t.screen().contains('│'), "{}", t.screen());
+}
+
+/// Passive, it leaves the focus and the clicks where they are: a click
+/// on the content reaches it, and the drawer stays.
+#[test]
+fn passive_it_leaves_the_clicks_and_the_focus_where_they_are() {
+    let pressed = Rc::new(RefCell::new(0));
+    let closes = Rc::new(RefCell::new(0));
+    let count = Rc::clone(&closes);
+    let drawer = Drawer::new(Text::new("PANEL"))
+        .over(under(&pressed))
+        .share(50)
+        .passive(true)
+        .open(true)
+        .on_close(move || *count.borrow_mut() += 1);
+    let mut t = app(drawer, 40, 6);
+    t.frame();
+    let Some(x) = column_of(&t, 0, "Under") else {
+        panic!("{}", t.screen())
+    };
+    t.click(x + 1, 0);
+    t.frame();
+    assert_eq!(*pressed.borrow(), 1, "the click reached the content");
+    assert_eq!(*closes.borrow(), 0, "and it stayed");
+    assert!(t.screen().contains("PANEL"));
+}

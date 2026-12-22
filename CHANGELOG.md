@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Drawer: `.cells(n)` for an exact size, `.passive(true)` to leave the focus and clicks to the content, `.bare(true)` for no frame.
 - `Manager::set_keymap`: an app's key remaps reach the components in tiling panes, those open and those opened after (the tiles `Component` trait gains `set_keymap`).
 - Each component's page lists its actions: the keys of each and the `[keys.<kind>]` table that remaps them, kept as its `KEYS` has them by a test (`UPDATE_DOCS=1` writes them).
 - Switch's keys remap under `[keys.switch]`, where they went under `[keys.check]`; the built-in editor's under `[keys.editor]`, where they went under `[keys.builtin]`.

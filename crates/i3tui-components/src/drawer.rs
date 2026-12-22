@@ -16,6 +16,8 @@ pub struct Drawer {
     common: Common,
 }
 
+// One flag for each way it can be drawn and held.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, PartialEq)]
 struct Props {
     panel: Slot,
@@ -23,8 +25,11 @@ struct Props {
     title: Option<String>,
     edge: Edge,
     share: u16,
+    cells: Option<u16>,
     open: bool,
     push: bool,
+    passive: bool,
+    bare: bool,
     on_close: Option<Callback<()>>,
     report: Reporter,
 }
@@ -43,8 +48,11 @@ impl Drawer {
                 title: None,
                 edge: Edge::Right,
                 share: 40,
+                cells: None,
                 open: false,
                 push: false,
+                passive: false,
+                bare: false,
                 on_close: None,
                 report: Reporter::default(),
             },
@@ -80,6 +88,31 @@ impl Drawer {
     #[must_use]
     pub fn share(mut self, percent: u16) -> Self {
         self.props.share = percent.clamp(1, 100);
+        self
+    }
+
+    /// How many cells it covers open, in place of a share: across from
+    /// the left or right, down from the top or bottom. Never more than
+    /// its area.
+    #[must_use]
+    pub const fn cells(mut self, cells: u16) -> Self {
+        self.props.cells = Some(cells);
+        self
+    }
+
+    /// Leaves the focus and the clicks where they are: it takes neither,
+    /// nor covers the content, so what's beside it keeps its keys and its
+    /// clicks, and closes it itself. A List's levels slide in so.
+    #[must_use]
+    pub const fn passive(mut self, passive: bool) -> Self {
+        self.props.passive = passive;
+        self
+    }
+
+    /// No frame nor title of its own: what's in it draws its own.
+    #[must_use]
+    pub const fn bare(mut self, bare: bool) -> Self {
+        self.props.bare = bare;
         self
     }
 
@@ -191,7 +224,9 @@ mod imp {
                 Edge::Left | Edge::Right => area.width,
                 Edge::Top | Edge::Bottom => area.height,
             };
-            let full = share_of(along, p.share);
+            let full = p
+                .cells
+                .map_or_else(|| share_of(along, p.share), |cells| cells.min(along));
             let cells = match since {
                 Some(since) => shown(open, full, now.saturating_sub(since)),
                 None if open => full,
@@ -219,22 +254,37 @@ mod imp {
                 }
                 Handled::Yes
             });
-            let held = element(
-                Panel,
-                PanelProps {
-                    body: p.panel.clone(),
-                    title: p.title.clone(),
-                    open: p.open,
-                    close: Closer(Rc::clone(&close)),
-                    heard,
-                    report: p.report.clone(),
-                },
-            );
-            let framed = panel(&skin, skin.glow(), held);
+            let framed: Element = if p.passive {
+                // Its title and body, with none of the panel's focus.
+                let mut rows: Vec<Element> = Vec::new();
+                if let Some(title) = &p.title {
+                    let style = skin.ink(skin.glow()).patch(bold());
+                    rows.push(Strip::new().fit(title.clone(), style).into());
+                }
+                rows.extend(p.panel.iter().map(|el| el.hint(Grow)));
+                Column::of(rows)
+            } else {
+                element(
+                    Panel,
+                    PanelProps {
+                        body: p.panel.clone(),
+                        title: p.title.clone(),
+                        open: p.open,
+                        close: Closer(Rc::clone(&close)),
+                        heard,
+                        report: p.report.clone(),
+                    },
+                )
+            };
+            let framed = if p.bare {
+                framed
+            } else {
+                panel(&skin, skin.glow(), framed)
+            };
             Element::from(Stack::new().child(under).child(cover).child(framed)).layout(Edges {
                 edge: p.edge,
                 cells,
-                covered: p.open,
+                covered: p.open && !p.passive,
                 push: p.push,
             })
         }
