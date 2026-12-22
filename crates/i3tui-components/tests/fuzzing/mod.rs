@@ -187,7 +187,8 @@ impl Drop for Stepped {
 pub(crate) enum Gap {
     /// It reads files on a thread of its own: built again, it may not have
     /// read them yet, so a second build drawing another screen isn't a
-    /// fault.
+    /// fault; nor is a click landing on a part the read just drew inside
+    /// it.
     Reading,
     /// A resize there and back may move its view. A terminal rewraps what
     /// it holds at each width, so its scrollback moves by nature, and a
@@ -239,6 +240,13 @@ pub(crate) fn run_with(
     drop(stepped);
     let checked = checked.or_else(|v| match &v {
         Violation::NotRepeatable { .. } if allow.contains(&Gap::Reading) => Ok(()),
+        // What it read landed between the look and the click, and drew a
+        // part of its own inside it, which the click found.
+        Violation::ClickTab { path, got: Some(got), .. }
+            if allow.contains(&Gap::Reading) && got.starts_with(&format!("{path}/")) =>
+        {
+            Ok(())
+        }
         Violation::Crossing { .. } if allow.contains(&Gap::Crossing) => Ok(()),
         Violation::ClickTab { .. } if allow.contains(&Gap::ClickMovesFocus) => Ok(()),
         _ => Err(v),
