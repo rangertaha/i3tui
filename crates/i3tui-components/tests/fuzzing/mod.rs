@@ -242,11 +242,11 @@ pub(crate) fn run_with(
         Violation::NotRepeatable { .. } if allow.contains(&Gap::Reading) => Ok(()),
         // What it read landed between the look and the click, and drew a
         // part of its own inside it, which the click found.
-        Violation::ClickTab { path, got: Some(got), .. }
-            if allow.contains(&Gap::Reading) && got.starts_with(&format!("{path}/")) =>
-        {
-            Ok(())
-        }
+        Violation::ClickTab {
+            path,
+            got: Some(got),
+            ..
+        } if allow.contains(&Gap::Reading) && got.starts_with(&format!("{path}/")) => Ok(()),
         Violation::Crossing { .. } if allow.contains(&Gap::Crossing) => Ok(()),
         Violation::ClickTab { .. } if allow.contains(&Gap::ClickMovesFocus) => Ok(()),
         _ => Err(v),
