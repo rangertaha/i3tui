@@ -440,6 +440,7 @@ fn a_remote_sets_tags_a_day_and_a_step() {
         assert!(!after.contains(gone), "{gone} still:\n{after}");
     }
     assert_ne!(before, after);
+}
 
 #[path = "support/fake_i3.rs"]
 #[allow(dead_code)]
