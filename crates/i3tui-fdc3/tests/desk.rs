@@ -618,3 +618,42 @@ fn the_hosts_methods_answer_as_imux_fdc3_does() {
     let (none, _) = call("fdc3.nope", json!({}));
     assert!(none["error"].is_string());
 }
+
+/// A config read again: its channels taken unless the user's own, a
+/// channel gone putting those on it on none.
+#[test]
+fn starting_channels_change_on_a_reload_unless_the_users_own() {
+    use i3tui_core::config::ChannelDef;
+    let def = |id: &str, name: &str| ChannelDef {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        colour: i3tui_core::config::Rgb(200, 0, 0),
+        description: String::new(),
+    };
+    let mut desk = Desk::new(Agent::new(Directory::default()));
+    desk.hello(1, "chart");
+    desk.join(1, "red");
+    assert_eq!(desk.agent.channel_of(1), Some("fdc3.channel.1"));
+    desk.agent
+        .set_starting_channels(vec![def("desk.a", "Alpha"), def("desk.b", "Beta")]);
+    let ids: Vec<&str> = desk
+        .agent
+        .user_channels()
+        .iter()
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(ids, ["desk.a", "desk.b"]);
+    assert_eq!(desk.agent.channel_of(1), None, "its channel went");
+    // None given: FDC3's eight.
+    desk.agent.set_starting_channels(Vec::new());
+    assert_eq!(desk.agent.user_channels().len(), 8);
+    // The user's own stay; a reset goes to the new ones.
+    let _ = desk
+        .agent
+        .change_channels(i3tui_fdc3::ChannelChange::Add(def("mine", "Mine")));
+    desk.agent
+        .set_starting_channels(vec![def("desk.a", "Alpha")]);
+    assert_eq!(desk.agent.user_channels().len(), 9);
+    desk.agent.reset_channels();
+    assert_eq!(desk.agent.user_channels().len(), 1);
+}

@@ -198,6 +198,25 @@ impl Agent {
         (true, self.drain())
     }
 
+    /// Starts over with `channels` (FDC3's eight when none), as a host
+    /// does when its config is read again. Taken now unless the user
+    /// channels are its own (changed, or loaded): those stay, and these
+    /// are what [`Agent::reset_channels`] goes back to. A channel gone
+    /// takes its contexts, and the instances on it are put on none.
+    pub fn set_starting_channels(&mut self, channels: Vec<ChannelDef>) -> Vec<Effect> {
+        self.starting_channels = if channels.is_empty() {
+            standard()
+        } else {
+            channels
+        };
+        if self.own_channels {
+            return Vec::new();
+        }
+        self.channels.clone_from(&self.starting_channels);
+        self.settle_channels();
+        self.drain()
+    }
+
     /// The channels it started with again, its own forgotten.
     pub fn reset_channels(&mut self) -> Vec<Effect> {
         self.channels.clone_from(&self.starting_channels);

@@ -97,6 +97,7 @@
 
 ### Changes
 
+- FDC3: `Agent::set_starting_channels` starts over with a config's channels when it's read again: taken at once unless the user channels are the host's own, else what a reset goes back to.
 - FDC3: a handler can say why it has no result, `Client::reject`, the `error` field of `intentResultRequest` (an i3tui addition) or `error` in `fdc3.result`; the raiser hears it as its `raiseIntentResultResponse`'s error. `IntentResultRequest` has a new field, `error`.
 - Transitions, after MUI's: `Fade`, `Slide` (from any edge), `Collapse` (what's below moves down as it grows) and `Grow`, 150 ms in or out, none with reduced motion. `Canvas::recolour` lets a leaf change the colours of what's drawn under it.
 - A `DataTable`'s search and filter line edits as an input box does (Backspace or Ctrl+H, the arrows, Home, End, Ctrl+W/U/K, undo, paste); its headings are upper case unless `.upper_headings(false)`, and `.autofocus(true)` gives it the keys at once.
