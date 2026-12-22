@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use futures_core::Stream;
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_kernel::{Coalesce, Element, KeyAction, element};
 pub use i3tui_rows::tasks::{State as TaskState, Task, TaskHandle, Tasks};
 use i3tui_theme::Variant;
 use serde_json::{Value, json};
@@ -314,6 +314,27 @@ impl Default for Kanban {
 }
 
 impl Kanban {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("left", &["h", "Left"], "the column to the left"),
+        KeyAction::new("right", &["l", "Right"], "the column to the right"),
+        KeyAction::new("down", &["j", "Down"], "the card below"),
+        KeyAction::new("up", &["k", "Up"], "the card above"),
+        KeyAction::new("first", &["g g"], "the first card"),
+        KeyAction::new("last", &["G"], "the last card"),
+        KeyAction::new("column", &["1-9"], "the column at that place"),
+        KeyAction::new("open", &["Enter"], "open the card"),
+        KeyAction::new("prev-card", &["["], "the card before, while one is open"),
+        KeyAction::new("next-card", &["]"], "the card after, while one is open"),
+        KeyAction::new("close", &["Esc"], "close the card, or clear the search"),
+        KeyAction::new("collapse", &["c"], "fold or unfold the column"),
+        KeyAction::new("cancel", &["x"], "stop the task"),
+        KeyAction::new("clear-done", &["X"], "take the finished tasks off"),
+        KeyAction::new("search", &["/"], "search the cards"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+    ];
+
     /// An empty board.
     #[must_use]
     pub fn new() -> Self {
@@ -868,6 +889,8 @@ mod imp {
 
     impl Component for Kanban {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Kanban::KEYS;
 
         #[allow(
             clippy::too_many_lines,
@@ -1506,6 +1529,7 @@ mod imp {
             let tasks = p.tasks.clone();
             let (lists_k, col_keys_k) = (lists.clone(), col_keys.clone());
             let (select_k, open_k) = (select.clone(), open.clone());
+            let typing = look.typing.is_some();
             let on_key = move |key: &KeyEvent| {
                 let mut look = looking.get();
                 if let Some(typed) = look.typing.as_mut() {
@@ -1726,6 +1750,7 @@ mod imp {
             leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
+                .typing(typing)
                 .on_mouse(on_mouse)
         }
     }

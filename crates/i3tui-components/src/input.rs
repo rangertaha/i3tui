@@ -7,6 +7,7 @@ use i3tui_kernel::{Callback, Element, element};
 use crate::base::{Common, common_options};
 use crate::field::{Rules, rule_options};
 use crate::form::{Field, FieldValue};
+use i3tui_kernel::KeyAction;
 
 /// What an [`Input`] holds, which changes what it shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -45,6 +46,13 @@ struct Props {
 }
 
 impl Input {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new(
+        "submit",
+        &["Enter"],
+        "send what's typed, outside a form",
+    )];
+
     /// A field holding `value`.
     #[must_use]
     pub fn new(value: impl Into<String>) -> Self {
@@ -180,6 +188,8 @@ mod imp {
 
     impl Component for Input {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Input::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
@@ -330,7 +340,11 @@ mod imp {
                     Handled::No
                 }
             };
-            let el = el.focusable(true).on_key(on_key).on_paste(on_paste);
+            let el = el
+                .focusable(true)
+                .typing(true)
+                .on_key(on_key)
+                .on_paste(on_paste);
             Cap::upto(p.width, el)
         }
     }

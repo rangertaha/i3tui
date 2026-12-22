@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use i3tui_kernel::{Cx, Element, Handled, KeyCode, Stack, Text, component};
+use i3tui_kernel::{Cx, Element, Handled, KeyAction, KeyCode, Stack, Text, component, element};
 use i3tui_runtime::{Link, RunId, State, Stream, UnitInfo, UseRuntime};
 use i3tui_theme::Variant;
 use serde_json::{Value, json};
@@ -323,6 +323,13 @@ struct SourceProps {
 }
 
 impl SourceBadge {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new(
+        "open",
+        &["Enter", "Space"],
+        "open or close the unit's detail",
+    )];
+
     /// The badge of the unit `unit`.
     #[must_use]
     pub fn new(unit: impl Into<String>) -> Self {
@@ -337,7 +344,7 @@ impl SourceBadge {
 
 impl From<SourceBadge> for Element {
     fn from(badge: SourceBadge) -> Self {
-        badge.common.apply(component(source_badge, badge.props))
+        badge.common.apply(element(imp::SourceBadge, badge.props))
     }
 }
 
@@ -382,6 +389,8 @@ fn source_badge(cx: &mut Cx, props: &SourceProps) -> Element {
         .width(72)
         .open(open.get())
         .on_close(move || open.set(false));
+    // The detail's keys are its own, out of reach of the badge's remaps.
+    let detail = Element::from(detail).keys_apart();
     Stack::new().child(chip).child(detail).into()
 }
 
@@ -405,6 +414,13 @@ impl Default for FailedUnits {
 }
 
 impl FailedUnits {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new(
+        "open",
+        &["Enter", "Space"],
+        "open or close the units panel",
+    )];
+
     /// The chip of the runtime above.
     #[must_use]
     pub fn new() -> Self {
@@ -426,7 +442,7 @@ impl FailedUnits {
 
 impl From<FailedUnits> for Element {
     fn from(chip: FailedUnits) -> Self {
-        chip.common.apply(component(failed_units, chip.props))
+        chip.common.apply(element(imp::FailedUnits, chip.props))
     }
 }
 
@@ -464,7 +480,39 @@ fn failed_units(cx: &mut Cx, props: &FailedProps) -> Element {
         .width(80)
         .open(open.get())
         .on_close(move || open.set(false));
+    // The panel's keys are its own, out of reach of the chip's remaps.
+    let panel = Element::from(panel).keys_apart();
     Stack::new().child(chip).child(panel).into()
+}
+
+mod imp {
+    use i3tui_kernel::{Component, Cx, Element};
+
+    use super::{FailedProps, SourceProps};
+
+    pub(super) struct SourceBadge;
+
+    impl Component for SourceBadge {
+        type Props = SourceProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::SourceBadge::KEYS;
+
+        fn render(&self, cx: &mut Cx, p: &SourceProps) -> Element {
+            super::source_badge(cx, p)
+        }
+    }
+
+    pub(super) struct FailedUnits;
+
+    impl Component for FailedUnits {
+        type Props = FailedProps;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::FailedUnits::KEYS;
+
+        fn render(&self, cx: &mut Cx, p: &FailedProps) -> Element {
+            super::failed_units(cx, p)
+        }
+    }
 }
 
 /// A button that runs a script, then its progress while it runs, then a

@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_kernel::{Coalesce, Element, KeyAction, element};
 use serde_json::Value;
 
 use crate::base::{Common, common_options};
@@ -122,6 +122,21 @@ struct Props {
 }
 
 impl TickerTape {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("pause", &["Space"], "pause or run the tape"),
+        KeyAction::new("prev", &["h"], "the item before"),
+        KeyAction::new("next", &["l"], "the item after"),
+        KeyAction::new("pick", &["Enter"], "pick the symbol"),
+        KeyAction::new("open", &["o"], "open the headline"),
+        KeyAction::new("faster", &["+", "="], "scroll faster"),
+        KeyAction::new("slower", &["-"], "scroll slower"),
+        KeyAction::new("reverse", &["r"], "turn the tape round"),
+        KeyAction::new("search", &["/"], "search the tape"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+    ];
+
     /// Prices: rows with a `key` (the symbol), a `name`, a `last` and a
     /// `change` in percent.
     #[must_use]
@@ -467,6 +482,8 @@ mod imp {
     impl Component for TickerTape {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::TickerTape::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let mut skin = Skin::of(cx);
@@ -793,6 +810,7 @@ mod imp {
                 open.clone(),
                 Rc::clone(&items),
             );
+            let typing = look.typing;
             let on_key = move |key: &KeyEvent| {
                 let mut look = looking.get();
                 let len = items_k.len();
@@ -963,6 +981,7 @@ mod imp {
             leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
+                .typing(typing)
                 .on_mouse(on_mouse)
                 .on_double_click(double)
                 .on_hover(move |over| {

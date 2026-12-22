@@ -9,6 +9,7 @@ use i3tui_kernel::{Coalesce, Element, element};
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
+use i3tui_kernel::KeyAction;
 
 /// How lines are numbered.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -106,6 +107,9 @@ struct Props {
 }
 
 impl Editor {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[KeyAction::new("save", &["Ctrl-s"], "save the file")];
+
     fn of(which: Which, path: Option<PathBuf>, text: Option<String>) -> Self {
         Self {
             props: Props {
@@ -322,6 +326,8 @@ mod imp {
     impl Component for Editor {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Editor::KEYS;
+
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let asked = (p.which.clone(), p.path.clone(), p.args.clone());
             let (which, path, args) = asked.clone();
@@ -384,6 +390,8 @@ mod imp {
 
     impl Component for Builtin {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Editor::KEYS;
 
         #[allow(
             clippy::too_many_lines,
@@ -834,6 +842,7 @@ mod imp {
             };
             leaf(painted)
                 .focusable(true)
+                .typing(true)
                 .on_key(on_key)
                 .on_paste(on_paste)
         }

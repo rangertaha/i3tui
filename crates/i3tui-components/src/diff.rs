@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use i3tui_kernel::{Callback, Coalesce, Element, element};
+use i3tui_kernel::{Callback, Coalesce, Element, KeyAction, element};
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
@@ -137,6 +137,44 @@ pub(crate) struct Props {
 }
 
 impl Diff {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("down", &["j", "Down"], "the row below"),
+        KeyAction::new("up", &["k", "Up"], "the row above"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g g"], "the first row"),
+        KeyAction::new("last", &["G", "End"], "the last row"),
+        KeyAction::new("left", &["h", "Left"], "scroll left"),
+        KeyAction::new("right", &["l", "Right"], "scroll right"),
+        KeyAction::new(
+            "forward",
+            &["]", "] c", "] f"],
+            "then c the next change, f the next file",
+        ),
+        KeyAction::new(
+            "back",
+            &["[", "[ c", "[ f"],
+            "then c the change before, f the file before",
+        ),
+        KeyAction::new(
+            "fold",
+            &["z", "z a", "z o", "z c", "z R", "z M"],
+            "then a toggle, o open, c fold the hunk, R open all, M fold all",
+        ),
+        KeyAction::new("layout", &["s"], "split or unified"),
+        KeyAction::new("whitespace", &["i"], "ignore whitespace or not"),
+        KeyAction::new("files", &["f"], "show or hide the file strip"),
+        KeyAction::new("copy", &["y"], "copy the hunk"),
+        KeyAction::new("pick", &["Enter"], "pick the line"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     fn of(source: Source) -> Self {
         Self {
             props: Props {
@@ -1106,6 +1144,8 @@ mod imp {
     impl Component for Diff {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Diff::KEYS;
+
         #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -1509,6 +1549,7 @@ mod imp {
                     }
                 }
             }
+            let typing = k.search.typing;
             drop(k);
             let ctl = Ctl {
                 kept,
@@ -1522,6 +1563,7 @@ mod imp {
             let keys = ctl.clone();
             leaf(painted)
                 .focusable(true)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
         }

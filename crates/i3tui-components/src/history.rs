@@ -4,7 +4,7 @@
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use i3tui_kernel::{Callback, Element, State, element};
+use i3tui_kernel::{Callback, Element, KeyAction, State, element};
 use i3tui_text::bounded::ByteBudget;
 use serde::{Deserialize, Serialize};
 
@@ -211,6 +211,16 @@ pub(crate) struct Props {
 }
 
 impl History {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("older", &["Up", "Ctrl-p"], "the entry above, older"),
+        KeyAction::new("newer", &["Down", "Ctrl-n"], "the entry below, newer"),
+        KeyAction::new("pick", &["Enter"], "hand the entry back"),
+        KeyAction::new("run", &["Ctrl-o", "Ctrl-Enter"], "run the command"),
+        KeyAction::new("forget", &["Delete"], "forget the entry"),
+        KeyAction::new("close", &["Esc"], "close it"),
+    ];
+
     /// The entries kept in `store`, newest first. Use a persisted one,
     /// `cx.use_persisted("input-history", Vec::new)`, to keep them.
     #[must_use]
@@ -597,6 +607,8 @@ mod imp {
     impl Component for History {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::History::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -845,6 +857,7 @@ mod imp {
             let keys = ctl.clone();
             leaf(painted)
                 .focusable(true)
+                .typing(true)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
         }

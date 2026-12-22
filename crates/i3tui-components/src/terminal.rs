@@ -15,6 +15,7 @@ use i3tui_kernel::{Element, element};
 use crate::base::{Common, Reporter, common_options};
 use crate::card::Border;
 use crate::term::Program;
+use i3tui_kernel::KeyAction;
 
 /// The program set its title.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +70,33 @@ impl Default for Terminal {
 }
 
 impl Terminal {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("half-up", &["Ctrl-u"], "half a screen up, in command mode"),
+        KeyAction::new(
+            "half-down",
+            &["Ctrl-d"],
+            "half a screen down, in command mode",
+        ),
+        KeyAction::new("left", &["h", "Left"], "the cell before, in command mode"),
+        KeyAction::new("right", &["l", "Right"], "the cell after, in command mode"),
+        KeyAction::new("down", &["j", "Down"], "the line below, in command mode"),
+        KeyAction::new("up", &["k", "Up"], "the line above, in command mode"),
+        KeyAction::new("line-start", &["0", "Home"], "the line's start"),
+        KeyAction::new("line-end", &["$", "End"], "the line's end"),
+        KeyAction::new("word", &["w"], "the next word"),
+        KeyAction::new("word-back", &["b"], "the word before"),
+        KeyAction::new("top", &["g"], "the top of the scrollback"),
+        KeyAction::new("bottom", &["G"], "the bottom"),
+        KeyAction::new("visual", &["v"], "select by character"),
+        KeyAction::new("visual-line", &["V"], "select by line"),
+        KeyAction::new("copy", &["y"], "copy the selection"),
+        KeyAction::new("search", &["/"], "search the scrollback"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("back", &["i", "Esc"], "back to the program"),
+    ];
+
     fn of(program: Option<Program>) -> Self {
         Self {
             props: Props {
@@ -535,6 +563,8 @@ mod imp {
 
     impl Component for Terminal {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Terminal::KEYS;
 
         #[allow(
             clippy::too_many_lines,
@@ -1202,11 +1232,20 @@ mod imp {
                 looking.set(look);
                 Handled::Yes
             };
+            // In terminal mode every key is the program's, out of reach of
+            // remaps; a search is typed as typed.
+            let now = looking.get();
             let screen = leaf(painted)
                 .focusable(true)
+                .typing(now.typing.is_some())
                 .on_key(on_key)
                 .on_paste(on_paste)
                 .on_mouse(on_mouse);
+            let screen = if now.mode == Mode::Terminal {
+                screen.keys_apart()
+            } else {
+                screen
+            };
             let over: Option<Element> = if asking.get() {
                 let name = p.program.as_ref().map_or("it", term::Program::name);
                 Some(password_field(name, &askpass, asking).key(format!("ask-{}", asks.get())))
@@ -1240,16 +1279,18 @@ mod imp {
                 }
                 asking.set(false);
             });
-        Element::from(field).on_key(move |key: &KeyEvent| {
-            if key.code != KeyCode::Esc {
-                return Handled::No;
-            }
-            if let Some(askpass) = to_refuse.borrow().as_ref() {
-                askpass.refuse();
-            }
-            asking.set(false);
-            Handled::Yes
-        })
+        Element::from(field)
+            .keys_apart()
+            .on_key(move |key: &KeyEvent| {
+                if key.code != KeyCode::Esc {
+                    return Handled::No;
+                }
+                if let Some(askpass) = to_refuse.borrow().as_ref() {
+                    askpass.refuse();
+                }
+                asking.set(false);
+                Handled::Yes
+            })
     }
 
     /// The screen in the whole area, and over its middle, inside the

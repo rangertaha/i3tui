@@ -7,6 +7,7 @@ use ratatui_core::style::Style;
 
 use crate::base::{Common, Shared, common_options, write};
 use crate::form::Field;
+use i3tui_kernel::KeyAction;
 use i3tui_text::cells::width;
 
 /// How what you type finds options.
@@ -134,6 +135,15 @@ struct Props {
 }
 
 impl Select {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("pick", &["Enter"], "open the list, or pick the option"),
+        KeyAction::new("toggle", &["Space"], "open the list, or tick the option"),
+        KeyAction::new("next", &["Down", "Ctrl-n", "j"], "the option below"),
+        KeyAction::new("prev", &["Up", "Ctrl-p", "k"], "the option above"),
+        KeyAction::new("close", &["Esc"], "close the list"),
+    ];
+
     /// A select of `options`, the first chosen.
     #[must_use]
     pub fn new(options: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -420,6 +430,8 @@ mod imp {
 
     impl Component for Select {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Select::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
@@ -762,6 +774,7 @@ mod imp {
             let el = Element::from(Stack::new().child(boxed))
                 .part(FIELD)
                 .focusable(true)
+                .typing(open.get() && p.search)
                 .on_key(on_key)
                 .on_click(on_click);
             let cap = match p.width {

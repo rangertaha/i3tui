@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use i3tui_content::doc::{Document, Line, Role};
-use i3tui_kernel::{Element, element};
+use i3tui_kernel::{Element, KeyAction, element};
 
 use ratatui_core::style::{Color, Modifier, Style};
 
@@ -41,6 +41,22 @@ impl PartialEq for Props {
 }
 
 impl Markdown {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("down", &["j", "Down"], "a line down"),
+        KeyAction::new("up", &["k", "Up"], "a line up"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g g"], "the top"),
+        KeyAction::new("last", &["G", "End"], "the end"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     /// `text`, read as `CommonMark`.
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
@@ -311,6 +327,8 @@ mod imp {
     impl Component for Markdown {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Markdown::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -461,11 +479,13 @@ mod imp {
                     keys_line(buf, inner, (kx, y), keys, &skin);
                 }
             }
+            let typing = k.search.typing;
             drop(k);
             let ctl = Ctl { kept, bump };
             let keys = ctl.clone();
             leaf(painted)
                 .focusable(true)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
         }

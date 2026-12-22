@@ -25,6 +25,7 @@ use crate::list::Dir;
 use crate::rows::marks::time_text;
 use crate::table::Column;
 use cache::{Cache, Row};
+use i3tui_kernel::KeyAction;
 use view::{Did, Facts, Prompt, View};
 
 /// Rows of a [`DataSource`], a page at a time: the rows in view and
@@ -59,6 +60,23 @@ struct Props {
 }
 
 impl DataTable {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j", "Down"], "the row below"),
+        KeyAction::new("prev", &["k", "Up"], "the row above"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g"], "the first row"),
+        KeyAction::new("last", &["End", "G"], "the last row"),
+        KeyAction::new("left", &["h", "Left"], "the column before"),
+        KeyAction::new("right", &["l", "Right"], "the column after"),
+        KeyAction::new("sort", &["s"], "sort by the column"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("filter", &["f"], "filter the column"),
+        KeyAction::new("clear", &["F"], "clear the search and filters"),
+        KeyAction::new("pick", &["Enter"], "pick the row"),
+    ];
+
     /// The `columns` of `source`'s rows, keyed by their `key` field.
     #[must_use]
     pub fn new(columns: impl IntoIterator<Item = Column>, source: impl DataSource) -> Self {
@@ -531,6 +549,8 @@ mod imp {
     impl Component for DataTable {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::DataTable::KEYS;
+
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
             let zone = use_zone(cx);
@@ -590,6 +610,8 @@ mod imp {
             let keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();
             let keys_for_mouse = keys.clone();
             let pick = p.on_select.clone();
+            // A search or a filter typed: letters go in as typed.
+            let typing = view.get().prompt.is_some();
             let on_key = move |key: &KeyEvent| {
                 let mut now = view.get();
                 let facts = Facts {
@@ -620,6 +642,7 @@ mod imp {
             };
             leaf(grid)
                 .focusable(true)
+                .typing(typing)
                 .on_key(on_key)
                 .on_mouse(mouse)
                 .on_paste(on_paste)

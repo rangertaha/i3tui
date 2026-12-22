@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use chrono::{Datelike, Weekday};
 use i3tui_fdc3::{Channel, Context};
-use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_kernel::{Coalesce, Element, KeyAction, element};
 use i3tui_theme::Variant;
 use serde_json::json;
 
@@ -76,6 +76,20 @@ struct Props {
 }
 
 impl Heatmap {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("prev-week", &["h", "Left"], "a week back"),
+        KeyAction::new("next-week", &["l", "Right"], "a week on"),
+        KeyAction::new("next", &["j", "Down"], "the day after"),
+        KeyAction::new("prev", &["k", "Up"], "the day before"),
+        KeyAction::new("prev-month", &["H"], "a month back"),
+        KeyAction::new("next-month", &["L"], "a month on"),
+        KeyAction::new("first", &["g g"], "the first day"),
+        KeyAction::new("today", &["G"], "today"),
+        KeyAction::new("pick", &["Enter"], "pick the day"),
+        KeyAction::new("search", &["/"], "jump to a typed date"),
+    ];
+
     /// A count for each day. Days not given have none, and a day given
     /// twice counts both.
     #[must_use]
@@ -297,6 +311,8 @@ mod imp {
 
     impl Component for Heatmap {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Heatmap::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
@@ -561,6 +577,7 @@ mod imp {
                 }
             };
             let (pick_key, select_key) = (pick.clone(), select.clone());
+            let typing = look.typing.is_some();
             let on_key = move |key: &KeyEvent| {
                 let mut look = looking.get();
                 let at = look.cursor.unwrap_or(to);
@@ -682,6 +699,7 @@ mod imp {
             leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
+                .typing(typing)
                 .on_mouse(on_mouse)
         }
     }

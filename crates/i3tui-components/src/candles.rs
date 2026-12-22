@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use chrono::NaiveDateTime;
-use i3tui_kernel::{Callback, Cx, Element, component, element};
+use i3tui_kernel::{Callback, Cx, Element, KeyAction, component, element};
 use i3tui_rows::num::Finite;
 
 use crate::base::{Common, common_options};
@@ -90,6 +90,14 @@ struct Props {
 }
 
 impl Candles {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("prev", &["h", "Left"], "the bar before"),
+        KeyAction::new("next", &["l", "Right"], "the bar after, or the newest"),
+        KeyAction::new("zoom-in", &["+", "="], "wider bars"),
+        KeyAction::new("zoom-out", &["-"], "narrower bars"),
+    ];
+
     /// `bars`, oldest first. Only the newest 20,000 are kept.
     #[must_use]
     pub fn new(bars: impl AsRef<[Ohlc]>) -> Self {
@@ -249,6 +257,8 @@ mod imp {
 
     impl Component for Candles {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Candles::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

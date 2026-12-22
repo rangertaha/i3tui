@@ -5,7 +5,7 @@ mod encode;
 
 use std::time::Duration;
 
-use i3tui_kernel::{Element, element};
+use i3tui_kernel::{Element, KeyAction, element};
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
@@ -96,6 +96,13 @@ struct Props {
 }
 
 impl Qr {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("copy", &["c"], "copy what it holds"),
+        KeyAction::new("invert", &["v"], "swap dark and light"),
+        KeyAction::new("reveal", &["r"], "show it again"),
+    ];
+
     /// A code holding `data`.
     #[must_use]
     pub fn new(data: impl Into<String>) -> Self {
@@ -306,6 +313,8 @@ mod imp {
 
     impl Component for Qr {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Qr::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

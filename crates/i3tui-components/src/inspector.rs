@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Callback, Element, element};
+use i3tui_kernel::{Callback, Element, KeyAction, element};
 use serde_json::Value;
 
 use crate::base::{Common, common_options};
@@ -43,6 +43,31 @@ impl PartialEq for Props {
 }
 
 impl Inspector {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("down", &["j", "Down"], "the line below"),
+        KeyAction::new("up", &["k", "Up"], "the line above"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g g"], "the first line"),
+        KeyAction::new("last", &["G", "End"], "the last line"),
+        KeyAction::new("open", &["l", "Right", "Enter"], "open it, or step in"),
+        KeyAction::new("close", &["h", "Left"], "close it, or go to its parent"),
+        KeyAction::new(
+            "fold",
+            &["z", "z a", "z o", "z c", "z R", "z M"],
+            "then a toggle, o open, c close, R open all, M close all",
+        ),
+        KeyAction::new("copy", &["y"], "copy the value"),
+        KeyAction::new("copy-path", &["Y"], "copy its path"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     /// `value`, its root and first level open.
     #[must_use]
     pub fn new(value: Value) -> Self {
@@ -581,6 +606,8 @@ mod imp {
     impl Component for Inspector {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Inspector::KEYS;
+
         #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -768,6 +795,7 @@ mod imp {
                     keys_line(buf, inner, (kx, y), keys, &skin);
                 }
             }
+            let typing = k.search.typing;
             drop(k);
             let ctl = Ctl {
                 kept,
@@ -778,6 +806,7 @@ mod imp {
             let keys = ctl.clone();
             leaf(painted)
                 .focusable(true)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
         }

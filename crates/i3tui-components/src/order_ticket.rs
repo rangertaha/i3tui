@@ -8,7 +8,7 @@
 use std::io::Read;
 
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_kernel::{Coalesce, Element, KeyAction, element};
 use i3tui_rows::num::Finite;
 use serde_json::{Value, json};
 
@@ -174,6 +174,25 @@ struct Props {
 }
 
 impl OrderTicket {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("send", &["Ctrl-s"], "send the order"),
+        KeyAction::new("enter", &["Enter"], "edit, change or send the field"),
+        KeyAction::new("close", &["Esc"], "stop editing, or clear the ticket"),
+        KeyAction::new("buy", &["b"], "buy"),
+        KeyAction::new("sell", &["s"], "sell"),
+        KeyAction::new("market", &["m"], "a market order"),
+        KeyAction::new("limit", &["l"], "a limit order"),
+        KeyAction::new("stop", &["t"], "a stop order"),
+        KeyAction::new("more", &["+"], "more"),
+        KeyAction::new("less", &["-"], "less"),
+        KeyAction::new("next", &["j", "Down"], "the field below"),
+        KeyAction::new("prev", &["k", "Up"], "the field above"),
+        KeyAction::new("left", &["h", "Left"], "the choice to the left"),
+        KeyAction::new("right", &["Right"], "the choice to the right"),
+        KeyAction::new("flip", &["Space"], "the other side, on the side field"),
+    ];
+
     /// A ticket for `symbol`.
     #[must_use]
     pub fn new(symbol: &str) -> Self {
@@ -487,6 +506,8 @@ mod imp {
 
     impl Component for OrderTicket {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::OrderTicket::KEYS;
 
         #[allow(
             clippy::too_many_lines,
@@ -944,6 +965,7 @@ mod imp {
                 };
                 t.qty.set_text(&next.to_string());
             };
+            let typing = ticket.borrow().editing;
             let (ticket_k, submit_k, commit_k) =
                 (Rc::clone(&ticket), submit.clone(), commit_symbol.clone());
             let on_key = move |key: &KeyEvent| {
@@ -1111,6 +1133,7 @@ mod imp {
             let ticket = leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
+                .typing(typing)
                 .on_mouse(on_mouse);
             with_badge(cx, ticket, &fed_by, Some(p.border))
         }

@@ -19,6 +19,7 @@ use crate::base::{Common, Outline, Shrink, common_options, write, write_fit};
 use crate::card::Border;
 use crate::list::{Dir, HEADER, ROW};
 use crate::rows::{Changes, Feed, ListEvent, Taps, Writer, on_channel};
+use i3tui_kernel::KeyAction;
 use i3tui_text::cells::width;
 
 /// One column of a [`StreamTable`]: its heading, what it holds, its width and
@@ -357,6 +358,36 @@ struct Props {
 }
 
 impl StreamTable {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j", "Down"], "the row below"),
+        KeyAction::new("prev", &["k", "Up"], "the row above"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g g"], "the first row"),
+        KeyAction::new("last", &["End", "G"], "the last row"),
+        KeyAction::new("count", &["1-9"], "a count before a move"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("next-match", &["n"], "the next match, searching"),
+        KeyAction::new("prev-match", &["N"], "the match before, searching"),
+        KeyAction::new("clear", &["Esc"], "clear the search or the filter"),
+        KeyAction::new("sort", &["s"], "the next sort"),
+        KeyAction::new("resort", &["S"], "sort again now"),
+        KeyAction::new("left", &["h", "Left"], "the column before"),
+        KeyAction::new("right", &["l", "Right"], "the column after"),
+        KeyAction::new("copy", &["Ctrl-c"], "copy the cell"),
+        KeyAction::new(
+            "pick",
+            &["Enter"],
+            "pick the row, fold a group, or sort by a heading",
+        ),
+        KeyAction::new("choose", &["Space"], "tick the row, when several can be"),
+        KeyAction::new("actions", &["a"], "the row's actions"),
+        KeyAction::new("menu", &["m"], "the menu"),
+    ];
+
     /// A table of `columns`, its rows to come from `.rows`, `.feed`,
     /// `.json_lines` or `.stream`.
     #[must_use]
@@ -1741,6 +1772,8 @@ mod imp {
     impl Component for StreamTable {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::StreamTable::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let mut skin = Skin::of(cx);
@@ -2097,6 +2130,8 @@ mod imp {
             let live = !matches!(frame.feed, crate::rows::Feed::Rows(_));
             let drifted = model.drifted();
             let held = drifted && sorted.is_some() && p.resort != Resort::Live;
+            // Its search is typed into: letters go in as typed.
+            let typing = st.typing;
             let bar = bar_on.then(|| {
                 let muted = skin.muted();
                 let text = skin.text();
@@ -2252,6 +2287,7 @@ mod imp {
             let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl);
             let rows = leaf(body)
                 .focusable(focusable)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));

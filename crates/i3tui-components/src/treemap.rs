@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use futures_core::Stream;
 use i3tui_fdc3::{Channel, Context};
-use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_kernel::{Coalesce, Element, KeyAction, element};
 use serde_json::{Value, json};
 
 use i3tui_rows::num::Finite;
@@ -125,6 +125,23 @@ struct Props {
 }
 
 impl Treemap<Value> {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("left", &["h"], "the tile to the left"),
+        KeyAction::new("down", &["j"], "the tile below"),
+        KeyAction::new("up", &["k"], "the tile above"),
+        KeyAction::new("right", &["l"], "the tile to the right"),
+        KeyAction::new("first", &["g g"], "the first tile"),
+        KeyAction::new("smallest", &["G"], "the smallest tile"),
+        KeyAction::new("pick", &["Enter"], "pick the tile"),
+        KeyAction::new("drill", &["d"], "into the tile's group"),
+        KeyAction::new("up-level", &["u", "Backspace"], "back out of the group"),
+        KeyAction::new("search", &["/"], "search the tiles"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     /// Tiles from a feed, in `StreamTable`'s change format: rows with a `key`, a
     /// `label`, a `name`, a `group`, a `weight` and a `change`.
     #[must_use]
@@ -620,6 +637,8 @@ mod imp {
     impl Component for Treemap {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = <super::Treemap>::KEYS;
+
         #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -1078,6 +1097,7 @@ mod imp {
                 Rc::clone(&tiles),
             );
             let layout_k = Rc::clone(&layout);
+            let typing = look.typing;
             let on_key = move |key: &KeyEvent| {
                 let mut look = looking.get();
                 let here = look.cursor.clone().unwrap_or_default();
@@ -1268,6 +1288,7 @@ mod imp {
             leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
+                .typing(typing)
                 .on_mouse(on_mouse)
         }
     }

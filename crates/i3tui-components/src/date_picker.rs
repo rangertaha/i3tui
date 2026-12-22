@@ -8,6 +8,7 @@ use i3tui_kernel::{Callback, Element, element};
 use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
+use i3tui_kernel::KeyAction;
 
 /// A day on the calendar.
 pub type Date = chrono::NaiveDate;
@@ -85,6 +86,44 @@ pub fn today() -> Date {
 }
 
 impl DatePicker<Day> {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("pick", &["Enter"], "open it, or pick the day"),
+        KeyAction::new(
+            "range-pick",
+            &["Space"],
+            "open it, or pick an end of the range",
+        ),
+        KeyAction::new(
+            "left",
+            &["h", "Left"],
+            "the day before, a month on the months",
+        ),
+        KeyAction::new(
+            "right",
+            &["l", "Right"],
+            "the day after, a month on the months",
+        ),
+        KeyAction::new("up", &["k", "Up"], "a week back, four months on the months"),
+        KeyAction::new(
+            "down",
+            &["j", "Down"],
+            "a week on, four months on the months",
+        ),
+        KeyAction::new(
+            "back",
+            &["H", "PageUp"],
+            "a month back, a year on the months",
+        ),
+        KeyAction::new("on", &["L", "PageDown"], "a month on, a year on the months"),
+        KeyAction::new("today", &["t"], "today"),
+        KeyAction::new("months", &["m"], "pick by month"),
+        KeyAction::new("last-day", &["d"], "the last day, as a range"),
+        KeyAction::new("last-week", &["w"], "the last week, as a range"),
+        KeyAction::new("last-month", &["M"], "the last 30 days, as a range"),
+        KeyAction::new("close", &["Esc"], "close it, or drop the range's start"),
+    ];
+
     /// A picker with `day` chosen.
     #[must_use]
     pub fn new(day: Date) -> Self {
@@ -513,6 +552,8 @@ mod imp {
 
     impl Component for DatePicker {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = <super::DatePicker>::KEYS;
 
         #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use chrono::NaiveDateTime;
-use i3tui_kernel::{Callback, Cx, Element, component, element};
+use i3tui_kernel::{Callback, Cx, Element, KeyAction, component, element};
 use i3tui_rows::num::Finite;
 use i3tui_theme::Variant;
 
@@ -138,6 +138,18 @@ impl Default for Chart {
 }
 
 impl Chart {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("prev", &["h"], "the point before"),
+        KeyAction::new("next", &["l"], "the point after"),
+        KeyAction::new("zoom-in", &["+", "="], "zoom in"),
+        KeyAction::new("zoom-out", &["-"], "zoom out"),
+        KeyAction::new("pan-back", &["H"], "pan back in time"),
+        KeyAction::new("pan-on", &["L"], "pan on in time"),
+        KeyAction::new("reset", &["0"], "back to the whole series"),
+        KeyAction::new("bars", &["b"], "switch between line and bars"),
+    ];
+
     /// A chart with no series yet.
     #[must_use]
     pub fn new() -> Self {
@@ -328,6 +340,8 @@ mod imp {
 
     impl Component for Chart {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Chart::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

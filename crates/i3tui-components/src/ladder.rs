@@ -12,7 +12,7 @@ use std::io::Read;
 
 use futures_core::Stream;
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_kernel::{Coalesce, Element, KeyAction, element};
 use i3tui_rows::num::Finite;
 use serde_json::{Value, json};
 
@@ -115,6 +115,23 @@ struct Props {
 }
 
 impl Ladder {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("down", &["j", "Down"], "the price below"),
+        KeyAction::new("up", &["k", "Up"], "the price above"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("first", &["g g"], "the top price"),
+        KeyAction::new("last", &["G"], "the bottom price"),
+        KeyAction::new("centre", &["c"], "back to the middle, following it"),
+        KeyAction::new("buy", &["b"], "buy at the price"),
+        KeyAction::new("sell", &["s"], "sell at the price"),
+        KeyAction::new("cancel", &["x"], "cancel my orders at the price"),
+        KeyAction::new("more", &["+", "="], "a lot more"),
+        KeyAction::new("less", &["-"], "a lot less"),
+        KeyAction::new("pick", &["Enter"], "pick the price"),
+    ];
+
     /// A ladder for `symbol`.
     #[must_use]
     pub fn new(symbol: &str) -> Self {
@@ -493,6 +510,8 @@ mod imp {
 
     impl Component for Ladder {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Ladder::KEYS;
 
         #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

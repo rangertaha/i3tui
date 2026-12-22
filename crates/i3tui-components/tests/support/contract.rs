@@ -195,7 +195,7 @@ pub(crate) fn broken_in(files: &[(String, String)]) -> Vec<String> {
 /// lists in help.
 fn names_keys(text: &str) -> bool {
     text.contains("pub const KEYS: &'static [KeyAction]")
-        && text.contains("const KEYS: &'static [i3tui_kernel::KeyAction] = super::")
+        && text.contains("const KEYS: &'static [i3tui_kernel::KeyAction] =")
 }
 
 /// Whether `text` is a component's source: it has the shared options.
@@ -211,38 +211,9 @@ pub(crate) const NOT_YET: &[(&str, &[&str])] = &[
     (
         "keys",
         &[
-            "candles.rs",
-            "chart.rs",
-            "data_table/mod.rs",
-            "date_picker.rs",
-            "diff.rs",
-            "editor.rs",
-            "file_browser.rs",
-            "file_viewer.rs",
-            "form.rs",
-            "graph.rs",
-            "heatmap.rs",
-            "history.rs",
-            "input.rs",
-            "inspector.rs",
-            "kanban.rs",
-            "ladder.rs",
-            "list.rs",
-            "log_view.rs",
-            "markdown.rs",
-            "order_ticket.rs",
-            "qr/mod.rs",
+            // QuitAsk wraps every root: a type component of its own would
+            // rename every path under it, and the snapshots saved by them.
             "runtime_ui.rs",
-            "select.rs",
-            "table.rs",
-            "tag_input.rs",
-            "terminal.rs",
-            "textarea.rs",
-            "ticker_tape.rs",
-            "timeline.rs",
-            "tree.rs",
-            "treemap.rs",
-            "units.rs",
         ],
     ),
     (

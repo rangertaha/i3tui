@@ -9,7 +9,7 @@ use std::task::{Context, Poll};
 
 use futures_core::Stream;
 use i3tui_content::log::{Level, parse};
-use i3tui_kernel::{Element, element};
+use i3tui_kernel::{Element, KeyAction, element};
 use serde_json::{Value, json};
 
 use crate::base::{Common, common_options};
@@ -141,6 +141,29 @@ fn row_of(n: u64, line: &str) -> Value {
 }
 
 impl LogView {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("down", &["j", "Down"], "the line below"),
+        KeyAction::new("up", &["k", "Up"], "the line above, and stop following"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up, and stop following"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up, and stop following"),
+        KeyAction::new("first", &["Home", "g g"], "the first line"),
+        KeyAction::new("last", &["G", "End"], "the last line"),
+        KeyAction::new("follow", &["f"], "follow new lines or not"),
+        KeyAction::new("errors", &["e"], "show errors or not"),
+        KeyAction::new("warnings", &["w"], "show warnings or not"),
+        KeyAction::new("info", &["i"], "show info or not"),
+        KeyAction::new("debug", &["d"], "show debug or not"),
+        KeyAction::new("trace", &["t"], "show trace or not"),
+        KeyAction::new("pick", &["Enter"], "pick the line"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "show every level and clear the search"),
+    ];
+
     /// These lines, read for their time and level.
     #[must_use]
     pub fn new(lines: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -476,6 +499,8 @@ mod imp {
     impl Component for LogView {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::LogView::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -555,7 +580,8 @@ mod imp {
             let buf = &mut painted.cells;
             let whole = buf.area;
             let inner = boxed.draw(buf, whole, focused);
-            let searching = st.typing || !st.query.is_empty();
+            let typing = st.typing;
+            let searching = typing || !st.query.is_empty();
             let bar = 1 + u16::from(searching);
             let rows_h = inner.height.saturating_sub(bar);
             let height = usize::from(rows_h);
@@ -720,6 +746,7 @@ mod imp {
             let (keys, wheel) = (ctl.clone(), ctl);
             leaf(painted)
                 .focusable(true)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| {
                     let handled = wheel.wheel(mouse);

@@ -13,7 +13,7 @@ use std::io::Read;
 
 use futures_core::Stream;
 use i3tui_fdc3::Channel;
-use i3tui_kernel::{Coalesce, Element, element};
+use i3tui_kernel::{Coalesce, Element, KeyAction, element};
 use serde_json::{Map, Value, json};
 
 use crate::base::{Common, common_options};
@@ -160,6 +160,29 @@ impl Default for Graph {
 }
 
 impl Graph {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("left", &["h", "Left"], "the node to the left"),
+        KeyAction::new("right", &["l", "Right"], "the node to the right"),
+        KeyAction::new("down", &["j", "Down"], "the node below"),
+        KeyAction::new("up", &["k", "Up"], "the node above"),
+        KeyAction::new("first", &["g g"], "the first node"),
+        KeyAction::new("last", &["G"], "the last node"),
+        KeyAction::new("pick", &["Enter"], "pick the node"),
+        KeyAction::new("zoom-in", &["+"], "bigger boxes"),
+        KeyAction::new("zoom-out", &["-"], "smaller boxes"),
+        KeyAction::new("zoom", &["z"], "the next zoom"),
+        KeyAction::new("running", &["r"], "the next running node"),
+        KeyAction::new("pan-left", &["H"], "scroll left"),
+        KeyAction::new("pan-right", &["L"], "scroll right"),
+        KeyAction::new("pan-up", &["K"], "scroll up"),
+        KeyAction::new("pan-down", &["J"], "scroll down"),
+        KeyAction::new("search", &["/"], "search the nodes"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     /// An empty graph, filled by [`Graph::node`] and [`Graph::edge`] or a
     /// source.
     #[must_use]
@@ -834,6 +857,8 @@ mod imp {
     impl Component for Graph {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Graph::KEYS;
+
         #[allow(
             clippy::too_many_lines,
             clippy::many_single_char_names,
@@ -1305,6 +1330,7 @@ mod imp {
             };
             let (select_k, pick_k, contexts_k) =
                 (select.clone(), pick.clone(), Rc::clone(&contexts));
+            let typing = look.typing.is_some();
             let on_key = move |key: &KeyEvent| {
                 let mut look = looking.get();
                 let here = look.cursor.clone().unwrap_or_default();
@@ -1507,6 +1533,7 @@ mod imp {
             leaf(painted)
                 .focusable(true)
                 .on_key(on_key)
+                .typing(typing)
                 .on_mouse(on_mouse)
         }
     }

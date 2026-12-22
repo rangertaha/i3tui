@@ -7,6 +7,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::base::{Common, Shared, common_options, write};
 use crate::field::{Rules, rule_options};
+use i3tui_kernel::KeyAction;
 use i3tui_text::cells::{CellStr, width};
 
 /// Several lines of text.
@@ -32,6 +33,10 @@ struct Props {
 }
 
 impl Textarea {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] =
+        &[KeyAction::new("submit", &["Ctrl-s"], "send the text")];
+
     /// A text area holding `text`.
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
@@ -306,6 +311,8 @@ mod imp {
     impl Component for Textarea {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Textarea::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -418,7 +425,10 @@ mod imp {
                 }
                 took
             };
-            el.focusable(true).on_key(on_key).on_paste(on_paste)
+            el.focusable(true)
+                .typing(true)
+                .on_key(on_key)
+                .on_paste(on_paste)
         }
     }
 }

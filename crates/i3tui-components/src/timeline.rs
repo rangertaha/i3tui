@@ -2,7 +2,7 @@
 //! docs/components/timeline.md.
 
 use chrono::NaiveDateTime;
-use i3tui_kernel::{Callback, Element, element};
+use i3tui_kernel::{Callback, Element, KeyAction, element};
 use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
@@ -92,6 +92,20 @@ struct Props {
 }
 
 impl Timeline {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j", "Down"], "the span below"),
+        KeyAction::new("prev", &["k", "Up"], "the span above"),
+        KeyAction::new("pan-back", &["h"], "pan back in time"),
+        KeyAction::new("pan-on", &["l"], "pan on in time"),
+        KeyAction::new("zoom-in", &["+", "="], "zoom in"),
+        KeyAction::new("zoom-out", &["-"], "zoom out"),
+        KeyAction::new("search", &["/"], "search the spans"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     /// The spans and points, a row each, in order.
     #[must_use]
     pub fn new(spans: impl IntoIterator<Item = Span>) -> Self {
@@ -220,6 +234,8 @@ mod imp {
 
     impl Component for Timeline {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Timeline::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
@@ -408,6 +424,7 @@ mod imp {
                     muted,
                 );
             }
+            let typing = look.typing;
             if look != looking.get() {
                 looking.set(look);
             }
@@ -507,7 +524,7 @@ mod imp {
                 looking.set(look);
                 Handled::Yes
             };
-            leaf(painted).focusable(true).on_key(on_key)
+            leaf(painted).focusable(true).on_key(on_key).typing(typing)
         }
     }
 }

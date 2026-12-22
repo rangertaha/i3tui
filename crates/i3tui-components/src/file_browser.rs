@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use i3tui_kernel::{Element, element};
+use i3tui_kernel::{Element, KeyAction, element};
 
 use crate::base::{Common, common_options};
 use crate::card::Border;
@@ -258,6 +258,34 @@ impl PartialEq for Props {
 }
 
 impl FileBrowser {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("down", &["j", "Down"], "the entry below"),
+        KeyAction::new("up", &["k", "Up"], "the entry above"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g g"], "the first entry"),
+        KeyAction::new("last", &["G", "End"], "the last entry"),
+        KeyAction::new("open", &["Enter"], "open it"),
+        KeyAction::new("right", &["l", "Right"], "open it, or the next column"),
+        KeyAction::new("left", &["h", "Left"], "close it, or go up"),
+        KeyAction::new("parent", &["Backspace"], "the folder above"),
+        KeyAction::new("toggle", &["Space"], "open or close a folder"),
+        KeyAction::new("view", &["v"], "the next view"),
+        KeyAction::new("navigator", &["1"], "the navigator view"),
+        KeyAction::new("columns", &["2"], "the columns view"),
+        KeyAction::new("list", &["3"], "the list view"),
+        KeyAction::new("tree", &["4"], "the tree view"),
+        KeyAction::new("tiles", &["5"], "the folder view, in tiles"),
+        KeyAction::new("sort", &["s"], "sort by the next field, in the list"),
+        KeyAction::new("hidden", &["z", "z h"], "then h show hidden files or not"),
+        KeyAction::new("reload", &["r"], "read the folder again"),
+        KeyAction::new("search", &["/"], "find by name, or type a path"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     /// A browser that starts in `dir`. A leading `~` is your home.
     #[must_use]
     pub fn new(dir: impl Into<PathBuf>) -> Self {
@@ -1299,6 +1327,8 @@ mod imp {
     impl Component for FileBrowser {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::FileBrowser::KEYS;
+
         #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -1931,6 +1961,7 @@ mod imp {
                     }
                 }
             }
+            let typing = k.search.typing;
             drop(k);
             let ctl = Ctl {
                 kept,
@@ -1946,6 +1977,7 @@ mod imp {
             let keys = ctl.clone();
             leaf(painted)
                 .focusable(true)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
         }

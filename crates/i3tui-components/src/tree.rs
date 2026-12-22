@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use i3tui_fdc3::{Channel, Context};
-use i3tui_kernel::{Element, element};
+use i3tui_kernel::{Element, KeyAction, element};
 use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
@@ -88,6 +88,31 @@ impl<T> PartialEq for Props<T> {
 }
 
 impl<T: Clone + 'static> Tree<T> {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("down", &["j", "Down"], "the row below"),
+        KeyAction::new("up", &["k", "Up"], "the row above"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g g"], "the first row"),
+        KeyAction::new("last", &["G", "End"], "the last row"),
+        KeyAction::new("open", &["l", "Right"], "open it, or step in"),
+        KeyAction::new("activate", &["Enter"], "open it and pick it"),
+        KeyAction::new("close", &["h", "Left"], "close it, or go to its parent"),
+        KeyAction::new(
+            "fold",
+            &["z", "z a", "z o", "z c", "z R", "z M"],
+            "then a toggle, o open, c close, R open all read, M close all",
+        ),
+        KeyAction::new("reload", &["r"], "read its children again"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("next-match", &["n"], "the next match"),
+        KeyAction::new("prev-match", &["N"], "the match before"),
+        KeyAction::new("clear", &["Esc"], "clear the search"),
+    ];
+
     /// A tree under `root`. The root isn't shown: its children are the
     /// first level.
     #[must_use]
@@ -771,6 +796,8 @@ mod imp {
     impl<T: Clone + 'static> Component for Tree<T> {
         type Props = Props<T>;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Tree::<T>::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props<T>) -> Element {
             let skin = Skin::of(cx);
@@ -928,6 +955,7 @@ mod imp {
                     muted,
                 );
             }
+            let typing = k.search.typing;
             drop(k);
 
             let ctl = Ctl {
@@ -940,6 +968,7 @@ mod imp {
             let keys = ctl.clone();
             leaf(painted)
                 .focusable(true)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
         }

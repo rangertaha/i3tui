@@ -8,6 +8,7 @@ use i3tui_theme::Variant;
 
 use crate::base::{Common, common_options};
 use crate::field::{FieldError, Registry};
+use i3tui_kernel::KeyAction;
 
 /// What a field bound to a form holds, as text and back.
 pub trait FieldValue: Clone + PartialEq + 'static {
@@ -214,6 +215,15 @@ struct Props {
 }
 
 impl<T: Clone + PartialEq + 'static> Form<T> {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["Enter"], "the next field, or send on the last"),
+        KeyAction::new("send", &["Ctrl-s"], "send the form"),
+        KeyAction::new("cancel", &["Esc"], "cancel, when it can be"),
+        KeyAction::new("down", &["Down"], "the next field"),
+        KeyAction::new("up", &["Up"], "the field before"),
+    ];
+
     /// A form over `form`'s value.
     #[must_use]
     pub fn new(form: &FormState<T>) -> Self {
@@ -460,6 +470,8 @@ mod imp {
 
     impl Component for Form {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::Form::<()>::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {

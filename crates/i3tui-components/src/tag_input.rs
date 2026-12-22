@@ -8,6 +8,7 @@ use i3tui_kernel::{Callback, Element, element};
 use crate::base::{Common, common_options};
 use crate::field::RuleFn;
 use crate::form::Field;
+use i3tui_kernel::KeyAction;
 
 /// A match the completion offers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,6 +158,26 @@ impl PartialEq for Props {
 }
 
 impl TagInput {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("add", &["Enter"], "add the tag typed, or the suggestion"),
+        KeyAction::new("suggestion-next", &["Down"], "the suggestion below"),
+        KeyAction::new("suggestion-prev", &["Up"], "the suggestion above"),
+        KeyAction::new("left", &["Left", "h"], "to the tags, or the tag before"),
+        KeyAction::new("right", &["Right", "l"], "the tag after, on the tags"),
+        KeyAction::new("remove", &["Delete", "x"], "remove the tag, on the tags"),
+        KeyAction::new(
+            "remove-last",
+            &["Backspace"],
+            "remove the last tag, nothing typed",
+        ),
+        KeyAction::new(
+            "close",
+            &["Esc"],
+            "close the suggestions, or leave the tags",
+        ),
+    ];
+
     /// An input holding `tags` as chips.
     #[must_use]
     pub fn new(tags: impl IntoIterator<Item = String>) -> Self {
@@ -405,6 +426,8 @@ mod imp {
 
     impl Component for TagInput {
         type Props = Props;
+
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::TagInput::KEYS;
 
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
@@ -801,6 +824,7 @@ mod imp {
             };
             let el = Column::of(parts)
                 .focusable(true)
+                .typing(chip_at.get().is_none())
                 .on_key(on_key)
                 .on_paste(on_paste);
             Element::from(Stack::new().child(el).child(floats))

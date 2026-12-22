@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use crate::base::{Common, Outline, Shrink, common_options, write, write_fit};
 use crate::card::Border;
 use crate::rows::{Feed, ListEvent, Writer, on_channel};
+use i3tui_kernel::KeyAction;
 use i3tui_text::cells::width;
 
 /// One row of a [`List`] built in code.
@@ -158,6 +159,29 @@ struct Props {
 }
 
 impl List {
+    /// What it does from the keyboard, and with which keys.
+    pub const KEYS: &'static [KeyAction] = &[
+        KeyAction::new("next", &["j", "Down"], "the row below"),
+        KeyAction::new("prev", &["k", "Up"], "the row above"),
+        KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
+        KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
+        KeyAction::new("page-down", &["PageDown"], "a page down"),
+        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("first", &["Home", "g g"], "the first row"),
+        KeyAction::new("last", &["End", "G"], "the last row"),
+        KeyAction::new("count", &["1-9"], "a count before a move"),
+        KeyAction::new("search", &["/"], "search"),
+        KeyAction::new("next-match", &["n"], "the next match, searching"),
+        KeyAction::new("prev-match", &["N"], "the match before, searching"),
+        KeyAction::new("clear", &["Esc"], "clear the search or the filter"),
+        KeyAction::new("sort", &["s"], "the next sort"),
+        KeyAction::new("pick", &["Enter"], "pick the row, or open its level"),
+        KeyAction::new("back", &["h", "Esc"], "back out of an open level"),
+        KeyAction::new("choose", &["Space"], "tick the row, when several can be"),
+        KeyAction::new("actions", &["a"], "the row's actions"),
+        KeyAction::new("menu", &["m"], "the menu"),
+    ];
+
     /// Rows built in code.
     #[must_use]
     pub fn new(items: impl IntoIterator<Item = ListItem>) -> Self {
@@ -1112,6 +1136,8 @@ mod imp {
     impl Component for List {
         type Props = Props;
 
+        const KEYS: &'static [i3tui_kernel::KeyAction] = super::List::KEYS;
+
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
@@ -1366,6 +1392,8 @@ mod imp {
                 }));
             }
 
+            // Its search is typed into: letters go in as typed.
+            let typing = st.typing;
             // The header: the title, or the search, and the count.
             let header = header.then(|| {
                 let mut left = if st.typing || !st.query.is_empty() {
@@ -1506,6 +1534,7 @@ mod imp {
             let from_bottom = p.from_bottom;
             let rows = leaf(body)
                 .focusable(focusable)
+                .typing(typing)
                 .on_key(move |key: &KeyEvent| {
                     if from_bottom {
                         keys.key(&super::upside_down(key))

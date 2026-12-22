@@ -1020,7 +1020,8 @@ impl<H: Host> Ctl<H> {
                 Callback::new(move |path: String| saved.menu_saved(path)),
             ),
         );
-        (panel, menu)
+        // Their keys are theirs, out of reach of the rows' remaps.
+        (panel.keys_apart(), menu.keys_apart())
     }
 }
 
