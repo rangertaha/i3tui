@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use i3tui_kernel::{
     Canvas, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods, MouseEvent, Size,
-    leaf,
+    Stack, leaf,
 };
 use i3tui_rows::{Model, Row, Tone, inside, number_of, shown};
 use i3tui_theme::Role;
@@ -17,11 +17,12 @@ use ratatui_core::style::{Modifier, Style};
 use serde_json::{Map, Value};
 
 use crate::base::{Shrink, Skin, bold, use_frame, write, write_fit};
+use crate::drawer::Drawer;
 use crate::layer::{Anchor, Floating, INSET, Panel, Place, Want, Z, use_layer};
 use crate::list::Numbers;
 use crate::rows::marks::{
-    FLASH, SLIDE, alert_tone, field_text, flash, opens, sign_tone, slide_in, slide_out, styling,
-    text_tone, trend_tone,
+    FLASH, SLIDE, alert_tone, field_text, flash, opens, sign_tone, slide_in, styling, text_tone,
+    trend_tone,
 };
 use i3tui_text::cells::width;
 
@@ -549,11 +550,12 @@ impl Levels {
         self.base = None;
         self.collapsed = None;
         let tiny = size.width < LEAST.0 || size.height < LEAST.1;
-        let leaving = self.leaving.as_ref().filter(|_| !tiny).map(|(pane, at)| {
-            let mut pane = pane.clone();
-            pane.shift = slide_out(age(*at), size.width.saturating_sub(pane.rect.x));
-            pane
-        });
+        // Its Drawer slides it out.
+        let leaving = self
+            .leaving
+            .as_ref()
+            .filter(|_| !tiny)
+            .map(|(pane, _)| pane.clone());
         let mut sliding = leaving.is_some();
         if self.stack.is_empty() || tiny {
             self.shown = None;
@@ -591,7 +593,7 @@ impl Levels {
                 Kind::Narrow
             };
             let rect = Rect::new(x, 0, w, size.height);
-            let mut pane = self.pane(level, rect, kind, &look, model);
+            let pane = self.pane(level, rect, kind, &look, model);
             let mut drawn = Drawn {
                 level,
                 x,
@@ -604,13 +606,16 @@ impl Levels {
             if kind == Kind::Open {
                 self.lines = pane.lines;
                 self.shown = Some(pane.clone());
-                if entering {
-                    pane.shift = slide_in(age(self.opened), w);
+                // Its Drawer slides it in; clicks land where it's drawn,
+                // sliding or not.
+                let shift = if entering {
                     sliding = true;
-                }
-                // Clicks land where it's drawn, sliding or not.
-                drawn.x = x.saturating_add(pane.shift);
-                drawn.width = w.saturating_sub(pane.shift);
+                    slide_in(age(self.opened), w)
+                } else {
+                    0
+                };
+                drawn.x = x.saturating_add(shift);
+                drawn.width = w.saturating_sub(shift);
                 self.placed.push(drawn);
                 // The level that was open stays under it until it's in.
                 let under = self.under.clone().into_iter();
@@ -763,6 +768,7 @@ impl Levels {
             .max()
             .unwrap_or(0);
         Pane {
+            level,
             rect,
             shift: 0,
             kind,
@@ -966,6 +972,8 @@ struct PaneRow {
 /// One level as drawn.
 #[derive(Clone, Debug, PartialEq)]
 struct Pane {
+    /// Its place in the stack.
+    level: usize,
     /// From the List's inside top left.
     rect: Rect,
     /// Cells it's pushed right, sliding.
@@ -1143,12 +1151,6 @@ impl Draw for Stage {
                 Style::new().add_modifier(Modifier::DIM),
             );
         }
-        if let Some(pane) = &self.open {
-            pane.draw(c);
-        }
-        if let Some(pane) = &self.leaving {
-            pane.draw(c);
-        }
     }
 
     fn measure(&self, limits: Limits) -> Size {
@@ -1157,12 +1159,14 @@ impl Draw for Stage {
 }
 
 /// The levels as an overlay over `at`, the List's inside on screen, with
-/// `click` and `wheel` on it. It ticks only while a level slides or a
+/// `click` and `wheel` on it: those behind drawn where they are, the open
+/// one and one closing each in a Drawer of its own, keyed by its depth,
+/// that slides it in or out. It ticks only while a level slides or a
 /// value flashes.
 pub(crate) fn render_levels(
     cx: &mut Cx,
     at: Rect,
-    stage: Stage,
+    mut stage: Stage,
     click: impl Fn(&MouseEvent) -> Handled + 'static,
     wheel: impl Fn(&MouseEvent) -> Handled + 'static,
 ) -> Element {
@@ -1172,11 +1176,49 @@ pub(crate) fn render_levels(
     if stage.is_empty() || at.is_empty() {
         return layer.hide();
     }
-    let el = leaf(stage).on_click(click).on_mouse(wheel);
+    let drawer = |pane: &Pane, open: bool| -> Element {
+        let width = pane.rect.width;
+        let here = Pane {
+            rect: Rect::new(0, 0, width, pane.rect.height),
+            shift: 0,
+            ..pane.clone()
+        };
+        Element::from(
+            Drawer::new(leaf(Alone(here)))
+                .cells(width)
+                .passive(true)
+                .bare(true)
+                .open(open),
+        )
+        .key(format!("level {}", pane.level))
+    };
+    let (open, leaving) = (stage.open.take(), stage.leaving.take());
+    let mut el = Stack::new().child(leaf(stage));
+    if let Some(pane) = &open {
+        el = el.child(drawer(pane, true));
+    }
+    if let Some(pane) = &leaving {
+        el = el.child(drawer(pane, false));
+    }
+    let el = Element::from(el).on_click(click).on_mouse(wheel);
     let place = Place {
         anchor: Anchor::Over(at),
         width: Want::Fill,
         height: Want::Fill,
     };
     layer.show(Z::Panel, Floating::new(el, place))
+}
+
+/// One level drawn alone, in its Drawer.
+#[derive(Clone, Debug, PartialEq)]
+struct Alone(Pane);
+
+impl Draw for Alone {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        self.0.draw(c);
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.max
+    }
 }

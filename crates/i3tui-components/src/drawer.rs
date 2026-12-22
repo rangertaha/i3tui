@@ -202,9 +202,10 @@ mod imp {
             let skin = Skin::of(cx);
             let area = cx.use_area();
             let now = cx.now();
+            // Shown open, it slides in, as it does when opened after.
             let motion = cx.use_ref(|| Motion {
                 open: p.open,
-                since: None,
+                since: (p.open && !skin.look.still).then_some(now),
             });
             let (open, since) = {
                 let mut m = motion.borrow_mut();

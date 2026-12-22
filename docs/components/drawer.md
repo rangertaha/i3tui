@@ -29,7 +29,7 @@ It covers its share of its own area, not the screen: put it where the content it
 
 ## How it opens and closes
 
-- `.open(true)` slides it in, `.open(false)` slides it away. It slides for 150 ms, as a List's levels do, and with reduced motion it's there or gone at once.
+- `.open(true)` slides it in, `.open(false)` slides it away, and one shown open slides in as it first shows. It slides for 150 ms, and with reduced motion it's there or gone at once.
 - Open, it takes the focus, so its keys work at once.
 - A click outside it, the focus leaving it (Tab past its last field, a click on a focusable outside) or `Esc` calls `on_close`. Set `open(false)` there. A click outside goes no further: it doesn't press what's under it.
 - Closed, what's inside it keeps its state, so it opens again where you left it.
@@ -80,4 +80,4 @@ It's drawn as a Tron panel, a dark fill with a thin glowing edge, and with `NO_C
 
 ## Made from
 
-New in i3tui, from a List's levels, which slide in over the rows the same way.
+New in i3tui, from a List's levels. Each level of a List now slides in and out in a Drawer of its own: passive, bare, as wide as the level.

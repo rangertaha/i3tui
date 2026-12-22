@@ -288,3 +288,62 @@ fn unlit_marks_no_row() {
     let t = app(List::new(items()).border(Border::None), 20, 3);
     assert!(t.screen().contains('▌'), "{}", t.screen());
 }
+
+/// A row's level slides in from the right as it opens, and out as it
+/// closes, unless motion is reduced: its Drawer moves it.
+#[test]
+fn a_level_slides_in_and_out_unless_motion_is_reduced() {
+    use i3tui_components::Look;
+    use i3tui_kernel::testing::TestApp;
+    use i3tui_kernel::{Element, KeyCode, Provider};
+    use i3tui_theme::Theme;
+    use std::time::Duration;
+    for still in [false, true] {
+        let rows = [json!({"key": "r0", "name": "NVDA", "deep": {"note": "hi"}})];
+        let list = List::feed(Feed::rows(rows)).title("rows").autofocus(true);
+        let root: Element = Provider::new(Theme::default())
+            .child(
+                Provider::new(Look {
+                    plain: false,
+                    still,
+                })
+                .child(list),
+            )
+            .into();
+        let mut t = TestApp::new(root).size(60, 10);
+        assert!(frames_until(&mut t, "NVDA"), "{}", t.screen());
+        t.press(KeyCode::Enter);
+        t.frame();
+        let first = find_on_screen(&t, "deep").map(|at| at.0);
+        t.advance(Duration::from_millis(500));
+        t.frame();
+        let done = find_on_screen(&t, "deep").map(|at| at.0);
+        assert!(done.is_some(), "the level opened:\n{}", t.screen());
+        if still {
+            assert_eq!(first, done, "reduced motion: in at once");
+        } else {
+            assert!(
+                first.is_none_or(|x| Some(x) > done),
+                "sliding in: {first:?} then {done:?}"
+            );
+        }
+        t.press(KeyCode::Esc);
+        t.frame();
+        let closing = find_on_screen(&t, "deep").map(|at| at.0);
+        t.advance(Duration::from_millis(500));
+        t.frame();
+        assert!(
+            find_on_screen(&t, "deep").is_none(),
+            "closed:\n{}",
+            t.screen()
+        );
+        if still {
+            assert!(closing.is_none(), "reduced motion: out at once");
+        } else {
+            assert!(
+                closing.is_some_and(|x| Some(x) >= done),
+                "sliding out: {closing:?}"
+            );
+        }
+    }
+}
