@@ -121,3 +121,27 @@ fn a_link_pressed_is_said_as_press_with_its_label() {
         [("press".to_owned(), serde_json::json!("one"))]
     );
 }
+
+/// A bar of the terminal's own colour (`transparent`) writes in the
+/// theme's text colour: white was drawn on it, and on a light terminal
+/// its name read white on white.
+#[test]
+fn on_the_terminal_s_own_colour_the_bar_writes_in_the_text_colour() {
+    use i3tui_kernel::Provider;
+    use i3tui_theme::{Role, Source};
+    let theme = Theme::named("bootstrap-light")
+        .unwrap_or_default()
+        .with_role(Role::Bar, Source::Clear);
+    let root: i3tui_kernel::Element = Provider::new(theme.clone())
+        .child(
+            Provider::new(i3tui_components::Look {
+                plain: false,
+                still: true,
+            })
+            .child(Navbar::new().brand("MENU")),
+        )
+        .into();
+    let t = i3tui_kernel::testing::TestApp::new(root).size(20, 1);
+    let (x, y) = find_on_screen(&t, "MENU").unwrap_or_else(|| panic!("{}", t.screen()));
+    assert_eq!(t.buffer()[(x, y)].fg, theme.colour(Role::Text));
+}

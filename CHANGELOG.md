@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- A block of the terminal's own colour (a theme's `transparent` bar) writes in the theme's text colour: white was drawn on it, white on white on a light terminal.
 - Navbar: `NavLink` for a link in a colour of its own (`.item`), the brand as a link (`.brand_link`), and each link chosen said on `on_event` as `press`. Its own tests and example.
 - The map drawn as components: a Drawer rising from the command line as the leader's does, its rows a List with what each node is at the right, a `+` before each marked, the keys on its last line. A click goes to a row, the wheel moves.
 - The explorer drawn as components, as a finder: the tree's guides, marks and line numbers in each row, folders in the accent colour, and a file's forms to insert as a list of their own. A click opens a row or picks a form, the wheel moves.

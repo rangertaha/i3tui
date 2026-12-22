@@ -133,6 +133,10 @@ impl Skin {
     pub(crate) fn block(&self, colour: Color) -> Style {
         if self.look.plain {
             Style::new()
+        } else if colour == Color::Reset {
+            // The terminal's own colour, whatever it is: the theme's text
+            // reads on it, where white or black may not.
+            Style::new().bg(colour).fg(self.role(Role::Text))
         } else {
             Style::new().bg(colour).fg(on(colour))
         }
