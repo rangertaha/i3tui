@@ -202,6 +202,19 @@ impl Cache {
         }
     }
 
+    /// Puts `row` in place of row `i` while it's here, a change saved or
+    /// taken back: whether it was.
+    pub(crate) fn set_row(&mut self, i: usize, row: Value) -> bool {
+        let Some(Slot::Loaded(rows)) = self.pages.get_mut(&(i / self.page)) else {
+            return false;
+        };
+        let Some(at) = rows.get_mut(i % self.page) else {
+            return false;
+        };
+        *at = row;
+        true
+    }
+
     /// How many pages are held, loading ones too.
     #[cfg(test)]
     pub(crate) fn held(&self) -> usize {

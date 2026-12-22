@@ -112,6 +112,10 @@ name = "data_table-million"
 path = "examples/data_table/million.rs"
 
 [[example]]
+name = "data_table-edit"
+path = "examples/data_table/edit.rs"
+
+[[example]]
 name = "data_table-slow"
 path = "examples/data_table/slow.rs"
 

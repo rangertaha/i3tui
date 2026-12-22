@@ -67,6 +67,12 @@ An error is a short message: the table shows it in place of the rows that page w
 
 `make preview C=data_table E=million`, or `make million` in `crates/i3tui-components/examples/data_table/`.
 
+### edit
+
+`DataTable` edited in place: Enter, F2 or `i` edits the cell under the cursor, Enter or Tab saves it, Esc leaves it as it was. Each save takes 300 ms, as over a network; the new value shows at once. The stock column takes numbers, and the source refuses one below zero: the cell goes back, red, and the line under the rows says why.
+
+`make preview C=data_table E=edit`, or `make edit` in `crates/i3tui-components/examples/data_table/`.
+
 ### slow
 
 `DataTable` over a slow service: each answer takes 400 ms, as over a bad network. Rows show as `…` until their page is in; hold `j` or `PgDn` to run ahead of it. Sort with `s` and the rows you had stay, dimmed, until the new order comes.
@@ -84,6 +90,7 @@ An error is a short message: the table shows it in place of the rows that page w
 | `.keep_pages(n)` | `usize` | `20` | the most pages held; the farthest from the view go first |
 | `.sorted_by(key, dir)` | `&str`, `Dir` | none | the order asked of the source |
 | `.on_select(f)` | `Fn(String)` | none | Enter on a row, with its key |
+| `.editable(b)` | `bool` | `false` | cells edited in place, each saved to the source as you leave it (see [Editing](#editing)) |
 | `.upper_headings(b)` | `bool` | `true` | headings in upper case; `false` shows the columns' names as given |
 | `.autofocus(b)` | `bool` | `false` | take the focus when first shown, so its keys work without `Tab` first |
 
@@ -104,7 +111,8 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `f` | filter the cursor's column by what its values contain |
 | `F` | drop the search and every filter |
 | `Backspace` (or `Ctrl+H`), `Delete`, `Left`, `Right`, `Home`, `End`, `Ctrl+W`, `Ctrl+U`, `Ctrl+K`, `Ctrl+Z` | while typing a search or a filter: edit it as in any input box; a paste goes in too |
-| `Enter` | `on_select` with the row's key |
+| `Enter` | `on_select` with the row's key; when editable, edits the cell instead |
+| `F2`, `i` | when editable: edit the cell |
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
 
@@ -125,8 +133,22 @@ The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the l
 | `search` | `/` | search |
 | `filter` | `f` | filter the column |
 | `clear` | `F` | clear the search and filters |
-| `pick` | `Enter` | pick the row |
+| `pick` | `Enter` | pick the row, or edit the cell when editable |
+| `edit` | `F2`, `i` | edit the cell, when editable |
 <!-- /actions -->
+
+## Editing
+
+With `.editable(true)`, Enter, `F2` or `i` edits the cell under the cursor, except in the key column: a row's key isn't edited. The line under the rows shows what you type, and the keys of an input box edit it.
+
+| key | does |
+|---|---|
+| `Enter`, `Down` | save it and go down a row |
+| `Up` | save it and go up a row |
+| `Tab`, `Shift+Tab` | save it and go to the next cell, the one before; at a row's end, on to the next row, as in a spreadsheet |
+| `Esc` | leave it as it was |
+
+Leaving a cell you changed asks the source to save it, with `DataSource::update(key, {column: value})` on the table's own thread. The new value shows at once; what the source answers takes its place, so a service that adds or rounds a field is shown as it saved it. A number column takes numbers (empty is no value); anything else is refused before the source is asked. A change the source refuses is taken back: the cell goes red, and the line under the rows says why until the next key.
 
 ## Mouse
 

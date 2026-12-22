@@ -16,7 +16,7 @@ use i3tui_kernel::{
     Callback, Canvas, Draw, DrawCx, Element, Handled, KeyEvent, MouseEvent, MouseKind, Sender,
     element, leaf,
 };
-use i3tui_theme::{Zone, use_zone};
+use i3tui_theme::{Variant, Zone, use_zone};
 use ratatui_core::style::Style;
 use serde_json::Value;
 
@@ -26,7 +26,7 @@ use crate::rows::marks::time_text;
 use crate::table::Column;
 use cache::{Cache, Row};
 use i3tui_kernel::KeyAction;
-use view::{Did, Facts, Prompt, View};
+use view::{Did, Facts, Prompt, Refused, Save, View};
 
 /// Rows of a [`DataSource`], a page at a time: the rows in view and
 /// half a page either side are fetched in the background as you scroll,
@@ -57,6 +57,7 @@ struct Props {
     sort: Option<(String, Dir)>,
     on_select: Option<Callback<String>>,
     upper: bool,
+    editable: bool,
 }
 
 impl DataTable {
@@ -74,7 +75,12 @@ impl DataTable {
         KeyAction::new("search", &["/"], "search"),
         KeyAction::new("filter", &["f"], "filter the column"),
         KeyAction::new("clear", &["F"], "clear the search and filters"),
-        KeyAction::new("pick", &["Enter"], "pick the row"),
+        KeyAction::new(
+            "pick",
+            &["Enter"],
+            "pick the row, or edit the cell when editable",
+        ),
+        KeyAction::new("edit", &["F2", "i"], "edit the cell, when editable"),
     ];
 
     /// The `columns` of `source`'s rows, keyed by their `key` field.
@@ -97,6 +103,7 @@ impl DataTable {
                 sort: None,
                 on_select: None,
                 upper: true,
+                editable: false,
             },
             common: Common::default(),
         }
@@ -139,6 +146,17 @@ impl DataTable {
         self
     }
 
+    /// Its cells edited in place: Enter, F2 or `i` edits the cell under
+    /// the cursor, and leaving it asks the source to save it
+    /// ([`DataSource::update`]). The row's key isn't edited. A change the
+    /// source refuses is taken back, its cell red, and why is said under
+    /// the rows. Off by default.
+    #[must_use]
+    pub const fn editable(mut self, editable: bool) -> Self {
+        self.props.editable = editable;
+        self
+    }
+
     /// Headings in upper case, as given to the columns otherwise. On by
     /// default.
     #[must_use]
@@ -163,59 +181,127 @@ struct Done {
     page: Result<Page, String>,
 }
 
-/// Posted to the table when pages are in, to render it again.
+/// A change asked of the source: row `at`'s cell in column `col`, the row
+/// as it was before, to take back if it's refused.
+struct Change {
+    at: usize,
+    col: usize,
+    key: String,
+    changes: serde_json::Map<String, Value>,
+    before: Value,
+}
+
+/// What the source said to a change: the row as saved, or why not.
+struct Saved {
+    change: Change,
+    result: Result<Value, String>,
+}
+
+/// What the table's thread is asked to do.
+enum Job {
+    Fetch(u64, usize, Query),
+    Save(Change),
+}
+
+/// Posted to the table when pages are in, or a change answered, to
+/// render it again.
 struct Arrived;
 
-/// The table's thread: it takes fetches in order and puts what came back
-/// in `done`. It ends when the table goes, as its end of the channel
-/// does.
+/// The table's thread: it takes fetches and changes in order and puts
+/// what came back in `done` and `saved`. It ends when the table goes, as
+/// its end of the channel does.
 struct Worker {
-    jobs: mpsc::Sender<(u64, usize, Query)>,
+    jobs: mpsc::Sender<Job>,
     done: Arc<Mutex<Vec<Done>>>,
+    saved: Arc<Mutex<Vec<Saved>>>,
 }
 
 impl Worker {
     fn start(source: Arc<dyn DataSource>, sender: Sender) -> Self {
-        let (jobs, inbox) = mpsc::channel::<(u64, usize, Query)>();
+        let (jobs, inbox) = mpsc::channel::<Job>();
         let done = Arc::new(Mutex::new(Vec::new()));
-        let out = Arc::clone(&done);
+        let saved = Arc::new(Mutex::new(Vec::new()));
+        let (out, answers) = (Arc::clone(&done), Arc::clone(&saved));
         std::thread::spawn(move || {
             while let Ok(job) = inbox.recv() {
-                // Jobs for a query the table has since changed are
-                // skipped: their answers would be thrown away.
                 let mut jobs = vec![job];
                 jobs.extend(inbox.try_iter());
-                let newest = jobs.iter().map(|(g, _, _)| *g).max().unwrap_or(0);
-                for (generation, index, query) in jobs {
-                    if generation < newest {
-                        continue;
+                // Fetches for a query the table has since changed are
+                // skipped: their answers would be thrown away.
+                let newest = jobs
+                    .iter()
+                    .filter_map(|job| match job {
+                        Job::Fetch(g, _, _) => Some(*g),
+                        Job::Save(_) => None,
+                    })
+                    .max()
+                    .unwrap_or(0);
+                for job in jobs {
+                    match job {
+                        Job::Fetch(generation, _, _) if generation < newest => continue,
+                        Job::Fetch(generation, index, query) => {
+                            let page = source.query(&query);
+                            lock(&out).push(Done {
+                                generation,
+                                index,
+                                page,
+                            });
+                        }
+                        Job::Save(change) => {
+                            let result = source.update(&change.key, &change.changes);
+                            lock(&answers).push(Saved { change, result });
+                        }
                     }
-                    let page = source.query(&query);
-                    out.lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .push(Done {
-                            generation,
-                            index,
-                            page,
-                        });
                     sender.post(Box::new(Arrived));
                 }
             }
         });
-        Self { jobs, done }
+        Self { jobs, done, saved }
     }
 
     /// Asks for the pages `cache` wants for `height` rows from `first`.
     fn fetch(&self, cache: &mut Cache, first: usize, height: usize) {
         let generation = cache.generation();
         for index in cache.wanted(first, height) {
-            let _ = self.jobs.send((generation, index, cache.fetch(index)));
+            let _ = self
+                .jobs
+                .send(Job::Fetch(generation, index, cache.fetch(index)));
         }
     }
 
-    fn take(&self) -> Vec<Done> {
-        std::mem::take(&mut *self.done.lock().unwrap_or_else(PoisonError::into_inner))
+    fn save(&self, change: Change) {
+        let _ = self.jobs.send(Job::Save(change));
     }
+
+    fn take(&self) -> (Vec<Done>, Vec<Saved>) {
+        (
+            std::mem::take(&mut *lock(&self.done)),
+            std::mem::take(&mut *lock(&self.saved)),
+        )
+    }
+}
+
+/// What a lock holds, a panic in its thread or not.
+fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The value `text` typed in a cell of `column` is: a number in a number
+/// column (none when empty), else the text. Why not, when it can't be.
+fn typed_value(column: &Column, text: &str) -> Result<Value, String> {
+    let text = text.trim();
+    if column.kind != "number" {
+        return Ok(Value::String(text.to_owned()));
+    }
+    if text.is_empty() {
+        return Ok(Value::Null);
+    }
+    if let Ok(n) = text.parse::<i64>() {
+        return Ok(Value::from(n));
+    }
+    text.parse::<i3tui_rows::num::Finite>()
+        .map(|n| serde_json::json!(n))
+        .map_err(|_| format!("{} takes a number, not {text}", column.name))
 }
 
 /// A cell's text.
@@ -268,6 +354,8 @@ struct Line {
     across: Option<Style>,
     /// The cell the cursor is on, and how it's drawn.
     focus: Option<(usize, Style)>,
+    /// A cell whose change was refused, and how it's drawn.
+    red: Option<(usize, Style)>,
 }
 
 /// The grid drawn: a heading line, then the rows, then where you are.
@@ -306,6 +394,11 @@ impl Grid {
             {
                 style = style.patch(focus);
                 write(c, (x, y), &" ".repeat(usize::from(room)), room, style);
+            }
+            if let Some((at, red)) = line.red
+                && at == n
+            {
+                style = style.patch(red);
             }
             write_fit(c, (x + pad, y), text, room - pad, Shrink::End, style);
             x = x.saturating_add(*w).saturating_add(1);
@@ -390,6 +483,7 @@ fn grid_lines(
             style,
             across,
             focus,
+            red: None,
         });
     }
     (lines, loading)
@@ -418,6 +512,16 @@ fn status(
                 )
             }
         };
+    }
+    if let Some(edit) = &view.edit {
+        let (before, after) = edit.editor.split();
+        return format!(
+            "{}: {before}▏{after}  Enter saves, Esc leaves it",
+            name(edit.col)
+        );
+    }
+    if let Some(refused) = &view.refused {
+        return format!("{} not saved: {}", name(refused.col), refused.why);
     }
     let mut status = match total {
         None => "fetching…".to_owned(),
@@ -471,6 +575,7 @@ fn heading(columns: &[Column], view: &View, skin: &Skin, upper: bool) -> Line {
         style: skin.muted().patch(bold()),
         across: None,
         focus: Some((view.col, skin.text().patch(bold()))),
+        red: None,
     }
 }
 
@@ -538,10 +643,129 @@ fn on_mouse(
     }
 }
 
+/// Text pasted into the line or the cell being typed.
+fn on_paste(view: State<View>) -> impl Fn(&str) -> Handled + 'static {
+    move |text: &str| {
+        let mut now = view.get();
+        if now.paste(text) {
+            view.set(now);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    }
+}
+
+/// The cursor's cell, when it can be edited: its row's key and its text.
+fn editable_cell(
+    cache: &Cache,
+    p: &Props,
+    zone: Zone,
+    (at, col): (usize, usize),
+) -> Option<(String, String)> {
+    let column = p
+        .columns
+        .get(col)
+        .filter(|c| p.editable && c.key != p.key)?;
+    let Row::Loaded(row) = cache.row(at) else {
+        return None;
+    };
+    Some((key_of(cache, at, &p.key)?, cell(column, row, zone)))
+}
+
+/// The cell being edited drawn as typed, its cursor in it, and a cell
+/// whose change was refused in red.
+fn mark_edits(lines: &mut [Line], view: &View, top: usize, skin: &Skin) {
+    if let Some(edit) = &view.edit
+        && let Some(line) = edit.row.checked_sub(top).and_then(|i| lines.get_mut(i))
+        && let Some(cell) = line.cells.get_mut(edit.col)
+    {
+        let (before, after) = edit.editor.split();
+        *cell = format!("{before}▏{after}");
+    }
+    if let Some(refused) = &view.refused
+        && let Some(line) = refused.row.checked_sub(top).and_then(|i| lines.get_mut(i))
+    {
+        line.red = Some((refused.col, skin.ink(skin.variant(Variant::Danger))));
+    }
+}
+
+/// What the source said to a change: the row as saved in its place, or
+/// the row as it was back, and why, while the same row is there.
+fn settle(cache: &mut Cache, key_field: &str, saved: Saved, view: &mut View) {
+    let Saved { change, result } = saved;
+    let here = key_of(cache, change.at, key_field).as_deref() == Some(change.key.as_str());
+    match result {
+        Ok(row) => {
+            if here && row.is_object() {
+                cache.set_row(change.at, row);
+            }
+        }
+        Err(why) => {
+            if here {
+                cache.set_row(change.at, change.before);
+            }
+            view.refused = Some(Refused {
+                row: change.at,
+                col: change.col,
+                why,
+            });
+        }
+    }
+}
+
+/// What saving a cell needs: the rows held, the thread that asks the
+/// source, the columns.
+struct Saving {
+    cache: i3tui_kernel::Ref<Cache>,
+    worker: i3tui_kernel::Ref<Worker>,
+    columns: Vec<Column>,
+}
+
+impl Saving {
+    /// Shows `save`'s value at once and asks the source to keep it; a
+    /// value the column can't take is refused here.
+    fn save(&self, save: Save, view: &mut View) {
+        let Some(column) = self.columns.get(save.col) else {
+            return;
+        };
+        let value = match typed_value(column, &save.text) {
+            Ok(value) => value,
+            Err(why) => {
+                view.refused = Some(Refused {
+                    row: save.row,
+                    col: save.col,
+                    why,
+                });
+                return;
+            }
+        };
+        let before = match self.cache.borrow().row(save.row) {
+            Row::Loaded(row) => row.clone(),
+            _ => return,
+        };
+        let mut after = before.clone();
+        if let Some(fields) = after.as_object_mut() {
+            fields.insert(column.key.clone(), value.clone());
+        }
+        self.cache.borrow_mut().set_row(save.row, after);
+        let mut changes = serde_json::Map::new();
+        changes.insert(column.key.clone(), value);
+        self.worker.borrow().save(Change {
+            at: save.row,
+            col: save.col,
+            key: save.key,
+            changes,
+            before,
+        });
+    }
+}
+
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Did, Element, Facts, Grid, Handled, KeyEvent, Props, Skin,
-        View, Worker, fire, grid_lines, heading, key_of, leaf, on_mouse, status, use_zone, widths,
+        Arrived, Cache, Component, Cx, Did, Element, Facts, Grid, Handled, KeyEvent, Props, Saving,
+        Skin, View, Worker, editable_cell, fire, grid_lines, heading, key_of, leaf, mark_edits,
+        on_mouse, on_paste, settle, status, use_zone, widths,
     };
 
     pub(super) struct DataTable;
@@ -572,10 +796,14 @@ mod imp {
             let mut v = view.get();
             cache.borrow_mut().set_query(v.query());
             let _: Option<Arrived> = cx.use_posted();
-            for done in worker.borrow().take() {
+            let (pages, answers) = worker.borrow().take();
+            for done in pages {
                 cache
                     .borrow_mut()
                     .arrived(done.generation, done.index, done.page);
+            }
+            for answer in answers {
+                settle(&mut cache.borrow_mut(), &p.key, answer, &mut v);
             }
 
             let area = cx.use_area();
@@ -594,8 +822,10 @@ mod imp {
 
             let cache_now = cache.borrow();
             let rows = top..top + height;
-            let (lines, loading) = grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
+            let (mut lines, loading) = grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
+            mark_edits(&mut lines, &v, top, &skin);
             let selected = key_of(&cache_now, v.row, &p.key);
+            let editable = editable_cell(&cache_now, p, zone, (v.row, v.col));
             let said = status(&v, &p.columns, total, loading, cache_now.is_stale());
             drop(cache_now);
             let widths = widths(&p.columns, area.width);
@@ -610,14 +840,20 @@ mod imp {
             let keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();
             let keys_for_mouse = keys.clone();
             let pick = p.on_select.clone();
-            // A search or a filter typed: letters go in as typed.
-            let typing = view.get().prompt.is_some();
+            // A search, a filter or a cell typed: letters go in as typed.
+            let typing = view.get().prompt.is_some() || view.get().edit.is_some();
+            let saving = Saving {
+                cache: cache.clone(),
+                worker: worker.clone(),
+                columns: p.columns.clone(),
+            };
             let on_key = move |key: &KeyEvent| {
                 let mut now = view.get();
                 let facts = Facts {
                     last,
                     page: height,
                     columns: &keys,
+                    cell: editable.clone(),
                 };
                 match now.key(key, &facts) {
                     Did::No => return Handled::No,
@@ -626,26 +862,21 @@ mod imp {
                             fire(pick.as_ref(), key.clone());
                         }
                     }
+                    Did::Save(save) => {
+                        saving.save(save, &mut now);
+                        view.set(now);
+                    }
                     Did::Changed => view.set(now),
                 }
                 Handled::Yes
             };
             let mouse = on_mouse(view, last, height, area, widths, keys_for_mouse);
-            let on_paste = move |text: &str| {
-                let mut now = view.get();
-                if now.paste(text) {
-                    view.set(now);
-                    Handled::Yes
-                } else {
-                    Handled::No
-                }
-            };
             leaf(grid)
                 .focusable(true)
                 .typing(typing)
                 .on_key(on_key)
                 .on_mouse(mouse)
-                .on_paste(on_paste)
+                .on_paste(on_paste(view))
         }
     }
 }

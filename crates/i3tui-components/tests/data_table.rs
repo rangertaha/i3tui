@@ -311,3 +311,165 @@ fn autofocus_takes_the_keys_at_once() {
     t.press(KeyCode::Char('G'));
     assert!(frames_until(&mut t, "row 50 of 50"), "{}", t.screen());
 }
+
+/// A source that refuses every change, saying why.
+struct Refusing {
+    inner: MemorySource,
+}
+
+impl DataSource for Refusing {
+    fn query(&self, query: &Query) -> Result<Page, String> {
+        self.inner.query(query)
+    }
+    fn update(&self, _: &str, _: &Map<String, Value>) -> Result<Value, String> {
+        Err("read only".into())
+    }
+    fn insert(&self, row: &Value) -> Result<Value, String> {
+        self.inner.insert(row)
+    }
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+}
+
+/// A query for every row.
+fn everything() -> Query {
+    Query {
+        limit: 1000,
+        ..Query::default()
+    }
+}
+
+/// The name of row `key` in `source`, as it is there now.
+fn name_in(source: &MemorySource, key: &str) -> Option<String> {
+    let page = source.query(&everything()).ok()?;
+    page.rows
+        .iter()
+        .find(|row| row["key"] == key)
+        .and_then(|row| row["name"].as_str().map(str::to_owned))
+}
+
+/// Shared with the test, the source the table edits.
+fn editable(source: &Arc<MemorySource>) -> DataTable {
+    let shared: Arc<dyn DataSource> = Arc::clone(source) as Arc<dyn DataSource>;
+    DataTable::shared(columns(), shared).editable(true)
+}
+
+/// Enter edits the cell, typing changes it, Enter saves it to the source
+/// and goes down a row.
+#[test]
+fn enter_edits_a_cell_and_enter_saves_it() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Enter);
+    assert!(t.screen().contains("Enter saves"), "{}", t.screen());
+    t.press(KeyCode::End);
+    t.type_text(" edited");
+    t.press(KeyCode::Enter);
+    assert!(frames_until(&mut t, "row 3 of"), "{}", t.screen());
+    assert!(t.screen().contains("row 1 edited"), "{}", t.screen());
+    for _ in 0..50 {
+        if name_in(&source, "k1").as_deref() == Some("row 1 edited") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        t.frame();
+    }
+    panic!("not saved: {:?}", name_in(&source, "k1"));
+}
+
+/// Esc leaves a cell as it was, the source asked nothing.
+#[test]
+fn esc_leaves_a_cell_as_it_was() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::F(2));
+    t.type_text("zzz");
+    assert!(t.screen().contains("zzz"), "{}", t.screen());
+    t.press(KeyCode::Esc);
+    t.frame();
+    let screen = t.screen();
+    assert!(
+        !screen.contains("zzz") && screen.contains("row 1 of"),
+        "{screen}"
+    );
+    assert_eq!(name_in(&source, "k0").as_deref(), Some("row 0"));
+}
+
+/// A change the source refuses is taken back, and why is said.
+#[test]
+fn a_refused_change_is_taken_back_and_says_why() {
+    let table = DataTable::new(columns(), Refusing { inner: numbers(20) }).editable(true);
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('i'));
+    t.type_text("X");
+    t.press(KeyCode::Enter);
+    assert!(
+        frames_until(&mut t, "not saved: read only"),
+        "{}",
+        t.screen()
+    );
+    let screen = t.screen();
+    assert!(
+        screen.contains("row 0") && !screen.contains("Xrow 0") && !screen.contains("row 0X"),
+        "{screen}"
+    );
+}
+
+/// A number column takes numbers: anything else is refused before the
+/// source is asked; a number is saved as one.
+#[test]
+fn a_number_column_takes_only_numbers() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Backspace);
+    t.type_text("abc");
+    t.press(KeyCode::Enter);
+    assert!(
+        frames_until(&mut t, "takes a number, not abc"),
+        "{}",
+        t.screen()
+    );
+    t.press(KeyCode::Char('k'));
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Backspace);
+    t.type_text("42");
+    t.press(KeyCode::Enter);
+    for _ in 0..50 {
+        let page = source.query(&everything()).ok();
+        let n = page.and_then(|p| {
+            p.rows
+                .iter()
+                .find(|r| r["key"] == "k0")
+                .map(|r| r["n"].clone())
+        });
+        if n == Some(json!(42)) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        t.frame();
+    }
+    panic!("not saved as a number");
+}
+
+/// Not editable, Enter picks the row as before, and F2 does nothing.
+#[test]
+fn not_editable_enter_still_picks() {
+    let mut t = app(DataTable::new(columns(), numbers(20)), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::F(2));
+    t.press(KeyCode::Enter);
+    assert!(!t.screen().contains("Enter saves"), "{}", t.screen());
+}

@@ -6,6 +6,7 @@ use i3tui_kernel::{KeyCode, KeyEvent, Mods};
 use i3tui_text::Editor;
 
 use super::source::Query;
+use crate::base::TabTo;
 use crate::field::press;
 use crate::list::Dir;
 use crate::reading::Scroll;
@@ -44,6 +45,38 @@ pub(crate) struct View {
     pub(crate) search: String,
     pub(crate) filters: Vec<(String, String)>,
     pub(crate) prompt: Option<Prompt>,
+    /// The cell being edited.
+    pub(crate) edit: Option<Edit>,
+    /// A change the source refused, and why: shown until the next key.
+    pub(crate) refused: Option<Refused>,
+}
+
+/// A cell being edited: where, its row's key, the text as it was and as
+/// it's typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Edit {
+    pub(crate) row: usize,
+    pub(crate) col: usize,
+    pub(crate) key: String,
+    pub(crate) was: String,
+    pub(crate) editor: Editor,
+}
+
+/// A change refused: the cell, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Refused {
+    pub(crate) row: usize,
+    pub(crate) col: usize,
+    pub(crate) why: String,
+}
+
+/// A cell's new text, to save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Save {
+    pub(crate) row: usize,
+    pub(crate) col: usize,
+    pub(crate) key: String,
+    pub(crate) text: String,
 }
 
 /// What the keys need to know of the table as drawn.
@@ -54,15 +87,20 @@ pub(crate) struct Facts<'a> {
     pub(crate) page: usize,
     /// Each column's key.
     pub(crate) columns: &'a [String],
+    /// The cursor's cell, when it can be edited: its row's key and its
+    /// text.
+    pub(crate) cell: Option<(String, String)>,
 }
 
 /// What a key did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Did {
     /// The view changed.
     Changed,
     /// Enter on a row: pick it.
     Pick,
+    /// A cell edited: save it, the view changed too.
+    Save(Save),
     /// Not a key of the table's.
     No,
 }
@@ -103,8 +141,29 @@ impl View {
 
     /// Applies `key`.
     pub(crate) fn key(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
+        self.refused = None;
         if self.prompt.is_some() {
             return self.typed(key, facts);
+        }
+        if self.edit.is_some() {
+            return self.editing(key, facts);
+        }
+        // An editable cell: Enter, F2 or i edits it.
+        if let Some((row_key, text)) = &facts.cell
+            && key.mods.is_empty()
+            && matches!(
+                key.code,
+                KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i')
+            )
+        {
+            self.edit = Some(Edit {
+                row: self.row,
+                col: self.col,
+                key: row_key.clone(),
+                was: text.clone(),
+                editor: Editor::line(text),
+            });
+            return Did::Changed;
         }
         if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
             return Did::No;
@@ -149,6 +208,56 @@ impl View {
         Did::Changed
     }
 
+    /// A key while a cell is edited: Enter saves it and goes down, Tab
+    /// and Shift+Tab save it and go across, Up and Down save it and go
+    /// there, Esc leaves it as it was.
+    fn editing(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
+        let Some(edit) = &mut self.edit else {
+            return Did::No;
+        };
+        let cols = facts.columns.len();
+        let clamp = |to: usize| facts.last.map_or(to, |last| to.min(last));
+        let (row, col) = (self.row, self.col);
+        let to = match (key.code, key.mods) {
+            (KeyCode::Esc, _) => {
+                self.edit = None;
+                return Did::Changed;
+            }
+            (KeyCode::Enter | KeyCode::Down, _) => (clamp(row + 1), col),
+            (KeyCode::Up, _) => (row.saturating_sub(1), col),
+            // Across, and at a row's end on to the next row, as in a
+            // spreadsheet: the cell is being typed, so Tab stays.
+            (KeyCode::Tab | KeyCode::BackTab, _) => {
+                let forward = key.code == KeyCode::Tab;
+                match TabTo::from(col, cols, forward) {
+                    TabTo::Stop(to) => (row, to),
+                    TabTo::Out(to) if forward => (clamp(row + 1), to),
+                    TabTo::Out(to) => (row.saturating_sub(1), to),
+                }
+            }
+            _ => {
+                if let Some(p) = press(key) {
+                    edit.editor.press(p);
+                }
+                return Did::Changed;
+            }
+        };
+        let Some(edit) = self.edit.take() else {
+            return Did::No;
+        };
+        (self.row, self.col) = to;
+        let text = edit.editor.text();
+        if text == edit.was {
+            return Did::Changed;
+        }
+        Did::Save(Save {
+            row: edit.row,
+            col: edit.col,
+            key: edit.key,
+            text,
+        })
+    }
+
     /// A key while a search or a filter is typed: Enter asks for it, Esc
     /// leaves it as it was.
     fn typed(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
@@ -188,14 +297,18 @@ impl View {
 
     /// Text pasted while a line is open goes into it.
     pub(crate) fn paste(&mut self, text: &str) -> bool {
-        let Some(prompt) = &mut self.prompt else {
-            return false;
-        };
         // One line: a pasted line break would end it.
         let line: String = text
             .chars()
             .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
             .collect();
+        if let Some(edit) = &mut self.edit {
+            edit.editor.insert(&line);
+            return true;
+        }
+        let Some(prompt) = &mut self.prompt else {
+            return false;
+        };
         prompt.editor_mut().insert(&line);
         true
     }
@@ -214,6 +327,7 @@ mod tests {
             last: Some(999),
             page: 10,
             columns: &columns,
+            cell: None,
         };
         for c in keys.chars() {
             let code = match c {
@@ -240,8 +354,95 @@ mod tests {
             last: Some(9),
             page: 5,
             columns: &columns,
+            cell: None,
         };
         let _ = view.key(&KeyEvent::new(code, mods), &facts);
+    }
+
+    /// `code` on an editable cell keyed `k7` that reads `was`, in three
+    /// columns of ten rows.
+    fn on_cell(view: &mut View, code: KeyCode, mods: Mods, was: &str) -> Did {
+        let columns = ["name".to_owned(), "city".to_owned(), "total".to_owned()];
+        let facts = Facts {
+            last: Some(9),
+            page: 5,
+            columns: &columns,
+            cell: Some(("k7".to_owned(), was.to_owned())),
+        };
+        view.key(&KeyEvent::new(code, mods), &facts)
+    }
+
+    #[test]
+    fn a_cell_edits_and_leaving_it_says_what_to_save() {
+        let mut view = View::default();
+        let none = Mods::NONE;
+        assert_eq!(
+            on_cell(&mut view, KeyCode::Enter, none, "Paris"),
+            Did::Changed
+        );
+        assert!(view.edit.is_some());
+        on_cell(&mut view, KeyCode::Char('!'), none, "Paris");
+        // Tab saves and goes across.
+        let did = on_cell(&mut view, KeyCode::Tab, none, "Paris");
+        let Did::Save(save) = did else {
+            panic!("{did:?}")
+        };
+        assert_eq!(
+            (save.row, save.col, save.key.as_str(), save.text.as_str()),
+            (0, 0, "k7", "Paris!")
+        );
+        assert_eq!((view.row, view.col, view.edit.is_none()), (0, 1, true));
+        // Unchanged, leaving saves nothing; Shift+Tab goes back.
+        on_cell(&mut view, KeyCode::F(2), none, "Lyon");
+        assert_eq!(
+            on_cell(&mut view, KeyCode::BackTab, Mods::SHIFT, "Lyon"),
+            Did::Changed
+        );
+        assert_eq!(view.col, 0);
+        // Esc leaves it as it was, where it was.
+        on_cell(&mut view, KeyCode::Char('i'), none, "Rome");
+        on_cell(&mut view, KeyCode::Char('x'), none, "Rome");
+        assert_eq!(on_cell(&mut view, KeyCode::Esc, none, "Rome"), Did::Changed);
+        assert_eq!((view.row, view.col, view.edit.is_none()), (0, 0, true));
+        // Tab at the row's end saves and goes on to the next row's first.
+        view.col = 2;
+        on_cell(&mut view, KeyCode::Enter, none, "9");
+        on_cell(&mut view, KeyCode::Char('1'), none, "9");
+        assert!(matches!(
+            on_cell(&mut view, KeyCode::Tab, none, "9"),
+            Did::Save(_)
+        ));
+        assert_eq!((view.row, view.col), (1, 0));
+        view.row = 0;
+        // Down saves and goes down, never past the last row.
+        view.row = 9;
+        on_cell(&mut view, KeyCode::Enter, none, "Oslo");
+        on_cell(&mut view, KeyCode::Char('2'), none, "Oslo");
+        assert!(matches!(
+            on_cell(&mut view, KeyCode::Down, none, "Oslo"),
+            Did::Save(_)
+        ));
+        assert_eq!(view.row, 9);
+    }
+
+    #[test]
+    fn a_cell_that_cant_be_edited_leaves_enter_to_pick() {
+        let mut view = View::default();
+        let columns = ["name".to_owned()];
+        let facts = Facts {
+            last: Some(9),
+            page: 5,
+            columns: &columns,
+            cell: None,
+        };
+        assert_eq!(
+            view.key(&KeyEvent::new(KeyCode::Enter, Mods::NONE), &facts),
+            Did::Pick
+        );
+        assert_eq!(
+            view.key(&KeyEvent::new(KeyCode::F(2), Mods::NONE), &facts),
+            Did::No
+        );
     }
 
     #[test]
@@ -334,6 +535,7 @@ mod tests {
                     last: None,
                     page: 1,
                     columns: &[],
+                    cell: None,
                 }
             ),
             Did::Pick

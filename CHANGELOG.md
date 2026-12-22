@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- DataTable: `.editable(true)` edits cells in place: Enter, F2 or `i` edits, Enter, Tab or the arrows save it to the source as you leave it, Esc leaves it. A refused change goes back, its cell red, with why under the rows; a number column takes only numbers. New `edit` example.
 - List: each level slides in and out in a Drawer of its own, in place of its own slide; a Drawer shown open slides in as it first shows.
 - Drawer: `.cells(n)` for an exact size, `.passive(true)` to leave the focus and clicks to the content, `.bare(true)` for no frame.
 - `Manager::set_keymap`: an app's key remaps reach the components in tiling panes, those open and those opened after (the tiles `Component` trait gains `set_keymap`).
