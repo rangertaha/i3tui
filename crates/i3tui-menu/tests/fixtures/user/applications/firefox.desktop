@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Firefox
+Name[de]=Feuerfuchs
+GenericName=Web Browser
+Comment=Browse the web
+Comment[fr]=Naviguer sur le web
+Exec=firefox %u
+Icon=firefox
+Categories=Network;WebBrowser;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=firefox --new-window %u

@@ -1,0 +1,5 @@
+# Quoted arguments and field codes.
+[Desktop Entry]
+Type=Application
+Name=My App
+Exec="/opt/My App/run" --title "a \\"b\\" \\$c" --icon=%i %F %c %k

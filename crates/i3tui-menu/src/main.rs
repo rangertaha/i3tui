@@ -4,8 +4,12 @@
 use std::io::{self, IsTerminal as _, Write as _};
 use std::process::ExitCode;
 
-use i3tui_menu::args::{self, Command, USAGE};
-use i3tui_menu::{FAILED, builder, finish, modes, setup};
+use i3tui_menu::args::{self, Args, Command, USAGE};
+use i3tui_menu::config::Config;
+use i3tui_menu::history;
+use i3tui_menu::places::Places;
+use i3tui_menu::tabs::Sources;
+use i3tui_menu::{FAILED, PICKED, builder, finish, modes, rank, remembered, setup};
 
 fn main() -> ExitCode {
     match run() {
@@ -33,7 +37,13 @@ fn run() -> Result<u8, String> {
     };
     let (names, start) = args::modes(&args, io::stdin().is_terminal());
     let mut modes = modes(&names, io::stdin().lock())?;
-    let setup = setup(&args, &mut modes, start)?;
+    let mut setup = setup(&args, &mut modes, start)?;
+    let places = Places::from_env();
+    let kept = places.history();
+    let past = kept.as_deref().map(history::read).unwrap_or_default();
+    let now = now();
+    rank(&mut setup, &past, now);
+    setup.drawer = Sources::read(&places, config(&args, &places)?, past).tabs();
     let mut tty = take_terminal()?;
     let (builder, answer) = builder(setup, args.theme.as_deref(), &mut io::stderr());
     #[cfg(unix)]
@@ -42,12 +52,37 @@ fn run() -> Result<u8, String> {
     #[cfg(unix)]
     i3tui_menu::tty::pop_title();
     ran.map_err(|why| why.to_string())?;
-    Ok(finish(
-        answer.take(),
-        &mut modes,
-        tty.answer(),
-        &mut io::stderr(),
-    ))
+    let outcome = answer.take();
+    let record = remembered(outcome.as_ref(), &modes);
+    let code = finish(outcome, &mut modes, tty.answer(), &mut io::stderr());
+    if code == PICKED
+        && let (Some(record), Some(kept)) = (record, kept)
+        && let Err(why) = history::add(&kept, &record, now)
+    {
+        let _ = writeln!(io::stderr(), "i3tui-menu: {}: {why}", kept.display());
+    }
+    Ok(code)
+}
+
+/// The config `-config` names, else the default one. A default one
+/// that doesn't read is said on stderr and left out, so the menu still
+/// opens; one named that doesn't is an error.
+fn config(args: &Args, places: &Places) -> Result<Config, String> {
+    match Config::load(args.config.as_deref(), places) {
+        Ok(config) => Ok(config),
+        Err(why) if args.config.is_some() => Err(why),
+        Err(why) => {
+            let _ = writeln!(io::stderr(), "i3tui-menu: {why}");
+            Ok(Config::default())
+        }
+    }
+}
+
+/// Seconds since 1970.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 #[cfg(unix)]
