@@ -28,10 +28,13 @@
 mod chart;
 mod draw;
 mod frame;
+mod input;
+mod legend;
 mod paint;
 mod scale;
 mod series;
 mod surface;
+mod view;
 
 pub use chart::FinanceChart;
 pub use i3tui_components::Ohlc;

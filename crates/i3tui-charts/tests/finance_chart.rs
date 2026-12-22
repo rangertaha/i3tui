@@ -63,7 +63,7 @@ fn it_draws_candles_a_price_axis_and_a_time_axis() {
         rows(&t).join("\n"),
         "\
 ┌─ ETH ──────────────────────────────────────────┐
-│                                                │
+│ 21 Dec 09:39  O 100.00  H 100.50  L 98.00      │
 │                                        │       │
 │             ┃               ┃ ┃        ├ 105   │
 │ ┃         ┃ ┃ █ ┃         │ ┃ ┃        │       │
@@ -148,6 +148,7 @@ fn the_wheel_pans_and_ctrl_and_the_wheel_zooms() {
     for _ in 0..5 {
         mouse(&mut t, MouseKind::ScrollDown, (20, 5), Mods::NONE);
     }
+    mouse(&mut t, MouseKind::Move, (45, 5), Mods::NONE);
     assert_eq!(t.screen(), newest);
     mouse(&mut t, MouseKind::ScrollUp, (20, 5), Mods::CTRL);
     assert!(candle_columns(&t) < before);
@@ -166,6 +167,8 @@ fn a_drag_pans_the_bars_with_the_mouse() {
     assert!(!time_labels(&t).contains("12:15"), "{}", time_labels(&t));
     mouse(&mut t, MouseKind::Drag, (20, 5), Mods::NONE);
     mouse(&mut t, MouseKind::Up, (20, 5), Mods::NONE);
+    // Off the plot, on the axis: no crosshair.
+    mouse(&mut t, MouseKind::Move, (45, 5), Mods::NONE);
     assert_eq!(t.screen(), newest);
 }
 

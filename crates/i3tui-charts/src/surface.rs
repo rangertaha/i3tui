@@ -22,6 +22,12 @@ pub(crate) trait Surface {
     /// `style`'s, what's drawn there kept.
     fn shade(&mut self, x: u16, rows: (f64, f64), style: Style);
 
+    /// A line across the whole surface at row `y`, in `glyph`.
+    fn rule(&mut self, y: f64, glyph: &str, style: Style);
+
+    /// A line down the whole surface at column `x`, in `glyph`.
+    fn down(&mut self, x: u16, glyph: &str, style: Style);
+
     /// A column at `x` from edge `base` to edge `value`, edges counted
     /// from 0 at the top of the surface to its height at the bottom, as
     /// fine as the surface draws.
@@ -153,6 +159,19 @@ impl Surface for Cells<'_> {
                 .unwrap_or(0);
             let glyph = char::from_u32(0x2800 + u32::from(bits | had)).unwrap_or(' ');
             self.cell(cx, y, &glyph.to_string(), style);
+        }
+    }
+
+    fn rule(&mut self, y: f64, glyph: &str, style: Style) {
+        let Some(y) = self.row(y) else { return };
+        for x in 0..self.area.width {
+            self.cell(x, y, glyph, style);
+        }
+    }
+
+    fn down(&mut self, x: u16, glyph: &str, style: Style) {
+        for y in self.area.y..self.area.bottom() {
+            self.cell(x, y, glyph, style);
         }
     }
 

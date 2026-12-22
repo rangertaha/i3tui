@@ -12,6 +12,8 @@ pub(crate) struct Frame {
     pub(crate) panes: Vec<Rect>,
     /// The column of the price axis's line, right of the plots.
     pub(crate) axis: u16,
+    /// The column past the axis's last.
+    pub(crate) right: u16,
     /// The legend's row, when there's room for it.
     pub(crate) legend: Option<u16>,
     /// The time axis's line, its labels on the row under it, when
@@ -50,6 +52,7 @@ impl Frame {
         Self {
             panes,
             axis: inner.x + width,
+            right: inner.right(),
             legend,
             time: (times > 0 && width > 0).then_some(bottom),
         }
@@ -58,6 +61,25 @@ impl Frame {
     /// The plots' columns: where the panes start and how wide they are.
     pub(crate) fn columns(&self) -> (u16, u16) {
         self.panes.first().map_or((0, 0), |p| (p.x, p.width))
+    }
+
+    /// The price axis beside `pane`: from its line to the right edge.
+    pub(crate) fn axis_of(&self, pane: Rect) -> Rect {
+        Rect::new(
+            self.axis,
+            pane.y,
+            self.right.saturating_sub(self.axis),
+            pane.height,
+        )
+    }
+
+    /// The pane at row `y`, with its place and rect.
+    pub(crate) fn pane_at(&self, y: u16) -> Option<(usize, Rect)> {
+        self.panes
+            .iter()
+            .copied()
+            .enumerate()
+            .find(|(_, p)| (p.y..p.bottom()).contains(&y))
     }
 }
 

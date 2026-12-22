@@ -33,6 +33,10 @@ pub(crate) struct Colours {
     /// A block in the up and the down colour, for the last price.
     pub(crate) up_block: Style,
     pub(crate) down_block: Style,
+    /// The legend's names.
+    pub(crate) text: Style,
+    /// The crosshair's labels on the axes.
+    pub(crate) label: Style,
 }
 
 impl Colours {
@@ -47,6 +51,8 @@ impl Colours {
             line: skin.ink(theme.blended(skin.role(Role::Unfocused))),
             up_block: skin.block(theme.tone(Tone::Up, false).text.colour()),
             down_block: skin.block(theme.tone(Tone::Down, false).text.colour()),
+            text: skin.text(),
+            label: skin.cursor(),
             plain: skin.look.plain,
             theme,
         }
@@ -255,24 +261,18 @@ pub(crate) fn labels(scales: &Scales, rows: u16) -> (Vec<(u16, String)>, Option<
     (labels, step)
 }
 
-/// The price axis right of `pane`: its line at column `axis`, a `├` and
-/// a label on each of `labels`' rows.
-pub(crate) fn price_axis(
-    buf: &mut Buffer,
-    pane: Rect,
-    axis: u16,
-    labels: &[(u16, String)],
-    c: &Colours,
-) {
-    let room = buf.area.right().saturating_sub(axis + 2);
-    for y in pane.y..pane.bottom() {
-        put(buf, buf.area, axis, y, "│", 1, c.line);
+/// The price axis in `axis`, beside a pane: its line down its first
+/// column, a `├` and a label on each of `labels`' rows.
+pub(crate) fn price_axis(buf: &mut Buffer, axis: Rect, labels: &[(u16, String)], c: &Colours) {
+    let room = axis.width.saturating_sub(2);
+    for y in axis.y..axis.bottom() {
+        put(buf, axis, axis.x, y, "│", 1, c.line);
     }
     for (row, label) in labels {
-        let y = pane.y + row;
-        if y < pane.bottom() {
-            put(buf, buf.area, axis, y, "├", 1, c.line);
-            put(buf, buf.area, axis + 2, y, label, room, c.muted);
+        let y = axis.y + row;
+        if y < axis.bottom() {
+            put(buf, axis, axis.x, y, "├", 1, c.line);
+            put(buf, axis, axis.x + 2, y, label, room, c.muted);
         }
     }
 }
@@ -323,7 +323,7 @@ impl Last {
 /// the colour of its way. Left off when it's out of view.
 pub(crate) fn last_price(
     buf: &mut Buffer,
-    (pane, axis): (Rect, u16),
+    axis: Rect,
     scale: &PriceScale,
     last: &Last,
     step: Option<f64>,
@@ -332,11 +332,70 @@ pub(crate) fn last_price(
     if !(0.0..=1.0).contains(&scale.fraction(last.value)) {
         return;
     }
-    let y = pane.y + scale.row(last.value, pane.height);
+    let y = axis.y + scale.row(last.value, axis.height);
     let text = format!(" {} ", last.text(step));
     let style = if last.up { c.up_block } else { c.down_block };
-    let room = buf.area.right().saturating_sub(axis + 1);
-    put(buf, buf.area, axis + 1, y, &text, room, style);
+    put(
+        buf,
+        axis,
+        axis.x + 1,
+        y,
+        &text,
+        axis.width.saturating_sub(1),
+        style,
+    );
+}
+
+/// The price at the crosshair's row `y`, on the axis in the
+/// crosshair's colours: on its pane's price scale, else its volume scale.
+pub(crate) fn cross_price(
+    buf: &mut Buffer,
+    (axis, y): (Rect, u16),
+    scales: &Scales,
+    step: Option<f64>,
+    c: &Colours,
+) {
+    let row = f64::from(y.saturating_sub(axis.y));
+    let text = match (scales.price, scales.volume) {
+        (Some(price), _) => {
+            let price = price.price_at(row, axis.height);
+            num::fixed(price, places(price).max(step.map_or(0, num::tick_places)))
+        }
+        (None, Some(volume)) => volume_text(volume.price_at(row, axis.height)),
+        (None, None) => return,
+    };
+    // As wide as the axis, so it covers the label it sits on.
+    let room = axis.width.saturating_sub(1);
+    let pad = usize::from(room.saturating_sub(width(&text).get() + 1));
+    let text = format!(" {text}{}", " ".repeat(pad));
+    put(buf, axis, axis.x + 1, y, &text, room, c.label);
+}
+
+/// A time as the legend and the crosshair say it, whole: its day, and
+/// its clock unless it's midnight.
+pub(crate) fn full_time(at: NaiveDateTime) -> String {
+    if at.time() == chrono::NaiveTime::MIN {
+        at.format("%-d %b %Y").to_string()
+    } else {
+        at.format("%-d %b %H:%M").to_string()
+    }
+}
+
+/// The crosshair's time on row `y` under the time axis, centred on
+/// column `at` and kept between `x` and the plots' right edge.
+pub(crate) fn cross_time(
+    buf: &mut Buffer,
+    (x, cols, y): (u16, u16, u16),
+    at: u16,
+    time: NaiveDateTime,
+    c: &Colours,
+) {
+    let text = format!(" {} ", full_time(time));
+    let w = width(&text).get();
+    let start = at
+        .saturating_sub(w / 2)
+        .clamp(x, (x + cols).saturating_sub(w).max(x));
+    put(buf, buf.area, start, y, &text, w, c.label);
 }
 
 /// The step between labels in bars: the least of 1, 2, 5, 10, 20, 50
