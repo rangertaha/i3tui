@@ -79,7 +79,8 @@ fn a_chip_is_a_block_of_its_colour_and_a_clear_ground_is_the_terminal_s() {
     assert_eq!(table.fg, Theme::default().colour(Role::Muted));
 }
 
-/// On the bar's ground every cell of the row is the bar's colour.
+/// On the bar's ground every cell of the row is the bar's colour, its
+/// plain text muted as on a clear ground.
 #[test]
 fn on_the_bar_the_whole_row_is_the_bar_s() {
     let t = app(
@@ -90,4 +91,5 @@ fn on_the_bar_the_whole_row_is_the_bar_s() {
     let bar = Theme::default().colour(Role::Bar);
     let buf = t.buffer();
     assert!((0..20).all(|x| buf[(x, 0)].bg == bar), "{}", t.screen());
+    assert_eq!(buf[(1, 0)].fg, Theme::default().colour(Role::Muted));
 }

@@ -31,7 +31,7 @@ When the segments don't all fit, the right's first give way, then the left's las
 |---|---|---|---|
 | `.left(segment)` | `Segment` | | a segment after the left's |
 | `.right(segment)` | `Segment` | | a segment after the right's |
-| `.ground(g)` | `Ground` | `Bar` | `Bar`, the theme's bar for a screen's own line; `Clear`, the terminal's background for a pane's, its plain text muted |
+| `.ground(g)` | `Ground` | `Bar` | `Bar`, the theme's bar for a screen's own line; `Clear`, the terminal's background for a pane's; on either, its plain text muted |
 
 Plus the [common options](../extend/contract.md#options-every-component-has).
 

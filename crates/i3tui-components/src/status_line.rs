@@ -28,7 +28,7 @@ struct Props {
 /// What a status line is drawn on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Ground {
-    /// The theme's bar: a screen's own status line.
+    /// The theme's bar, its plain text muted: a screen's own status line.
     #[default]
     Bar,
     /// The terminal's own background, its plain text muted: a pane's.
@@ -161,9 +161,12 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
+            // Its plain text muted, on either ground.
             let ground = match p.ground {
-                Ground::Bar => skin.block(skin.role(Role::Bar)),
-                Ground::Clear if skin.look.plain => Style::new(),
+                _ if skin.look.plain => Style::new(),
+                Ground::Bar => Style::new()
+                    .bg(skin.role(Role::Bar))
+                    .fg(skin.role(Role::Muted)),
                 Ground::Clear => Style::new().bg(Color::Reset).fg(skin.role(Role::Muted)),
             };
             let style = |tint: Tint, strong: bool| {
