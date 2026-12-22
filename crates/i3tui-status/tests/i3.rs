@@ -285,7 +285,12 @@ fn with_no_i3_they_show_nothing_until_it_comes() {
     // nothing having changed.
     assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
     let fake = Fake::start(&path);
-    let rows = until(&rx, |rows| rows[0].shown.len() == 2).unwrap();
+    // The workspaces and the window come on answers of their own: wait
+    // for both.
+    let rows = until(&rx, |rows| {
+        rows[0].shown.len() == 2 && !rows[1].shown.is_empty()
+    })
+    .unwrap();
     assert_eq!(rows[1].shown, vec![Shown::new("~ - kitty")]);
     // i3 goes away: they show nothing again.
     drop(fake);
