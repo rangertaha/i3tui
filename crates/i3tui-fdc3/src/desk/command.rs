@@ -183,7 +183,10 @@ impl Agent {
             "fdc3.raise" => self.command_raise(params, now),
             "fdc3.result" => {
                 let id = needed(params, method, "id")?;
-                let result = result_in(params.get("result"))?;
+                let result = match text(params, "error")? {
+                    Some(why) => Err(why),
+                    None => Ok(result_in(params.get("result"))?),
+                };
                 let intent = self.result(instance_in(params, "instance")?, &id, result)?;
                 Ok(json!({ "id": id, "intent": intent }))
             }

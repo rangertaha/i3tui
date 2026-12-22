@@ -423,7 +423,11 @@ impl Agent {
                 .unsubscribe(from, &r.listener_uuid, true)
                 .map(|()| Body::IntentListenerUnsubscribeResponse(Done::default())),
             Body::IntentResultRequest(r) => self
-                .result(Some(from), &r.raise_intent_request_uuid, r.intent_result)
+                .result(
+                    Some(from),
+                    &r.raise_intent_request_uuid,
+                    r.error.map_or(Ok(r.intent_result), Err),
+                )
                 .map(|_| Body::IntentResultResponse(Done::default())),
             Body::FindIntentRequest(r) => {
                 self.find_intent(&r.intent, r.context.as_ref())

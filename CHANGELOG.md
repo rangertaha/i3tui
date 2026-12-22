@@ -95,6 +95,7 @@
 
 ### Changes
 
+- FDC3: a handler can say why it has no result, `Client::reject`, the `error` field of `intentResultRequest` (an i3tui addition) or `error` in `fdc3.result`; the raiser hears it as its `raiseIntentResultResponse`'s error. `IntentResultRequest` has a new field, `error`.
 - Transitions, after MUI's: `Fade`, `Slide` (from any edge), `Collapse` (what's below moves down as it grows) and `Grow`, 150 ms in or out, none with reduced motion. `Canvas::recolour` lets a leaf change the colours of what's drawn under it.
 - A `DataTable`'s search and filter line edits as an input box does (Backspace or Ctrl+H, the arrows, Home, End, Ctrl+W/U/K, undo, paste); its headings are upper case unless `.upper_headings(false)`, and `.autofocus(true)` gives it the keys at once.
 - A `DataTable` keeps the rows shown, dimmed, while its source works out a new order, and `MemorySource` orders only as far as the pages asked for.

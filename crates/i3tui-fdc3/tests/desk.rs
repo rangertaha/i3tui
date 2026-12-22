@@ -288,6 +288,7 @@ fn a_raise_goes_to_the_running_handler_and_its_result_comes_back() {
             context: Some(contact("charted")),
             channel: None,
         },
+        error: None,
     };
     // Only its handler answers it.
     let back = desk.send(1, Body::IntentResultRequest(result.clone()));

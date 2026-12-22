@@ -390,13 +390,13 @@ impl Agent {
         }
     }
 
-    /// Raise `id`'s result, from instance `from` (none: the host): passed
-    /// to the raiser. Its intent.
+    /// Raise `id`'s result, or why the handler has none, from instance
+    /// `from` (none: the host): passed to the raiser. Its intent.
     pub(super) fn result(
         &mut self,
         from: Option<InstanceId>,
         id: &str,
-        result: IntentResultInfo,
+        result: Result<IntentResultInfo, String>,
     ) -> Result<String, String> {
         let raise = self
             .raises
@@ -404,21 +404,29 @@ impl Agent {
             .find(|r| r.id == id)
             .ok_or_else(|| format!("no intent raised as {id} (or long ago)"))?;
         let State::Delivered(handler) = raise.state else {
-            return Err(match raise.result {
-                Some(_) => format!("intent {id} has its result already"),
-                None => format!("intent {id} has no handler yet"),
+            return Err(if raise.result.is_some() || raise.error.is_some() {
+                format!("intent {id} has its result already")
+            } else {
+                format!("intent {id} has no handler yet")
             });
         };
         if from.is_some_and(|from| from != handler) {
             return Err(format!("intent {id} was raised to another instance"));
         }
         raise.state = State::Done;
-        raise.result = Some(result.clone());
+        match &result {
+            Ok(result) => raise.result = Some(result.clone()),
+            Err(why) => raise.error = Some(why.clone()),
+        }
         let (raiser, request, intent) = (raise.from, raise.request.clone(), raise.intent.clone());
         if let Some(raiser) = raiser {
+            let (intent_result, error) = match result {
+                Ok(result) => (Some(result), None),
+                Err(why) => (None, Some(why)),
+            };
             let body = Body::RaiseIntentResultResponse(RaiseIntentResult {
-                intent_result: Some(result),
-                error: None,
+                intent_result,
+                error,
             });
             self.send_response(raiser, body, request);
         }

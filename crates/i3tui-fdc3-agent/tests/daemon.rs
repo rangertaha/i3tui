@@ -145,6 +145,43 @@ fn a_raise_reaches_a_running_handler_and_its_result_comes_back() {
     assert!(missing.is_err_and(|e| e.to_string() == "NoAppsFound"));
 }
 
+#[test]
+fn a_handler_that_rejects_a_raise_is_heard_as_an_error() {
+    let daemon = serve(Agent::new(Directory::default()), nothing_starts);
+    let mut chart = connect(&daemon, "chart");
+    let mut blotter = connect(&daemon, "blotter");
+    chart
+        .add_intent_listener("ViewChart", &[])
+        .unwrap_or_else(|e| panic!("{e}"));
+    let answer = blotter
+        .raise("ViewChart", &instrument("MSFT"), None)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let RaiseAnswer::Resolved { request, .. } = answer else {
+        panic!("resolved: {answer:?}");
+    };
+    let message = next_of(&mut chart, "intentEvent");
+    let uuid = message.meta.event_uuid.clone().unwrap_or_default();
+    let Body::IntentEvent(event) = message.body else {
+        panic!("an intentEvent");
+    };
+    chart
+        .reject(&event, &uuid, "IntentHandlerRejected")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let heard = blotter.raise_result(&request);
+    assert!(
+        heard
+            .as_ref()
+            .is_err_and(|e| e.to_string() == "IntentHandlerRejected"),
+        "{heard:?}"
+    );
+    // Once answered, a second answer is refused.
+    assert!(
+        chart
+            .result(&event, &uuid, IntentResultInfo::default())
+            .is_err()
+    );
+}
+
 /// A launcher that starts nothing: it says what it was asked, and
 /// plays the app by connecting as it from a thread.
 fn plays_the_app(

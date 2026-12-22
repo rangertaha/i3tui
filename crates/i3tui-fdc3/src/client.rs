@@ -343,6 +343,19 @@ impl Client {
             intent_event_uuid: event_uuid.to_owned(),
             raise_intent_request_uuid: event.raise_intent_request_uuid.clone(),
             intent_result: result,
+            error: None,
+        });
+        self.request(body).map(drop)
+    }
+
+    /// Answers intent event `event` (with id `event_uuid`) with no result,
+    /// for `why`: the raiser hears it as the result's error.
+    pub fn reject(&mut self, event: &IntentEvent, event_uuid: &str, why: &str) -> io::Result<()> {
+        let body = Body::IntentResultRequest(IntentResultRequest {
+            intent_event_uuid: event_uuid.to_owned(),
+            raise_intent_request_uuid: event.raise_intent_request_uuid.clone(),
+            intent_result: IntentResultInfo::default(),
+            error: Some(why.to_owned()),
         });
         self.request(body).map(drop)
     }

@@ -365,6 +365,10 @@ pub struct IntentResultRequest {
     /// The result; empty for none.
     #[serde(default)]
     pub intent_result: IntentResultInfo,
+    /// Why the handler has none, an i3tui addition: passed to the raiser
+    /// as the `raiseIntentResultResponse`'s error, in place of a result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `findIntentRequest`.
