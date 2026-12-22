@@ -1,11 +1,14 @@
 ---
-source: crates/ctm/tests/it/screen.rs
+source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
 "MENU  1                                                                       P "
 "Table 1                                │Table 2                                 "
-"        ╭ Settings · [Node]  Colours · container hsplit (2) — Tab · j/k╮        "
-"        │ layout                                 hsplit · Enter cycles │        "
+"        ┌─ Settings · container hsplit (2) ────────────────────────────┐        "
+"        │> Enter changes · Tab colours · Esc                     3 / 3 │        "
+"        └──────────────────────────────────────────────────────────────┘        "
+"        ┌─ Results ────────────────────────────────────────────────────┐        "
+"        │▌layout                                 hsplit · Enter cycles │        "
 "        │ label                                   (none) · Enter edits │        "
 "        │ size                                  1.00 · + / - its share │        "
 "        │                                                              │        "
@@ -17,12 +20,9 @@ expression: terminal.backend()
 "        │                                                              │        "
 "        │                                                              │        "
 "        │                                                              │        "
-"        │                                                              │        "
-"        │                                                              │        "
-"        │                                                              │        "
-"        │                                                              │        "
-"        │                                                              │        "
-"        ╰──────────────────────────────────────────────────────────────╯        "
+"        └──────────────────────────────────────────────────────────────┘        "
+"                                                                                "
+"         Node  Colours                                                          "
 "                                       │                                        "
 "                                       │                                        "
 "                                       │                                        "

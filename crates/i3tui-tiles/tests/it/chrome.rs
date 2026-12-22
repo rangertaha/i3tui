@@ -246,10 +246,7 @@ fn settings_change_the_focused_container_s_layout_label_and_size() {
         "$mod+Return $mod+v $mod+Return $mod+a Space s comma",
     );
     let shown = screen(&mut m, 120, 24);
-    assert!(
-        shown.contains("Settings · [Node]  Colours · container vsplit (2)"),
-        "{shown}"
-    );
+    assert!(shown.contains("Settings · container vsplit (2)"), "{shown}");
     press(&mut m, "Return");
     assert_eq!(
         now(m.tree()),
@@ -276,7 +273,7 @@ fn label_opens_the_settings_on_the_label_with_what_it_is_now() {
     assert_eq!(m.pane_name(focused(&m)), "the wire");
     press(&mut m, "Space t l");
     let shown = screen(&mut m, 80, 24);
-    assert!(shown.contains("label: the wire"), "{shown}");
+    assert!(shown.contains("> the wire"), "{shown}");
     press(
         &mut m,
         "BackSpace BackSpace BackSpace BackSpace BackSpace Return",
@@ -1269,12 +1266,13 @@ fn the_colour_being_typed_shows_alone_on_its_row() {
         "$mod+Return Space s comma Tab Return BackSpace BackSpace",
     );
     let shown = screen(&mut m, 160, 30);
+    assert!(shown.contains("Settings · focused colour"), "{shown}");
     let row = crate::support::some(
-        shown.lines().find(|line| line.contains(" focused: ")),
-        "the row being edited",
+        shown.lines().find(|line| line.contains("│> ")),
+        "the line typed in",
     );
-    let typed = crate::support::some(row.split(" focused: ").nth(1), "what is typed");
-    assert_eq!(typed.trim_end_matches([' ', '│']), "#39ff", "{row}");
+    let typed = crate::support::some(row.split("│> ").nth(1), "what is typed");
+    assert!(typed.starts_with("#39ff "), "{row}");
 }
 
 #[test]
@@ -1340,13 +1338,19 @@ fn a_wide_menu_label_stays_inside_its_box() {
 /// what is typed, never over it.
 #[test]
 fn a_bad_colour_s_reason_shows_once_after_the_typing() {
+    // The typed line, and the reason under it all, once.
     let row = |m: &mut i3tui_tiles::Manager| -> String {
         let shown = screen(m, 80, 24);
-        shown
+        let typed = shown
             .lines()
-            .find(|line| line.contains("focused:"))
-            .unwrap_or_else(|| panic!("the row being typed in: {shown}"))
-            .to_owned()
+            .find(|line| line.contains("│> "))
+            .unwrap_or_else(|| panic!("the line typed in: {shown}"));
+        let why = shown
+            .lines()
+            .filter(|line| line.contains("is not"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!("{typed}\n{why}")
     };
     let mut m = manager();
     assert!(m.run("open table").is_ok());
@@ -1359,7 +1363,7 @@ fn a_bad_colour_s_reason_shows_once_after_the_typing() {
     type_in(&mut m, "#123456789abc");
     press(&mut m, "Return");
     let line = row(&mut m);
-    assert!(line.contains("focused: #123456789abc "), "{line}");
+    assert!(line.contains("> #123456789abc "), "{line}");
     assert!(line.contains("is not a colour"), "{line}");
 }
 

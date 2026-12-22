@@ -102,6 +102,8 @@ const KEPT: &[(&str, &str)] = &[
     ("chrome/finder.rs", "text: Style"),
     ("chrome/finder.rs", "muted: Style"),
     ("chrome/finder.rs", "marked: Style"),
+    // Made fresh each frame from the theme drawn in, never kept.
+    ("chrome/colours.rs", "swatches: Vec<(String, Color)>"),
     // The test kit's record of the themes a run put in force, to find
     // a cell left in one gone.
     ("testing.rs", "tagged: HashSet<Color>"),

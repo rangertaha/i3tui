@@ -4,12 +4,12 @@
 //! (every role's colour, [`super::colours`]). Tab changes tab.
 
 use super::Canvas;
-use crate::manager::Spot;
-use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
-use super::colours::{self, Colours};
-use super::list::{self, Row};
+use super::colours::{self, Colours, Shown, Typing};
+use super::finder::{FinderRow, FinderView, Said};
+use super::hosted::Hosted;
+use super::telescope::Order;
 use super::{Flow, Input, Overlay};
 use crate::app::App;
 use crate::keys::{Chord, Key};
@@ -62,10 +62,8 @@ pub(crate) struct Settings {
     /// The context channel being picked: the row on (0 none, then each
     /// channel as the host gave them).
     picking: Option<usize>,
-    /// The first row in view of the node's rows, and of the channels:
-    /// kept while the row on is in sight.
-    top: usize,
-    picking_top: usize,
+    /// It drawn as components, made at its first draw.
+    hosted: Option<Hosted<FinderView, Said>>,
 }
 
 impl Settings {
@@ -88,8 +86,7 @@ impl Settings {
             nav: super::NavKeys::default(),
             only_label: false,
             picking: None,
-            top: 0,
-            picking_top: 0,
+            hosted: None,
         })
     }
 
@@ -138,7 +135,7 @@ impl Settings {
         }
     }
 
-    fn rows<A: App>(&self, manager: &Manager<A>) -> Vec<Row> {
+    fn rows<A: App>(&self, manager: &Manager<A>) -> Vec<(String, String)> {
         let tree = manager.tree();
         let or_none = |label: String| {
             if label.is_empty() {
@@ -150,7 +147,7 @@ impl Settings {
         self.settings()
             .iter()
             .map(|setting| match (setting, self.target) {
-                (Setting::Layout, Target::Container(node)) => Row::new(
+                (Setting::Layout, Target::Container(node)) => row(
                     "layout",
                     format!(
                         "{} · Enter cycles",
@@ -158,7 +155,7 @@ impl Settings {
                             .map_or("", |con| con.layout.long_name())
                     ),
                 ),
-                (Setting::Size, Target::Container(node)) => Row::new(
+                (Setting::Size, Target::Container(node)) => row(
                     "size",
                     format!(
                         "{:.2} · + / - its share",
@@ -166,9 +163,9 @@ impl Settings {
                     ),
                 ),
                 (Setting::Component, Target::Pane(pane)) => {
-                    Row::new("component", manager.pane_title(pane).unwrap_or_default())
+                    row("component", manager.pane_title(pane).unwrap_or_default())
                 }
-                (Setting::Channel, Target::Pane(pane)) => Row::new(
+                (Setting::Channel, Target::Pane(pane)) => row(
                     "channel",
                     format!(
                         "{} · Enter picks",
@@ -178,15 +175,15 @@ impl Settings {
                         )
                     ),
                 ),
-                (Setting::Numbers, Target::Pane(pane)) => Row::new(
+                (Setting::Numbers, Target::Pane(pane)) => row(
                     "line numbers",
                     format!("{} · Enter turns", on_off(manager.numbers_shown(pane))),
                 ),
-                (Setting::Bar, Target::Pane(pane)) => Row::new(
+                (Setting::Bar, Target::Pane(pane)) => row(
                     "status bar",
                     format!("{} · Enter turns", on_off(manager.bar_held(pane))),
                 ),
-                _ => Row::new(
+                _ => row(
                     "label",
                     format!("{} · Enter edits", or_none(self.label(manager))),
                 ),
@@ -224,46 +221,59 @@ impl Settings {
         Flow::Stay
     }
 
-    /// Draws the context channels to pick from, each in its colour.
-    fn draw_picking<A: App>(
-        &mut self,
-        manager: &Manager<A>,
-        on: usize,
-        area: Rect,
-        of: &str,
-        theme: &Theme,
-        buf: &mut Buffer,
-    ) {
-        let title = format!("Context channel · {of} — j/k · Enter puts it on · Esc");
-        let inner = list::frame(&title, area, theme, buf);
-        let channels = manager.channels();
-        let rows: Vec<Row> = std::iter::once(Row::new("  (none)", "off every channel"))
-            .chain(
-                channels
-                    .iter()
-                    .map(|look| Row::new(format!("● {}", look.name), look.id.clone())),
-            )
-            .collect();
-        let top = list::draw(&rows, Some(on), self.picking_top, inner, theme, buf);
-        self.picking_top = top;
-        // Each channel's dot in its colour.
-        for (at, look) in channels.iter().enumerate().skip(top.saturating_sub(1)) {
-            let Some(row) = (at + 1).checked_sub(top) else {
-                continue;
+    /// What the finder shows: the channels being picked, the node's
+    /// settings or the colours.
+    fn shown<A: App>(&self, manager: &Manager<A>, theme: &Theme) -> Shown {
+        let of = match self.target {
+            Target::Container(node) => format!("container {}", manager.container_name(node)),
+            Target::Pane(pane) => manager.pane_name(pane),
+        };
+        if let Some(on) = self.picking {
+            let channels = manager.channels();
+            let rows = std::iter::once(finder_row("  (none)", "off every channel"))
+                .chain(
+                    channels
+                        .iter()
+                        .map(|look| finder_row(&format!("{DOT} {}", look.name), &look.id)),
+                )
+                .collect();
+            let swatches = channels
+                .iter()
+                .map(|look| {
+                    let crate::config::Rgb(r, g, b) = look.colour;
+                    (look.name.clone(), ratatui::style::Color::Rgb(r, g, b))
+                })
+                .collect();
+            return Shown {
+                rows,
+                swatches,
+                on,
+                title: format!("Context channel · {of}"),
+                hint: "j/k · Enter puts it on · Esc".to_owned(),
+                typing: None,
             };
-            let Ok(row) = u16::try_from(row) else {
-                break;
-            };
-            if row >= inner.height {
-                break;
-            }
-            let crate::config::Rgb(r, g, b) = look.colour;
-            if let Some(cell) = buf
-                .cell_mut((inner.x, inner.y + row))
-                .filter(|cell| cell.symbol() == "●")
-            {
-                cell.set_fg(ratatui::style::Color::Rgb(r, g, b));
-            }
+        }
+        if self.tab == Tab::Colours {
+            return self.colours.shown(theme);
+        }
+        let typing = self.editing.as_ref().map(|input| Typing {
+            title: format!("Settings · label of {of}"),
+            text: input.text().to_owned(),
+            cursor: input.split().0.chars().count(),
+            hint: "a name, or nothing to take it away".to_owned(),
+            why: None,
+        });
+        Shown {
+            rows: self
+                .rows(manager)
+                .iter()
+                .map(|(label, value)| finder_row(label, value))
+                .collect(),
+            swatches: Vec::new(),
+            on: self.on,
+            title: format!("Settings · {of}"),
+            hint: "Enter changes · Tab colours · Esc".to_owned(),
+            typing,
         }
     }
 
@@ -379,7 +389,6 @@ impl<A: App> Overlay<A> for Settings {
                     .and_then(|id| manager.channels().iter().position(|look| look.id == id))
                     .map_or(0, |at| at + 1);
                 self.picking = Some(at);
-                self.picking_top = 0;
             }
             (Key::Enter | Key::Space, Some(Setting::Numbers), Target::Pane(pane)) => {
                 if manager.tree().focused() == Some(pane) {
@@ -414,6 +423,40 @@ impl<A: App> Overlay<A> for Settings {
         Flow::Stay
     }
 
+    fn mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+        manager: &mut Manager<A>,
+    ) -> Option<Flow> {
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        let said = self.hosted.as_mut().and_then(|hosted| hosted.mouse(mouse));
+        let Some(said) = said else {
+            return Some(match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) => {
+                    self.key(Chord::plain(Key::Esc), manager)
+                }
+                _ => Flow::Stay,
+            });
+        };
+        // A row clicked, or the wheel's, is the one on; a tab clicked
+        // is shown. Nothing moves while something is typed.
+        let typing = self.editing.is_some() || self.colours.editing();
+        for said in said {
+            match said {
+                Said::Pick(row) | Said::On(row) if !typing => match (self.picking, self.tab) {
+                    (Some(_), _) => self.picking = Some(row),
+                    (None, Tab::Node) => self.on = row.min(self.settings().len().saturating_sub(1)),
+                    (None, Tab::Colours) => self.colours.set_on(row),
+                },
+                Said::Tab(at) if !typing && self.picking.is_none() => {
+                    self.tab = if at == 0 { Tab::Node } else { Tab::Colours };
+                }
+                _ => {}
+            }
+        }
+        Some(Flow::Stay)
+    }
+
     fn draw(
         &mut self,
         manager: &Manager<A>,
@@ -421,62 +464,53 @@ impl<A: App> Overlay<A> for Settings {
         theme: &Theme,
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
-        let of = match self.target {
-            Target::Container(node) => format!("container {}", manager.container_name(node)),
-            Target::Pane(pane) => manager.pane_name(pane),
+        let shown = self.shown(manager, theme);
+        let typing = shown.typing.is_some();
+        let tabs = if self.picking.is_some() {
+            Vec::new()
+        } else {
+            vec!["Node".to_owned(), "Colours".to_owned()]
+        };
+        let total = shown.rows.len();
+        let (title, hint, query, cursor, foot) = match shown.typing {
+            Some(typed) => (typed.title, typed.hint, typed.text, typed.cursor, typed.why),
+            None => (shown.title, shown.hint, String::new(), 0, None),
+        };
+        let view = FinderView {
+            title,
+            hint,
+            query,
+            cursor,
+            rows: shown.rows,
+            on: shown.on,
+            total,
+            tabs,
+            tab: usize::from(self.tab == Tab::Colours),
+            preview: None,
+            order: Order::Down,
+            foot,
         };
         // Where every finder goes: never half a small screen.
         let area = buf.place(layout::floating(screen.whole()));
-        if self.tab == Tab::Colours {
-            let inner = list::frame(
-                "Settings · Node  [Colours] — Tab · j/k · Enter edits · t theme · r reset · Ctrl+s keeps · Esc",
-                area,
-                theme,
-                buf,
-            );
-            return self.colours.draw(inner, theme, buf);
-        }
-        if let Some(on) = self.picking {
-            self.draw_picking(manager, on, area, &of, theme, buf);
-            return None;
-        }
-        let rows = self.rows(manager);
-        let title = format!("Settings · [Node]  Colours · {of} — Tab · j/k · Enter · Esc");
-        let inner = list::frame(&title, area, theme, buf);
-        let top = list::draw(&rows, Some(self.on), self.top, inner, theme, buf);
-        self.top = top;
-        // A row clicked is the one on, while no label is typed.
-        if self.editing.is_none() {
-            buf.rows(inner, top, rows.len(), Some(self.on));
-        }
-        let input = self.editing.as_ref()?;
-        let at = u16::try_from(self.on.saturating_sub(top))
-            .unwrap_or(0)
-            .min(inner.height.saturating_sub(1));
-        let row = Rect::new(inner.x, inner.y + at, inner.width, 1);
-        buf.set_style(row, theme.plain());
-        list::line(&" ".repeat(usize::from(row.width)), row, theme.plain(), buf);
-        Some(list::input(
-            " label: ",
-            input,
-            "a name, or nothing to take it away",
-            row,
-            theme,
-            buf,
-        ))
-    }
-
-    /// A click on a row puts the selection on it; one elsewhere in it is
-    /// nothing; one outside is Esc, as in every finder.
-    fn click(&mut self, spot: Option<Spot>, manager: &mut Manager<A>) -> Flow {
-        match spot {
-            Some(Spot::Row(row)) => {
-                self.on = row;
-                Flow::Stay
+        let smooth = manager.smooth();
+        let hosted = match &mut self.hosted {
+            Some(hosted) => {
+                hosted.set(view);
+                hosted
             }
-            Some(_) => Flow::Stay,
-            None => self.key(Chord::plain(Key::Esc), manager),
+            None => self
+                .hosted
+                .insert(Hosted::new(FinderView::tree, view).opaque()),
+        };
+        hosted.draw(area, theme, smooth, buf);
+        let cursor = hosted.cursor();
+        // Each swatch and channel dot in its own colour.
+        for (name, colour) in &shown.swatches {
+            tint(buf, area, name, *colour);
         }
+        let cursor = cursor.filter(|_| typing)?;
+        buf.typing(Rect::new(area.x, cursor.y, area.width, 1));
+        Some(cursor)
     }
 }
 
@@ -491,4 +525,50 @@ fn channel_name<'m, A: App>(manager: &'m Manager<A>, id: &'m str) -> &'m str {
 
 const fn on_off(on: bool) -> &'static str {
     if on { "on" } else { "off" }
+}
+
+/// The dot before each channel, in its colour.
+const DOT: &str = "●";
+
+/// A setting's row: its name, and its value at the right.
+fn row(label: impl Into<String>, value: impl Into<String>) -> (String, String) {
+    (label.into(), value.into())
+}
+
+fn finder_row(text: &str, detail: &str) -> FinderRow {
+    FinderRow {
+        text: text.to_owned(),
+        hits: Vec::new(),
+        detail: detail.to_owned(),
+        chip: None,
+    }
+}
+
+/// Colours the swatch or dot drawn before `name` in `area`: the run of
+/// `█` or the `●` just before it, a space between.
+fn tint(buf: &mut Canvas<'_>, area: Rect, name: &str, colour: ratatui::style::Color) {
+    let name: Vec<char> = name.chars().collect();
+    for y in area.y..area.y.saturating_add(area.height) {
+        let row: Vec<(u16, String)> = (area.x..area.x.saturating_add(area.width))
+            .filter_map(|x| buf.cell((x, y)).map(|cell| (x, cell.symbol().to_owned())))
+            .collect();
+        let named = |at: usize| {
+            name.iter().enumerate().all(|(i, c)| {
+                row.get(at + i)
+                    .is_some_and(|(_, s)| s.chars().eq(std::iter::once(*c)))
+            }) && row.get(at + name.len()).is_none_or(|(_, s)| s == " ")
+        };
+        for at in 2..row.len() {
+            if row[at - 1].1 != " " || !named(at) {
+                continue;
+            }
+            let mut x = at - 1;
+            while x > 0 && matches!(row[x - 1].1.as_str(), "█" | DOT) {
+                x -= 1;
+                if let Some(cell) = buf.cell_mut((row[x].0, y)) {
+                    cell.set_fg(colour);
+                }
+            }
+        }
+    }
 }

@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Settings drawn as components, as a finder: Node and Colours are its tabs, each setting's value at the right of its row, and a label or a colour is typed in its line, a bad colour's reason under it all. A click on a row or a tab goes there.
 - Help shows its cursor again: drawn as components, its typed line had no focus, so no cursor.
 - The menu's drop-downs are drawn with the Menu component: a click on an item picks it, the wheel over one moves its cursor. The bar's titles and the line that teaches each item's command are drawn as before.
 - Menu: things to do, each with its key at the right and a letter underlined to pick it by, one opening another (`MenuItem::more`), the current one bold and one not to be picked dimmed. Its own examples, tests and docs page.

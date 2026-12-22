@@ -20,7 +20,7 @@ fn a_theme_read_while_the_colours_tab_is_open_stays_when_it_closes() {
     let _ = m.run("settings");
     press(&mut m, "Tab");
     let shown = screen(&mut m, 120, 24);
-    assert!(shown.contains("[Colours]"), "{shown}");
+    assert!(shown.contains("Settings · Colours"), "{shown}");
     m.set_config(amber());
     let read = *m.theme();
     assert_eq!(read.ground, Theme::of(&amber()).ground);

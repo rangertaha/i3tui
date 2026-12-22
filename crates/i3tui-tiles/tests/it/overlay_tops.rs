@@ -130,7 +130,7 @@ fn the_colours_tab_keeps_its_top() {
 fn the_node_settings_keep_their_top() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
-    steady(&mut m, "settings", "j", "k", (80, 6));
+    steady(&mut m, "settings", "j", "k", (80, 10));
 }
 
 #[test]

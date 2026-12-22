@@ -513,3 +513,24 @@ fn help_s_line_has_a_cursor_from_its_first_frame() {
     let (_, cursor) = i3tui_tiles::testing::draw(&mut m, 80, 24);
     assert!(cursor.is_some(), "a cursor to type at");
 }
+
+/// Each role's swatch in the Colours tab is drawn in that role's colour.
+#[test]
+fn each_swatch_in_the_colours_tab_is_its_role_s_colour() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.run("settings").is_ok());
+    press(&mut m, "Tab");
+    let (buf, _) = i3tui_tiles::testing::draw(&mut m, 100, 30);
+    let text = i3tui_tiles::Role::Text;
+    let want = m.theme().colour(text);
+    let found = (0..buf.area.height).find_map(|y| {
+        let line: String = (0..buf.area.width)
+            .map(|x| buf[(x, y)].symbol().to_owned())
+            .collect();
+        let at = line.find("███ text ")?;
+        let x = u16::try_from(line[..at].chars().count()).ok()?;
+        Some(buf[(x, y)].fg)
+    });
+    assert_eq!(found, Some(want));
+}

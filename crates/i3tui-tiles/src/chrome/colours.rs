@@ -12,18 +12,43 @@
 
 use std::collections::BTreeMap;
 
-use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
-use ratatui::text::{Line, Span};
 
-use super::{Input, NavKeys, list};
+use super::finder::FinderRow;
+use super::{Input, NavKeys};
 use crate::app::App;
 use crate::config::{Rgb, Role, THEMES};
 use crate::keys::{Chord, Key};
 use crate::manager::Manager;
-use crate::text::cells;
 use crate::theme::{Picks, Source, Theme, contrast};
-use i3tui_text::cells::{CellStr, width};
+
+/// The swatch drawn before each role, in the role's colour.
+pub(crate) const SWATCH: &str = "███";
+
+/// A tab as the settings' finder shows it: its rows, the colour each
+/// marked one is drawn in, the row on, and what's typed.
+pub(crate) struct Shown {
+    pub(crate) rows: Vec<FinderRow>,
+    /// Each row's name and its colour, for its swatch or dot.
+    pub(crate) swatches: Vec<(String, Color)>,
+    pub(crate) on: usize,
+    pub(crate) title: String,
+    /// The prompt's line while nothing is typed: the keys.
+    pub(crate) hint: String,
+    pub(crate) typing: Option<Typing>,
+}
+
+/// What's typed in the prompt: a label, a colour.
+pub(crate) struct Typing {
+    pub(crate) title: String,
+    pub(crate) text: String,
+    /// Where the cursor is, in characters.
+    pub(crate) cursor: usize,
+    /// Shown while nothing is typed.
+    pub(crate) hint: String,
+    /// Why the last one typed didn't read, under it all.
+    pub(crate) why: Option<String>,
+}
 
 /// What a key in the tab comes to.
 pub(crate) enum Step {
@@ -41,8 +66,6 @@ pub(crate) struct Colours {
     changed: BTreeMap<Role, Option<Source>>,
     /// The role under the cursor.
     on: usize,
-    /// The first role in view, kept while the cursor's is in sight.
-    top: usize,
     /// The hex being typed, and why the last one did not read.
     editing: Option<(Input, Option<String>)>,
     /// Whether `Ctrl+s` kept the changes.
@@ -67,7 +90,6 @@ impl Colours {
             theme: None,
             changed: BTreeMap::new(),
             on: 0,
-            top: 0,
             editing: None,
             kept: false,
             nav: NavKeys::default(),
@@ -225,106 +247,70 @@ impl Colours {
         self.editing.is_some()
     }
 
-    /// Draws the tab in `area`, in `theme`, the one on screen with the
-    /// draft in it; gives the cursor while a hex is typed.
-    pub(crate) fn draw(
-        &mut self,
-        area: Rect,
-        theme: &Theme,
-        buf: &mut super::Canvas<'_>,
-    ) -> Option<Position> {
-        let draft = theme;
+    /// The tab as the settings' finder shows it.
+    pub(crate) fn shown(&self, draft: &Theme) -> Shown {
         let roles = Self::roles();
-        let height = usize::from(area.height);
-        // The cursor's row kept in view, under the head line.
-        let top = super::list::in_sight(self.top, self.on, roles.len(), height.saturating_sub(1));
-        self.top = top;
+        let rows = roles
+            .iter()
+            .map(|role| {
+                let colour = draft.colour(*role);
+                let said = draft.contrast_issue(*role).map_or_else(
+                    || match role {
+                        Role::Ground | Role::Bar => String::new(),
+                        // The terminal's own colour: nothing to measure.
+                        _ if colour == Color::Reset || draft.ground.colour() == Color::Reset => {
+                            String::new()
+                        }
+                        _ => format!("{:.1}:1", contrast(colour, draft.ground.colour())),
+                    },
+                    |issue| format!("⚠ {issue}"),
+                );
+                let mark = if self.changed.contains_key(role) {
+                    "*"
+                } else {
+                    ""
+                };
+                FinderRow {
+                    text: format!("{SWATCH} {}", role.name()),
+                    hits: Vec::new(),
+                    detail: format!("{}{mark} {said}", hex(colour))
+                        .trim_end()
+                        .to_owned(),
+                    chip: None,
+                }
+            })
+            .collect();
+        let swatches = roles
+            .iter()
+            .map(|role| (role.name().to_owned(), draft.colour(*role)))
+            .collect();
         let named = self
             .theme
             .map_or_else(String::new, |name| format!(" · theme {name}"));
-        let head = format!(
-            "{} roles{named} · Enter edits · t theme · r reset · Ctrl+s keeps · Esc",
-            roles.len()
-        );
-        list::line(
-            &CellStr::new(&head).fit(usize::from(area.width)),
-            area,
-            theme.dim(),
-            buf,
-        );
-        let mut cursor = None;
-        for (index, role) in roles.iter().enumerate().skip(top) {
-            let y = area.y + 1 + u16::try_from(index - top).unwrap_or(u16::MAX);
-            if y >= area.y + area.height {
-                break;
-            }
-            let colour = draft.colour(*role);
-            let said = draft.contrast_issue(*role).map_or_else(
-                || match role {
-                    Role::Ground | Role::Bar => String::new(),
-                    // The terminal's own colour: nothing to measure.
-                    _ if colour == Color::Reset || draft.ground.colour() == Color::Reset => {
-                        String::new()
-                    }
-                    _ => format!("{:.1}:1", contrast(colour, draft.ground.colour())),
-                },
-                |issue| format!("⚠ {issue}"),
-            );
-            let mark = if self.changed.contains_key(role) {
-                "*"
-            } else {
-                " "
-            };
-            let on = index == self.on;
-            let style = if on {
-                theme.selected_row()
-            } else {
-                theme.plain()
-            };
-            let row = Rect::new(area.x, y, area.width, 1);
-            let line = Line::from(vec![
-                Span::styled(format!(" {}", CellStr::new(role.name()).pad(11)), style),
-                Span::styled("███", ratatui::style::Style::default().fg(colour)),
-                Span::styled(format!(" {}{mark} {said}", hex(colour)), style),
-            ]);
-            crate::text::put_line(buf, row.x, row.y, &line, row.width);
-            if on && let Some((input, why)) = &self.editing {
-                // The row's swatch, hex and contrast go: the typing alone.
-                let room = usize::from(row.width);
-                crate::text::put(buf, row.x, row.y, " ".repeat(room), room, theme.plain());
-                let hint = why
-                    .as_deref()
-                    .unwrap_or("#rrggbb or transparent · Enter sets · Esc");
-                cursor = Some(list::input(
-                    &format!(" {}: ", role.name()),
-                    input,
-                    hint,
-                    row,
-                    theme,
-                    buf,
-                ));
-                // With nothing typed it is the placeholder already; else it
-                // goes after what is typed, measured as drawn.
-                if let Some(why) = why
-                    && !input.is_empty()
-                {
-                    let prompt = width(&format!(" {}: ", role.name())).count();
-                    let (shown, _) =
-                        crate::text::shown(input, usize::from(row.width).saturating_sub(prompt));
-                    let used = prompt + width(&shown).count() + 1;
-                    let room = usize::from(row.width).saturating_sub(used);
-                    let x = row.x + cells(used.min(usize::from(row.width)));
-                    crate::text::put(
-                        buf,
-                        x,
-                        row.y,
-                        CellStr::new(why).fit(room),
-                        room,
-                        theme.dim(),
-                    );
-                }
-            }
+        let typing = self.editing.as_ref().map(|(input, why)| Typing {
+            title: format!(
+                "Settings · {} colour",
+                roles.get(self.on).map_or("", |role| role.name())
+            ),
+            text: input.text().to_owned(),
+            cursor: input.split().0.chars().count(),
+            hint: "#rrggbb or transparent · Enter sets · Esc".to_owned(),
+            why: why.clone(),
+        });
+        Shown {
+            rows,
+            swatches,
+            on: self.on,
+            title: format!("Settings · Colours{named}"),
+            hint: "Enter edits · t theme · r reset · Ctrl+s keeps · Tab · Esc".to_owned(),
+            typing,
         }
-        cursor
+    }
+
+    /// The cursor put on role `on`, by a click; not while a hex is typed.
+    pub(crate) fn set_on(&mut self, on: usize) {
+        if self.editing.is_none() && on < Self::roles().len() {
+            self.on = on;
+        }
     }
 }
