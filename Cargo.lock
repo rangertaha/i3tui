@@ -1344,6 +1344,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "i3tui-status"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "i3tui-app",
+ "i3tui-components",
+ "i3tui-kernel",
+ "i3tui-num",
+ "i3tui-runtime",
+ "i3tui-text",
+ "i3tui-theme",
+ "ratatui-core",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook 0.4.6",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "i3tui-text"
 version = "0.1.0"
 dependencies = [
