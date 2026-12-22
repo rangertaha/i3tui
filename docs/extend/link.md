@@ -83,16 +83,16 @@ The host gives each `event` to its pane's `on_event`, to the pane's source if it
 Either side can stop and come back. Nothing is lost that the other side can tell it again.
 
 - **The child stops.** The host shows why in its pane and starts it again with the Connector's waits: a quarter second, doubled each time it fails again, up to 30 seconds, from a quarter second again once it stayed up 10 seconds.
-- **The host stops.** A child an operator started sees the link close, keeps running, and joins again with the same waits. A child the host started is kept by its **keeper** (below), so it keeps running too.
+- **The host stops.** A child an operator started sees the link close, keeps running, and joins again with the same waits. A child the host started keeps running only if something outside the host holds its terminal: in imux, its server does (below).
 - **They meet again.** `hello` carries the child's name and `instance`, and the host's session, so the host puts the child back in the pane it had, as its saved layout says, not as a new one. Then each side says what it has: the host its `config`, the child its components' values, its title, its keys and, without a terminal, a whole `frame`. The child's values win: they're its own.
 - **Nothing waits for the other side.** An event sent while the link is down is dropped and said in the log, never held to go late: an order is never sent to a host that's come back. What was lost comes back with the values the child sends as they meet again.
 - **Quiet or gone.** Each side sends `ping` every 5 seconds it has nothing else to say. Nothing for 15 seconds and the link is taken as down, and joined again as above.
 
-## The keeper
+## Keeping programs through a restart
 
-A child the host starts would stop with the host, since a terminal closes with the process holding it. So the host doesn't hold it: a small **keeper** process does, one for each child. It holds the child's terminal and its link, keeps a copy of its screen, and listens on a socket of its own. It does nothing else, so it has little to fail.
+A program's terminal closes with the process holding it, so a program an i3tui app starts in a Terminal stops with the app. i3tui doesn't add a process of its own to hold it: keeping programs running while the app comes and goes is a terminal multiplexer's work, and imux's server already does it, holding each program's terminal and letting its client go and come back. In imux the panes are the server's, the link's socket sits beside each program there, and an app linked in a pane joins again when the client does.
 
-A host that starts again finds its keepers by its session, joins each, gets the child's screen at once from the copy, and the two meet again as above. A keeper whose child has ended, and whose host doesn't come back for an hour, ends too.
+An i3tui app on its own, with no multiplexer, keeps its linked programs only when an operator started them: they see the link close and join again when the app is back.
 
 ## Shown without a terminal
 
@@ -102,8 +102,7 @@ An operator's child runs in the operator's terminal, so the host has no screen o
 
 - `i3tui-link` (built): the messages as Rust types, their version, and the link over a unix socket or TCP, with the waits above.
 - An app built with i3tui joins from `--link` or `I3TUI_LINK` as it starts (or `App::builder().link(..)`), takes `config`'s colours and look, sends its components' events, and joins again as the same run when the host comes back (built); takes `set`: a component's value (an `Input`'s so far), the focus, or hiding it, by id, and tells the host the keys of the component with the focus (built).
-- A Terminal `.linked(true)` gives its program a socket of its own in `I3TUI_LINK`, sends it the app's colours and look (again on each change), shows its title and status on the border, and passes its events on as its own, and sends what the app sets with `.sets(remote)`; program panes opened from the picker are linked (built). The program's keys are listed in the pane's help (built). Starting it through a keeper, to come.
-- The keeper.
+- A Terminal `.linked(true)` gives its program a socket of its own in `I3TUI_LINK`, sends it the app's colours and look (again on each change), shows its title and status on the border, and passes its events on as its own, and sends what the app sets with `.sets(remote)`; program panes opened from the picker are linked (built). The program's keys are listed in the pane's help (built). Keeping it through the app's restarts is imux's: its server holds the programs' terminals.
 - Terminal answering colour questions with the theme's colours.
 
 Each comes with its own tests; one test stops and restarts a host and expects the child, its pane and its values back.
