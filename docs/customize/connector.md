@@ -25,6 +25,7 @@ StreamTable::new([Column::new("Symbol"), Column::number("Last")]).source("market
 | `exec:path args` | a program, run with no shell. Its standard output is the lines in, its standard input the events out | a service, started again with backoff when it fails |
 | `tcp://host:port` | a TCP socket | a socket, connected again with backoff when it drops |
 | `unix:/path` | a unix socket | a socket, the same |
+| `i3:` or `i3:/path` | i3's or sway's IPC socket: its events in, commands out. [Below](#i3-and-sway) | a socket, connected and subscribed again with backoff |
 | `rust:name` | a plug-in module built into the app, in process | a plug-in |
 | `rune:path` | a Rune script. Not built yet: it's a config issue, and the app starts anyway | none |
 
@@ -48,6 +49,8 @@ description = "Quotes, the book and candles"
 | `description` | a line about it for the units panel |
 | `cwd` | `exec:` only: the folder it starts in, the config's own by default |
 | `env` | `exec:` only: variables set on top of the app's |
+
+`i3:` finds the socket of the i3 or sway that's running: `$I3SOCK`, else `$SWAYSOCK`, else what `i3 --get-socketpath` says, else `sway --get-socketpath`. It's on unix only.
 
 A source's name is its unit's name, so it can't be the name of a service, script or plug-in too. What doesn't read is a config issue: an address that starts with anything else, a `tcp://` with no port, a `rune:` one, a key it doesn't know.
 
@@ -207,6 +210,51 @@ App::builder()
 ```
 
 In the config the same is `market = "rust:market"` under `[sources]`, with the module registered by `.plugin("market", …)`. A module nobody registered is a config issue.
+
+## i3 and sway
+
+An `i3:` source speaks i3's [IPC](https://i3wm.org/docs/ipc.html), which sway speaks too. It subscribes to the `workspace`, `window`, `mode`, `output`, `binding` and `shutdown` events, and each comes as a line on a topic of that name, the event's fields as i3 sent them beside it. sway's own fields, like a window's `app_id`, come through as they are.
+
+```toml
+[sources]
+i3 = "i3:"
+
+[components.windows]
+source = "i3/window"
+```
+
+```text
+{"topic": "window", "change": "focus", "container": {"id": 94290232214608, "name": "~ - kitty", …}}
+{"topic": "mode", "change": "resize", "pango_markup": false}
+{"topic": "workspaces", "rows": [{"key": "1", "name": "1", "num": 1, "focused": true, "output": "eDP-1", …}]}
+```
+
+The workspaces and the outputs come as rows too, on `workspaces` and `outputs`, each keyed by its name: once on connecting and again after each workspace or output event. So a List or a Table given `i3/workspaces` shows them as they are, and one that mounts late still gets them.
+
+What goes down is a command or a query, a JSON line each. `rt.source("i3").send(&event)` sends one from code:
+
+| sent | what comes back, on its topic |
+|---|---|
+| `{"command": "workspace 2"}`, or just `"workspace 2"` | on `command`: `{"command", "success", "results"}`, `success` true when every command in it ran, and `results` i3's own, one per command, a failed one with its `error` |
+| `{"get": "tree"}` | on `tree`: `{"reply": …}`. `workspaces` and `outputs` come as rows. The others: `marks`, `binding_modes`, `binding_state`, `version` |
+
+An `id` sent with either comes back with its answer, to tell answers apart. One that can't be asked comes back with an `error`.
+
+```rust,no_run
+# use i3tui::runtime::Runtime;
+# use serde_json::json;
+let rt = Runtime::new();
+rt.add_source("i3", "i3:")?;
+let answers = rt.source("i3/command").subscribe();
+rt.source("i3").send(&json!({"command": "workspace 2", "id": 1}))?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+When i3 restarts in place (`i3-msg restart`) its socket goes and comes back: the source says `shutdown` with `"change": "restart"`, connects again with the backoff [above](#reconnects), subscribes again, and sends the rows again. Commands sent while it's away are refused, as any source's are.
+
+Outside a component, `i3tui_runtime::i3::Client` is the client itself: `Client::connect()` (or `connect_to(path)`), then `run_command`, `workspaces`, `tree`, `outputs`, `marks`, `binding_modes`, `binding_state` and `version`, and `subscribe(&kinds)` for an `Events` to read. Replies stay JSON, a `serde_json::Value`, so nothing sway adds is lost; a command's `Outcome` and the `Version` keep what they don't name in `extra`.
+
+The tests run against a fake i3 on a temporary socket, with replies recorded from i3 and sway. `make i3-nested` checks the client against a real i3 nested in Xephyr, on your machine only: it's skipped when Xephyr or i3 isn't installed.
 
 ## In the examples
 

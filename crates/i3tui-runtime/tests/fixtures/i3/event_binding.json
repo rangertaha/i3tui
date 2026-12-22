@@ -1,0 +1,3 @@
+{"change": "run",
+ "binding": {"command": "workspace 2", "event_state_mask": ["Mod4"], "input_code": 0,
+  "symbol": "2", "input_type": "keyboard"}}

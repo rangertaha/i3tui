@@ -1,0 +1,3 @@
+{"change": "new",
+ "container": {"id": 12, "type": "con", "name": "Terminal", "focused": false, "pid": 4242,
+  "app_id": "foot", "shell": "xdg_shell", "visible": true, "nodes": [], "floating_nodes": []}}

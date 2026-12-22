@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: changed help build test component preview fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site
+.PHONY: changed help build test component preview fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site i3-nested
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -64,6 +64,9 @@ preview: ## One component alone, live, to try by hand (C=accordion E=one_open; C
 
 fuzz: ## The random tests at 2000 cases each, a longer hunt than make test's (local only)
 	PROPTEST_CASES=2000 $(CARGO) test --all-features -p i3tui-components --test fuzz --test fuzz_forms --test fuzz_files
+
+i3-nested: ## The i3 client against a real i3 nested in Xephyr (local only, skipped without Xephyr or i3)
+	scripts/i3-nested.sh
 
 bench: ## Run the kernel's benches, and a full table's rows rolling
 	$(CARGO) bench -p i3tui-kernel --bench frame

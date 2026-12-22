@@ -8,6 +8,9 @@
 //! - A **plug-in** is a Rust [`Plugin`] built into the app, loaded,
 //!   unloaded and reloaded.
 //!
+//! A source is a unit too: where components' JSON lines come from, a
+//! program, a socket, a plug-in, or i3's IPC ([`i3`]).
+//!
 //! Each unit has a [`State`], a log of its last lines, its health, and
 //! the components that use it. A program starts as a path and its
 //! arguments, never a line for a shell, and every unit stops when the app
@@ -30,6 +33,9 @@
 
 mod config;
 mod hook;
+#[cfg(unix)]
+#[cfg_attr(docsrs, doc(cfg(unix)))]
+pub mod i3;
 mod plugin;
 mod process;
 mod runtime;
