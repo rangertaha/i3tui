@@ -322,6 +322,16 @@ pub(crate) struct RemoteSet {
     hidden: Option<bool>,
 }
 
+/// One component's part of what's been set since: what [`Remote::since`]
+/// gives.
+#[cfg_attr(not(all(unix, feature = "terminal")), allow(dead_code))]
+pub(crate) struct RemoteChange {
+    pub(crate) id: String,
+    pub(crate) value: Option<serde_json::Value>,
+    pub(crate) focus: Option<bool>,
+    pub(crate) hidden: Option<bool>,
+}
+
 /// A value set from outside, lent to the component below its wrapper.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RemoteValue {
@@ -331,6 +341,28 @@ pub(crate) struct RemoteValue {
 }
 
 impl Remote {
+    /// What's been set here since `before`, by id: each value, focus or
+    /// hiding that's new, as a host sends them on.
+    #[cfg_attr(not(all(unix, feature = "terminal")), allow(dead_code))]
+    pub(crate) fn since(&self, before: &Self) -> Vec<RemoteChange> {
+        self.0
+            .iter()
+            .filter_map(|(id, now)| {
+                let was = before.0.get(id).cloned().unwrap_or_default();
+                let change = RemoteChange {
+                    id: id.clone(),
+                    value: (now.value != was.value)
+                        .then(|| now.value.as_ref().map(|v| v.value.clone()))
+                        .flatten(),
+                    focus: (now.focus != was.focus && now.focus.is_some()).then_some(true),
+                    hidden: (now.hidden != was.hidden).then_some(now.hidden).flatten(),
+                };
+                (change.value.is_some() || change.focus.is_some() || change.hidden.is_some())
+                    .then_some(change)
+            })
+            .collect()
+    }
+
     /// This, with the component `id` set: its value, the focus when
     /// `focus` is true, and whether it's hidden. What isn't given is left
     /// as it was.

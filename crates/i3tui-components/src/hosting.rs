@@ -73,12 +73,21 @@ impl Hosting {
                         });
                         continue;
                     }
-                    let settings = lock(&given).clone();
-                    if link.writer.send(&Message::Config(settings)).is_err() {
-                        continue;
+                    // Its settings first, then it's joined: under the one
+                    // lock, so nothing the app sets meanwhile is lost or
+                    // goes ahead of them.
+                    let i3tui_link::Link {
+                        mut reader,
+                        mut writer,
+                    } = link;
+                    {
+                        let mut slot = lock(&joined);
+                        let settings = lock(&given).clone();
+                        if writer.send(&Message::Config(settings)).is_err() {
+                            continue;
+                        }
+                        *slot = Some(writer);
                     }
-                    let i3tui_link::Link { mut reader, writer } = link;
-                    *lock(&joined) = Some(writer);
                     // Its messages till it goes; then the next join.
                     while let Ok(Some(message)) = reader.recv() {
                         match message {
@@ -102,6 +111,16 @@ impl Hosting {
     /// What the program is told to join: `I3TUI_LINK`'s value.
     pub(crate) fn address(&self) -> String {
         self.at.to_string()
+    }
+
+    /// Sends `message` if the program's joined; dropped if it isn't.
+    pub(crate) fn send(&self, message: &Message) {
+        let mut writer = lock(&self.writer);
+        if let Some(w) = writer.as_mut()
+            && w.send(message).is_err()
+        {
+            writer.take();
+        }
     }
 
     /// New settings: kept for the next join, and sent now if it's joined.

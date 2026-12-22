@@ -125,6 +125,10 @@ pub(crate) struct Running {
     writer: Box<dyn Write + Send>,
 }
 
+#[cfg_attr(
+    not(feature = "terminal"),
+    allow(clippy::unused_self, reason = "nothing runs without the terminal")
+)]
 impl Running {
     /// Tells the program its new size.
     pub(crate) fn resize(&self, rows: u16, cols: u16) {

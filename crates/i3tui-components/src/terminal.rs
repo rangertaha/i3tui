@@ -58,6 +58,7 @@ pub(crate) struct Props {
     pub(crate) loading: Option<String>,
     pub(crate) root: bool,
     pub(crate) linked: bool,
+    pub(crate) sets: crate::Remote,
     pub(crate) report: Reporter,
 }
 
@@ -79,6 +80,7 @@ impl Terminal {
                 loading: None,
                 root: false,
                 linked: false,
+                sets: crate::Remote::default(),
                 report: Reporter::default(),
             },
             common: Common::default(),
@@ -181,6 +183,16 @@ impl Terminal {
         self
     }
 
+    /// What to set in the linked program, by its components' ids: each
+    /// value, focus or hiding new since the last `sets` is sent to it.
+    /// Built with [`Remote::set`](crate::Remote::set), kept in the app's
+    /// state, and given again as it changes.
+    #[must_use]
+    pub fn sets(mut self, sets: crate::Remote) -> Self {
+        self.props.sets = sets;
+        self
+    }
+
     common_options!();
 }
 
@@ -264,12 +276,15 @@ mod imp {
     struct Hosting;
 
     #[cfg(not(all(unix, feature = "terminal")))]
+    #[allow(clippy::unused_self, reason = "the same methods as the real one")]
     impl Hosting {
         fn address(&self) -> String {
             String::new()
         }
 
         fn configure(&self, _: i3tui_link::Config) {}
+
+        fn send(&self, _: &i3tui_link::Message) {}
     }
 
     /// A link for the program named `name`.
@@ -646,9 +661,9 @@ mod imp {
                     // Dropped, it ends the program's process group, and the
                     // password's pipe goes.
                     move || {
-                        drop(spawn_running.borrow_mut().take());
-                        drop(spawn_askpass.borrow_mut().take());
-                        drop(spawn_hosting.borrow_mut().take());
+                        spawn_running.borrow_mut().take();
+                        spawn_askpass.borrow_mut().take();
+                        spawn_hosting.borrow_mut().take();
                     }
                 },
             );
@@ -658,6 +673,22 @@ mod imp {
                 if let Some(hosting) = configuring.borrow().as_ref() {
                     hosting.configure(settings.clone());
                 }
+            });
+            // What the app sets in the program, sent as it changes.
+            let setting = hosting.clone();
+            let sent = cx.use_ref(crate::Remote::default);
+            cx.use_effect(p.sets.clone(), move |sets| {
+                for change in sets.since(&sent.borrow()) {
+                    if let Some(hosting) = setting.borrow().as_ref() {
+                        hosting.send(&i3tui_link::Message::Set {
+                            id: change.id,
+                            value: change.value,
+                            focus: change.focus,
+                            hidden: change.hidden,
+                        });
+                    }
+                }
+                *sent.borrow_mut() = sets.clone();
             });
             let report = p.report.sender(cx);
             // Sudo asking for the password, as its thread says.

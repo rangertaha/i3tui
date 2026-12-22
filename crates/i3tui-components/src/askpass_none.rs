@@ -7,6 +7,7 @@ use std::path::Path;
 /// Never made.
 pub(crate) struct Askpass;
 
+#[allow(clippy::unused_self, reason = "the same methods as the real one")]
 impl Askpass {
     /// Refused: this build runs no programs as root.
     pub(crate) fn new(_asked: impl Fn() + Send + 'static) -> io::Result<Self> {

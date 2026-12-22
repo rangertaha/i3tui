@@ -267,3 +267,84 @@ fn a_linked_program_joins_and_shows_as_the_apps_own() {
     assert_eq!(heard[0].id, "orders/tickets/Button#send");
     assert_eq!(heard[0].event, "press");
 }
+
+/// What the app sets in a linked program goes to it as `set` messages,
+/// each as it's set.
+#[test]
+fn what_the_app_sets_goes_to_the_linked_program() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use i3tui_components::Remote;
+    use i3tui_kernel::{Cx, Element, Stream, StreamSender, component};
+    use i3tui_link::{Address, Hello, Link, Message, PROTOCOL, Role};
+
+    type Hand = Rc<RefCell<Option<StreamSender<Remote>>>>;
+    #[derive(Clone)]
+    struct Props(String, Hand);
+    impl PartialEq for Props {
+        fn eq(&self, other: &Self) -> bool {
+            self.0 == other.0
+        }
+    }
+    fn render(cx: &mut Cx, p: &Props) -> Element {
+        let (sender, heard) = cx.use_stream::<Remote>(Stream::default());
+        let sets = cx.use_state(Remote::default);
+        let hand = Rc::clone(&p.1);
+        cx.use_effect((), move |()| {
+            *hand.borrow_mut() = Some(sender.clone());
+        });
+        if let Some(last) = heard.into_iter().last() {
+            sets.set(last);
+        }
+        Terminal::command("sh", ["-c", p.0.as_str()])
+            .linked(true)
+            .sets(sets.get())
+            .into()
+    }
+
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let told = dir.path().join("link");
+    let script = format!(
+        "echo \"$I3TUI_LINK\" > '{}'; echo started; sleep 30",
+        told.display()
+    );
+    let hand: Hand = Rc::default();
+    let mut t = app(component(render, Props(script, Rc::clone(&hand))), 60, 8);
+    assert!(frames_until(&mut t, "started"), "{}", t.screen());
+    let said = std::fs::read_to_string(&told).unwrap_or_default();
+    let Ok(at) = Address::parse(said.trim()) else {
+        panic!("told an address: {said:?}")
+    };
+    let hello = Hello {
+        role: Role::Child,
+        name: "orders".to_owned(),
+        instance: "run-1".to_owned(),
+        session: String::new(),
+        protocol: PROTOCOL,
+        can: Vec::new(),
+    };
+    let Ok((mut child, _)) = Link::join(&at, &hello) else {
+        panic!("joins")
+    };
+    assert!(matches!(child.reader.recv(), Ok(Some(Message::Config(_)))));
+    let sets = Remote::default().set("qty", Some(serde_json::json!(2500)), Some(true), None);
+    if let Some(sender) = hand.borrow().as_ref() {
+        let _ = sender.send(sets);
+    }
+    t.frame();
+    t.frame();
+    let got = loop {
+        match child.reader.recv() {
+            Ok(Some(Message::Set {
+                id, value, focus, ..
+            })) => break (id, value, focus),
+            Ok(Some(_)) => {}
+            other => panic!("no set came: {other:?}"),
+        }
+    };
+    assert_eq!(
+        got,
+        ("qty".to_owned(), Some(serde_json::json!(2500)), Some(true))
+    );
+}
