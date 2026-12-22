@@ -62,16 +62,14 @@ pub fn modes(names: &[ModeName], stdin: impl Read) -> Result<Vec<Box<dyn Mode>>,
         .collect()
 }
 
-/// The window mode: where an i3 IPC client is wired in, as
-/// `Ok(Box::new(window::WindowMode::new(client)))` with the client
-/// implementing [`window::Windows`].
-#[cfg(feature = "window")]
+/// The window mode, over the running i3 or sway.
+#[cfg(all(feature = "window", unix))]
 fn window_mode() -> Result<Box<dyn Mode>, String> {
-    Err("the window mode has no i3 IPC client wired in yet".to_owned())
+    Ok(Box::new(window::WindowMode::new(window::I3::connect()?)))
 }
 
 /// The window mode isn't built in.
-#[cfg(not(feature = "window"))]
+#[cfg(not(all(feature = "window", unix)))]
 fn window_mode() -> Result<Box<dyn Mode>, String> {
     Err("built without the window mode (the `window` feature)".to_owned())
 }

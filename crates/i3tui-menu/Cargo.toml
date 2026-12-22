@@ -34,6 +34,8 @@ i3tui-text.workspace = true
 i3tui-runtime.workspace = true
 # Rects and styles the leaf draws with.
 ratatui-core.workspace = true
+# The window manager's tree, read for the window mode.
+serde_json = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 # The terminal put on stdin and stdout while it runs, the answer's
@@ -47,9 +49,9 @@ tempfile.workspace = true
 ratatui.workspace = true
 
 [features]
-# The i3/sway window mode: a seam for an IPC client, off until one is
-# wired in.
-window = []
+default = ["window"]
+# The i3/sway window mode, over i3's IPC socket.
+window = ["dep:serde_json"]
 
 [lints]
 workspace = true

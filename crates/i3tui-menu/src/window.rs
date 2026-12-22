@@ -1,8 +1,8 @@
 //! The window mode, rofi's `window`: the i3 or sway windows, the one
-//! picked focused. Only the seam is here: [`Windows`] is what an i3 IPC
-//! client gives it, and nothing implements it yet, so `-show window`
-//! says so. Wiring one in is an `impl Windows` and a line in
-//! `crate::window_mode`.
+//! picked focused. [`Windows`] is what it needs of the window manager;
+//! [`I3`] gives it over i3's IPC socket, sway's too.
+
+use serde_json::Value;
 
 use crate::mode::{Choice, Mode, Picked};
 
@@ -42,6 +42,93 @@ pub trait Windows {
     ///
     /// The window manager refused it, or couldn't be asked.
     fn focus(&mut self, id: i64) -> Result<(), String>;
+}
+
+/// i3 or sway, asked over its IPC socket.
+#[cfg(unix)]
+pub struct I3(i3tui_runtime::i3::Client);
+
+#[cfg(unix)]
+impl I3 {
+    /// Connects to the running i3 or sway.
+    ///
+    /// # Errors
+    ///
+    /// Neither is running, or its socket couldn't be found.
+    pub fn connect() -> Result<Self, String> {
+        i3tui_runtime::i3::Client::connect()
+            .map(Self)
+            .map_err(|why| format!("i3: {why}"))
+    }
+}
+
+#[cfg(unix)]
+impl Windows for I3 {
+    fn list(&mut self) -> Result<Vec<Window>, String> {
+        let tree = self.0.tree().map_err(|why| format!("i3: {why}"))?;
+        Ok(windows_in(&tree))
+    }
+
+    fn focus(&mut self, id: i64) -> Result<(), String> {
+        let outcomes = self
+            .0
+            .run_command(&format!("[con_id={id}] focus"))
+            .map_err(|why| format!("i3: {why}"))?;
+        match outcomes.into_iter().find(|outcome| !outcome.success) {
+            Some(failed) => Err(failed
+                .error
+                .unwrap_or_else(|| "i3 refused the focus".to_owned())),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Every window in an i3 or sway tree, in its order: a node with an X
+/// window (i3, Xwayland) or an app id (sway), on the workspace above it.
+/// A bar docked outside every workspace isn't one.
+#[must_use]
+pub fn windows_in(tree: &Value) -> Vec<Window> {
+    let mut found = Vec::new();
+    walk(tree, "", &mut found);
+    found
+}
+
+/// [`windows_in`] from `node` down, on workspace `workspace`.
+fn walk(node: &Value, workspace: &str, found: &mut Vec<Window>) {
+    let text = |key: &str| node.get(key).and_then(Value::as_str);
+    let workspace = if text("type") == Some("workspace") {
+        text("name").unwrap_or(workspace)
+    } else {
+        workspace
+    };
+    let x_window = node.get("window").is_some_and(|w| !w.is_null());
+    let app_id = text("app_id").filter(|id| !id.is_empty());
+    if let (Some(id), true) = (
+        node.get("id").and_then(Value::as_i64),
+        (x_window || app_id.is_some()) && !workspace.is_empty(),
+    ) {
+        let class = node
+            .pointer("/window_properties/class")
+            .and_then(Value::as_str)
+            .or(app_id)
+            .unwrap_or_default();
+        found.push(Window {
+            id,
+            title: text("name").unwrap_or_default().to_owned(),
+            class: class.to_owned(),
+            workspace: workspace.to_owned(),
+        });
+    }
+    for key in ["nodes", "floating_nodes"] {
+        for child in node
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            walk(child, workspace, found);
+        }
+    }
 }
 
 /// The window mode over a window manager `W`.
@@ -124,5 +211,44 @@ mod tests {
         assert_eq!(mode.pick(&second), Ok(Picked::Done));
         assert_eq!(mode.windows.focused, [2]);
         assert!(mode.pick(&Choice::Typed("nope".into())).is_err());
+    }
+
+    #[test]
+    fn windows_come_from_i3_and_sway_trees_on_their_workspaces() {
+        let tree = serde_json::json!({
+            "type": "root", "nodes": [{
+                "type": "output", "nodes": [{
+                    "type": "dockarea", "nodes": [
+                        {"id": 3, "type": "con", "name": "i3bar", "window": 9,
+                         "window_properties": {"class": "i3bar"}}
+                    ]
+                }, {
+                    "type": "workspace", "name": "2: web", "nodes": [
+                        {"id": 7, "type": "con", "name": "news", "window": 4194,
+                         "window_properties": {"class": "firefox"}, "nodes": []},
+                        {"id": 8, "type": "con", "name": "split", "window": null, "nodes": [
+                            {"id": 9, "type": "con", "name": "~", "app_id": "foot", "nodes": []}
+                        ]}
+                    ],
+                    "floating_nodes": [
+                        {"id": 10, "type": "floating_con", "name": "calc", "window": 5,
+                         "window_properties": {"class": "xcalc"}}
+                    ]
+                }]
+            }]
+        });
+        let rows: Vec<String> = windows_in(&tree).iter().map(Window::row).collect();
+        assert_eq!(
+            rows,
+            [
+                "2: web  firefox  news",
+                "2: web  foot  ~",
+                "2: web  xcalc  calc"
+            ]
+        );
+        assert_eq!(
+            windows_in(&tree).iter().map(|w| w.id).collect::<Vec<_>>(),
+            [7, 9, 10]
+        );
     }
 }

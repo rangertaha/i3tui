@@ -65,7 +65,7 @@ What you type is matched the way every i3tui finder matches, fzf's extended sear
 |---|---|---|
 | `dmenu` | the lines on stdin | is printed |
 | `run` | the programs on `$PATH`, each once, sorted | runs by `sh -c`, apart from the menu: its input and output let go, in a process group of its own, so it lives on when the terminal closes |
-| `window` | the i3 or sway windows | focuses the window. Not wired in yet: see below |
+| `window` | the i3 or sway windows | focuses the window |
 
 Without `-show` or `-modi`, it starts in `dmenu` when stdin is a pipe and in `run` when it's a terminal. `-modi` gives the modes Tab goes through, and with a pipe it starts in `dmenu` if that's one of them. A `-show` not in `-modi` goes first. With one mode, Tab types the cursor's row in, as dmenu's does.
 
@@ -73,7 +73,7 @@ In `run`, what you type with Alt+Enter is a command line: `firefox --private-win
 
 ### The window mode
 
-The window mode is a seam for now. It's behind the `window` feature, off by default, and `-show window` says it isn't built in. Each mode implements the `Mode` trait (its name, what it lists, what a pick does). `WindowMode` implements it over a `Windows` trait, which an i3 IPC client will implement: list the windows, focus one by its container id. Once a client does, `window_mode` in `src/lib.rs` returns `WindowMode::new(client)`.
+It lists every window on a workspace, in i3's tree order, as its workspace, class (or sway's app id) and title, and a pick focuses it with `[con_id=…] focus`. It asks over i3's IPC socket, found from `$I3SOCK`, `$SWAYSOCK` or `i3 --get-socketpath`, by the client in `i3tui_runtime::i3`. Bars docked outside every workspace aren't listed. Building with `--no-default-features` leaves it out.
 
 ## Keys
 
