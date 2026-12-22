@@ -79,6 +79,10 @@ vt100.workspace = true
 
 # Its test draws every picture twice and compares the bytes.
 [[example]]
+name = "tiling-beside"
+path = "examples/tiling-beside.rs"
+
+[[example]]
 name = "docshots"
 test = true
 

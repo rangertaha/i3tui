@@ -57,6 +57,7 @@ pub mod state;
 pub mod testing;
 pub mod text;
 pub mod theme;
+mod tiling;
 pub mod time;
 mod tour;
 pub mod widget;
@@ -80,6 +81,7 @@ pub use crate::theme::{
     Bg, Fg, Glyphs, HostLook, Hue, Ink, Picks, Source, Stroke, THEMES, Theme, ThemeInputs,
     contrast, shown_theme,
 };
+pub use crate::tiling::Tiling;
 pub use i3tui_core::command::{
     Command, CommandError, ErrorsArg, FocusArg, Level, NoticesArg, PickerTab, ScrollBy, Sibling,
     TimerArg, TimerSpan, WorkspaceArg, unquoted,

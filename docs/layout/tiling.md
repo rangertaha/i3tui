@@ -169,6 +169,35 @@ They're `$mod` keys, as in i3, so they never get in the way of what you type. In
 
 `split h` splits the focused pane, so the next pane opens beside it. `layout splith` changes the layout of the container the focused pane is in, so all its children sit side by side. `layout cards` is a deck: one pane open, the titles of the panes before it stacked above it and the ones after it below.
 
+## Inside a component tree
+
+The tiling is a component too: `Tiling` puts all of it, bar, workspaces, panes and chrome, in whatever area a tree gives it, beside a sidebar, in a tab or a card. It takes the keys while it has the focus and the mouse over it. What the manager asks of the application (exit, a host command, text copied) comes to `on_effect`.
+
+```rust,no_run
+# use std::{cell::RefCell, rc::Rc};
+# use i3tui::kernel::Element;
+# use i3tui::tiles::{Effect, Manager, Tiling};
+# fn tiling(manager: Manager) -> Element {
+let manager = Rc::new(RefCell::new(manager));
+Tiling::new(manager.clone())
+    .autofocus(true)
+    .on_effect(|effect| {
+        if matches!(effect, Effect::Exit) {
+            // quit, save, ...
+        }
+    })
+    .into()
+# }
+```
+
+The application keeps the `Manager`, to save its session, set its theme or open panes; the component only shares it. `crates/i3tui-app/examples/tiling-beside.rs` runs one beside a list.
+
+| builder method | does |
+|---|---|
+| `Tiling::new(manager)` | the tiling `manager` keeps, an `Rc<RefCell<Manager>>` |
+| `.autofocus(on)` | takes the focus as it first shows |
+| `.on_effect(f)` | runs `f` on each `Effect` the manager gives |
+
 ## State
 
 The tiling tree is the container's state, so it's saved and restored with the session, and undo, instrumentation and tests see every change.

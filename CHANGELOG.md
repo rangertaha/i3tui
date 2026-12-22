@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Tiling: the whole tiling as a component, drawn where a tree puts it (beside a sidebar, in a tab), taking keys while focused and the mouse over it, its effects passed to `on_effect`. Example `tiling-beside`.
 - Command line: drawn as components, its completions a List and its line typed in a component that holds the cursor; a click on a completion runs it, the wheel scrolls them.
 - List: `.unlit(true)` lights no row; a detail under three cells (a key like `w`) shows when it fits whole, where it was dropped.
 - The screen's and each pane's status line drawn with the StatusLine component, as they read before; the underline marking where the next pane opens stays.

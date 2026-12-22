@@ -72,6 +72,7 @@ mod status_keys;
 mod support;
 mod text_cells;
 mod theme_drift;
+mod tiling;
 mod tiny_screens;
 mod tree;
 mod typed_lines;
