@@ -40,6 +40,8 @@ pub(crate) struct Hosted {
     browser: i3tui_kernel::Browser,
     /// The program a component asked to run on the terminal.
     hand_over: i3tui_kernel::HandOver,
+    /// Where what the kernel records is written, if anywhere.
+    export: Option<crate::export::Export>,
 }
 
 impl Hosted {
@@ -67,6 +69,27 @@ impl Hosted {
             clipboard: i3tui_kernel::Clipboard::new(),
             browser: i3tui_kernel::Browser::new(),
             hand_over: i3tui_kernel::HandOver::new(),
+            export: None,
+        }
+    }
+
+    /// Writing what the kernel records to the file at `path`.
+    pub(crate) fn export(mut self, path: Option<&std::path::Path>) -> std::io::Result<Self> {
+        if let Some(path) = path {
+            self.export = Some(crate::export::Export::open(path)?);
+        }
+        Ok(self)
+    }
+
+    /// Writes what was recorded since last time, if it's time or `last`.
+    fn export_now(&mut self, now: Instant, last: bool) {
+        let Some(export) = &mut self.export else {
+            return;
+        };
+        if last || export.due(now) {
+            let drained = self.kernel.drain();
+            // A file that can't be written loses the record, not the app.
+            let _ = export.write(&drained, now, last);
         }
     }
 
@@ -201,6 +224,7 @@ impl Turned for Hosted {
 
     fn tick(&mut self, now: Instant) -> bool {
         self.advance(now);
+        self.export_now(now, false);
         false
     }
 
@@ -215,6 +239,7 @@ impl Turned for Hosted {
     /// The one way out for units: a quit, a signal, the terminal gone or
     /// a panic all come here, and nobody is asked.
     fn save(&mut self) {
+        self.export_now(Instant::now(), true);
         self.runtime.stop_all();
     }
 }

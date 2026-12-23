@@ -85,6 +85,18 @@ App::builder().theme_file("~/.config/myapp/theme.toml")
 # ;
 ```
 
+Or a theme you made in code, a built-in one with colours of your own, say, with `theme_value`:
+
+```rust
+# use i3tui::App;
+# use i3tui::theme::Theme;
+# let _ =
+App::builder().theme_value(
+    Theme::named("tron").unwrap().with_role_colours([("danger", "#ff5555")]),
+)
+# ;
+```
+
 ## Switch at run time
 
 `:set theme` switches it, and so does `t` in Settings › Colours. `t` skips `i3tui`, as it's `tron` again. A host hands in a palette of its own with `Manager::set_theme`, see below.

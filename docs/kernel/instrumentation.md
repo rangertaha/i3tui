@@ -10,6 +10,14 @@ For the whole app:
 App::builder().instrument(Level::Metrics)
 ```
 
+or written to a file as the app runs, a JSON object a line: the spans each second, every metric now and then and as it ends. It records at `Trace` unless `instrument` says otherwise:
+
+```rust
+App::builder().metrics_file("/tmp/myapp/trace.jsonl")
+```
+
+Each line has a `type`: `span` (`id`, `parent`, `path`, `kind`, `why`, `start_us`, `len_us`), `failure`, `dropped`, or `metrics` (`app`, and `containers` by path, timings in microseconds).
+
 or from the environment, without a rebuild:
 
 ```
@@ -80,7 +88,7 @@ Exporters are modules:
 | module | what it does |
 |---|---|
 | `Inspector` | an overlay with the container tree, each one's timings, containers flashing as they render |
-| `JsonLines` | writes spans and metrics to a file, a JSON object a line |
+| `App::builder().metrics_file(path)` | writes spans and metrics to a file, a JSON object a line (see above) |
 | `TracingBridge` | sends spans to the `tracing` crate, and from there to OpenTelemetry or any subscriber (feature `tracing`) |
 
 ## Cost

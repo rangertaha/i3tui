@@ -35,6 +35,7 @@ impl App {
 enum Pick {
     Named(String),
     File(PathBuf),
+    Value(Box<Theme>),
 }
 
 /// A module, added to the kernel when the app runs.
@@ -48,6 +49,7 @@ pub struct Builder {
     breakpoints: Option<Breakpoints>,
     modules: Vec<AddModule>,
     instrument: Option<Level>,
+    metrics_file: Option<PathBuf>,
     provides: Providers,
     config: Option<Lookup>,
     runtime: Runtime,
@@ -64,6 +66,7 @@ impl fmt::Debug for Builder {
             .field("breakpoints", &self.breakpoints)
             .field("modules", &self.modules.len())
             .field("instrument", &self.instrument)
+            .field("metrics_file", &self.metrics_file)
             .field("provides", &self.provides)
             .field("config", &self.config)
             .field("runtime", &self.runtime)
@@ -116,6 +119,14 @@ impl Builder {
     #[must_use]
     pub fn theme(mut self, name: impl Into<String>) -> Self {
         self.theme = Some(Pick::Named(name.into()));
+        self
+    }
+
+    /// `theme` itself: a built-in one with colours of your own, say, from
+    /// [`Theme::with_role_colours`].
+    #[must_use]
+    pub fn theme_value(mut self, theme: Theme) -> Self {
+        self.theme = Some(Pick::Value(Box::new(theme)));
         self
     }
 
@@ -194,6 +205,16 @@ impl Builder {
         self
     }
 
+    /// Writes what is recorded to the file at `path` as the app runs, a
+    /// JSON object a line: the spans each second, every metric now and
+    /// then and as it ends. Records at `Trace` unless
+    /// [`Self::instrument`] says otherwise.
+    #[must_use]
+    pub fn metrics_file(mut self, path: impl Into<PathBuf>) -> Self {
+        self.metrics_file = Some(path.into());
+        self
+    }
+
     /// Runs the app until `q` or `Ctrl+C` that nothing focused takes, or a
     /// signal to end. The terminal is put back however it ends, a panic
     /// included.
@@ -225,6 +246,7 @@ impl Builder {
                 .unwrap_or_default(),
             Some(Pick::Named(name)) => Theme::named(&name).ok_or(Error::NoTheme(name))?,
             Some(Pick::File(path)) => Theme::from_file(path)?,
+            Some(Pick::Value(theme)) => *theme,
         };
         if size.is_none() && (!io::stdin().is_terminal() || !io::stdout().is_terminal()) {
             return Err(RunError::NotATerminal.into());
@@ -236,7 +258,10 @@ impl Builder {
             None => self.keymap.clone(),
         });
         let keymap = KeymapSlot::default();
-        if let Some(level) = self.instrument {
+        if let Some(level) = self
+            .instrument
+            .or_else(|| self.metrics_file.is_some().then_some(Level::Trace))
+        {
             kernel.instrument(level);
         }
         kernel.instrument_from_env();
@@ -297,12 +322,14 @@ impl Builder {
             size.unwrap_or_else(|| ratatui::crossterm::terminal::size().unwrap_or((80, 24)));
         let viewport = Viewport::new(width, height);
         let view = kernel.add_view(root, viewport);
-        Ok(Hosted::new(kernel, view, viewport, quit, self.runtime)
+        Hosted::new(kernel, view, viewport, quit, self.runtime)
             .focus_to(focus_to)
             .keymap(keymap, self.keymap)
             .clipboard(clipboard)
             .browser(browser)
-            .hand_over(hand_over))
+            .hand_over(hand_over)
+            .export(self.metrics_file.as_deref())
+            .map_err(Error::MetricsFile)
     }
 }
 
@@ -398,6 +425,8 @@ pub enum Error {
     Link(String),
     /// The terminal couldn't be drawn on or read from.
     Terminal,
+    /// [`Builder::metrics_file`] couldn't be opened.
+    MetricsFile(std::io::Error),
 }
 
 impl fmt::Display for Error {
@@ -414,6 +443,7 @@ impl fmt::Display for Error {
             Self::NotATerminal => f.write_str("standard input or output isn't a terminal"),
             Self::Link(why) => write!(f, "the link to its host: {why}"),
             Self::Terminal => f.write_str("the terminal failed"),
+            Self::MetricsFile(why) => write!(f, "the metrics file didn't open: {why}"),
         }
     }
 }

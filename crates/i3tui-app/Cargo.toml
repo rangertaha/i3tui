@@ -44,13 +44,13 @@ i3tui-runtime.workspace = true
 i3tui-link.workspace = true
 # Every component's events, heard at the root, for the host.
 i3tui-components.workspace = true
+# What the kernel records, written as JSON lines to `metrics_file`.
+serde_json.workspace = true
 
 [dev-dependencies]
 # The checks every layer's tests share, run together by the stack's
 # random driver.
 i3tui-tiles = { workspace = true, features = ["testing"] }
-# The examples' components save and read what they keep as JSON.
-serde_json.workspace = true
 # A config section in the builder's test.
 serde.workspace = true
 # The examples' components, and the docs' pictures of them: images and
