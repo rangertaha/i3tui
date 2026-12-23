@@ -363,10 +363,14 @@ pub struct StreamTable {
 
 /// The parts a `StreamTable` can leave out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+// Each is a part shown or left out, on its own.
+#[allow(clippy::struct_excessive_bools)]
 struct Parts {
     bar: bool,
     menu: bool,
     actions: bool,
+    /// The scroll track down the right edge.
+    scrollbar: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -475,6 +479,7 @@ impl StreamTable {
                     bar: true,
                     menu: true,
                     actions: true,
+                    scrollbar: true,
                 },
                 colours: Colours::GreenUp,
                 resort: Resort::default(),
@@ -616,6 +621,14 @@ impl StreamTable {
     #[must_use]
     pub fn bar(mut self, on: bool) -> Self {
         self.props.parts.bar = on;
+        self
+    }
+
+    /// The scroll track down the right edge, where the rows in view sit
+    /// among them all. On by default.
+    #[must_use]
+    pub fn scrollbar(mut self, on: bool) -> Self {
+        self.props.parts.scrollbar = on;
         self
     }
 
@@ -2379,6 +2392,7 @@ mod imp {
                 bar: p.parts.bar && !model.left_out.status,
                 menu: p.parts.menu && !model.left_out.menu,
                 actions: p.parts.actions && !model.left_out.actions,
+                scrollbar: p.parts.scrollbar,
             };
 
             // The sort, held between resorts unless it's live.
@@ -2824,12 +2838,14 @@ mod imp {
             });
 
             let top = usize::try_from(view.top.max(0)).unwrap_or(0);
-            let thumb = crate::reading::thumb(n, top, height).map(|(at, len)| {
-                (
-                    u16::try_from(at).unwrap_or(0),
-                    u16::try_from(len).unwrap_or(1),
-                )
-            });
+            let thumb = crate::reading::thumb(n, top, height)
+                .filter(|_| p.parts.scrollbar)
+                .map(|(at, len)| {
+                    (
+                        u16::try_from(at).unwrap_or(0),
+                        u16::try_from(len).unwrap_or(1),
+                    )
+                });
             let outline = glyphs.map(|glyphs| {
                 if focused {
                     Outline::focused(&skin, glyphs)

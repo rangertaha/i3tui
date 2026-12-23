@@ -714,7 +714,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `Action::form(fields)` | `Value` | none | asks with a form first, its fields in the schema's format |
 | `Action::when(field, is)` | `&str`, `impl Into<Value>` | none | offered only on rows whose field is one of `is` |
 | `Action::intent(name)` | `&str` | none | the FDC3 intent it names, like `ViewChart`, or the app intent `Trade` |
-| `.menu(b)` / `.actions(b)` / `.bar(b)` | `bool` | `true` | leave out the menu, the actions or the bar |
+| `.menu(b)` / `.actions(b)` / `.bar(b)` / `.scrollbar(b)` | `bool` | `true` | leave out the menu, the actions, the bar or the scroll track down the right edge |
 | `.headings(h)` | `Headings` | `WhenFocused` | `WhenFocused`, `Always` or `Never` |
 | `.heading_case(c)` | `Case` | `Upper` | `Upper`, or `AsGiven` to keep the column names as you wrote them |
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp`, `RedUp` or `BlueOrange` |

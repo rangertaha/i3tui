@@ -56,6 +56,8 @@ struct Line {
     on_cancel: Option<Callback<()>>,
     /// The commands `:` offers as it's typed, each with what it does.
     commands: Vec<(String, String)>,
+    /// The keys that do what a command does, by its name, shown beside it.
+    keys: Vec<(String, String)>,
 }
 
 impl Line {
@@ -231,6 +233,20 @@ impl Footer {
         self.props.line.on = true;
         self.props.line.commands.push((name.into(), does.into()));
         self
+    }
+
+    /// A command `:` offers, as [`Self::command`], with the keys that do
+    /// the same, shown at the right of its row: `"gt"`, `"Space z"`.
+    #[must_use]
+    pub fn command_keys(
+        mut self,
+        name: impl Into<String>,
+        does: impl Into<String>,
+        keys: impl Into<String>,
+    ) -> Self {
+        let name = name.into();
+        self.props.line.keys.push((name.clone(), keys.into()));
+        self.command(name, does)
     }
 
     common_options!();
@@ -437,7 +453,10 @@ mod imp {
         let floats = if offered.is_empty() || line_at.width == 0 {
             layer.hide()
         } else {
-            layer.show(Z::Panel, offered_box(skin, &offered, shown.at, line_at))
+            layer.show(
+                Z::Panel,
+                offered_box(skin, (&offered, &l.keys), shown.at, line_at),
+            )
         };
         let on_key = line_keys(
             ed.clone(),
@@ -476,16 +495,29 @@ mod imp {
         (el, opener)
     }
 
+    /// A name and the text that goes with it.
+    type Named = (String, String);
+
     /// The commands offered, in a box over the line where `:` was typed,
     /// as wide as they need.
     fn offered_box(
         skin: &Skin,
-        offered: &[(String, String)],
+        (offered, keys): (&[Named], &[Named]),
         at: Option<usize>,
         line_at: ratatui_core::layout::Rect,
     ) -> Floating {
+        let keys = offered
+            .iter()
+            .map(|(name, _)| {
+                keys.iter()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, k)| k.clone())
+                    .unwrap_or_default()
+            })
+            .collect();
         let list = Offered {
             rows: offered.to_vec(),
+            keys,
             at,
             name: skin.text().patch(bold()),
             does: skin.muted(),
@@ -509,6 +541,8 @@ mod imp {
     #[derive(Clone, PartialEq)]
     struct Offered {
         rows: Vec<(String, String)>,
+        /// The keys for each row, or nothing.
+        keys: Vec<String>,
         at: Option<usize>,
         name: Style,
         does: Style,
@@ -521,6 +555,15 @@ mod imp {
             self.rows
                 .iter()
                 .map(|(name, _)| CellStr::new(name).width().get())
+                .max()
+                .unwrap_or(0)
+        }
+
+        /// How wide the keys are, the widest of them.
+        fn keys(&self) -> u16 {
+            self.keys
+                .iter()
+                .map(|k| CellStr::new(k).width().get())
                 .max()
                 .unwrap_or(0)
         }
@@ -558,6 +601,17 @@ mod imp {
                     &CellStr::new(does),
                     does_style,
                 );
+                let keys = self.keys.get(i).map_or("", String::as_str);
+                if !keys.is_empty() {
+                    let keys = CellStr::new(keys);
+                    let x = area.width.saturating_sub(keys.width().get() + 1);
+                    let style = if picked {
+                        self.does.patch(self.chosen)
+                    } else {
+                        self.does
+                    };
+                    c.text((x, y), &keys, style);
+                }
             }
         }
 
@@ -568,7 +622,13 @@ mod imp {
                 .map(|(_, does)| CellStr::new(does).width().get())
                 .max()
                 .unwrap_or(0);
-            let width = self.names().saturating_add(4).saturating_add(does);
+            let keys = self.keys();
+            let keys = if keys == 0 { 0 } else { keys.saturating_add(2) };
+            let width = self
+                .names()
+                .saturating_add(4)
+                .saturating_add(does)
+                .saturating_add(keys);
             let height = u16::try_from(self.rows.len()).unwrap_or(u16::MAX);
             limits.clamp(Size { width, height })
         }

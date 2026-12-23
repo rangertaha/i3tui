@@ -347,3 +347,37 @@ fn the_open_line_holds_the_terminals_cursor() {
     let cursor = t.kernel().cursor(t.view()).map(|c| (usize::from(c.x), c.y));
     assert_eq!(cursor, bar.map(|x| (x, 2)), "{line}");
 }
+
+/// The box over the line is as wide as its rows, and a command given
+/// with keys shows them at the right of its row.
+#[test]
+fn the_commands_offered_show_their_keys_in_a_box_their_width() {
+    let heard = Heard::default();
+    let footer = with_line(&heard)
+        .command_keys("feeds", "go to FEEDS", "Alt-4")
+        .command("find", "search for words");
+    let root = i3tui_kernel::Element::from(i3tui_kernel::Stack::new().child(page()).child(footer))
+        .layout(PageOverFooter);
+    let mut t = app(root, 60, 8);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char(':'));
+    t.type_text("f");
+    t.frame();
+    let rows: Vec<String> = (0..8).map(|y| row(&t, y)).collect();
+    let feeds = rows
+        .iter()
+        .find(|r| r.contains("feeds"))
+        .map_or("", String::as_str);
+    assert!(
+        feeds.contains("go to FEEDS") && feeds.trim_end().contains("Alt-4"),
+        "{rows:#?}"
+    );
+    let find = rows
+        .iter()
+        .find(|r| r.contains("find"))
+        .map_or("", String::as_str);
+    // The box ends a little past its widest row, not at the edge.
+    let edge = feeds.trim_end().chars().count();
+    assert!(edge < 45, "{rows:#?}");
+    assert!(find.trim_end().chars().count() <= edge, "{rows:#?}");
+}

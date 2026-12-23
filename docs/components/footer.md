@@ -60,11 +60,11 @@ Open, it holds focus and keys as a modal does. `Enter` sends it to `on_submit` a
 `command` gives it commands to offer. Typing `:` lists them in a small box over the line, as wide as they need, and each letter narrows it to those starting so; `Tab` or `Down` puts the next in the line, `Shift+Tab` or `Up` the one before, and `Enter` sends it:
 
 ```text
- ┌────────────────────────────────────┐
- │ feeds   go to FEEDS                │
- │ find    search for words           │
- │ follow  follow or unfollow it      │
- └────────────────────────────────────┘
+ ┌───────────────────────────────────┐
+ │ feeds   go to FEEDS         Alt-4 │
+ │ find    search for words        / │
+ │ follow  follow or unfollow it   f │
+ └───────────────────────────────────┘
  :f▏                                                     / search  enter open
 ```
 
@@ -72,11 +72,13 @@ Open, it holds focus and keys as a modal does. `Enter` sends it to `on_submit` a
 # use i3tui::components::Footer;
 # let _ =
 Footer::new()
-    .command("feeds", "go to FEEDS")
-    .command("find", "search for words")
-    .command("follow", "follow or unfollow it")
+    .command_keys("feeds", "go to FEEDS", "Alt-4")
+    .command_keys("find", "search for words", "/")
+    .command_keys("follow", "follow or unfollow it", "f")
 # ;
 ```
+
+`command_keys` is `command` with the keys that do the same thing, shown muted at the right of its row.
 
 The box shows while the word after `:` is all that's typed; a space after it, or a word that's a command whole, hides it.
 
