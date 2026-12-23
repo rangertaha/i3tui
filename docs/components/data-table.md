@@ -319,3 +319,6 @@ Both are steps `Ctrl+Z` takes back: a deleted row comes back as it was, inserted
 |---|---|---|
 | `on_select` | `String` (the key) | Enter on a row |
 | `on_copy` | `String` (the text) | `y`, `Ctrl+C` or `Y` copied a cell or a row |
+| `on_error` | `Option<String>` (why) | the source failed to give rows, once however many pages failed, and `None` once it gives them again |
+
+A page the source fails to give shows as empty rows, and why goes on the status line once. With `on_error`, the table leaves the reason to the app, so several tables over one service can share one alert.

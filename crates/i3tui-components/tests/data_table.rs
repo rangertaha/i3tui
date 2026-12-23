@@ -167,12 +167,39 @@ fn enter_gives_the_rows_key() {
     assert_eq!(*picked.borrow(), "k2");
 }
 
-/// A source that fails says why in place of the rows.
+/// A source that fails says why once, on the status line, not on every
+/// row.
 #[test]
-fn a_failing_source_says_why() {
-    let mut t = app(DataTable::new(columns(), Down), 60, 6);
+fn a_failing_source_says_why_once() {
+    let mut t = app(DataTable::new(columns(), Down), 60, 8);
     assert!(
         frames_until(&mut t, "the service is down"),
+        "{}",
+        t.screen()
+    );
+    assert_eq!(
+        t.screen().matches("the service is down").count(),
+        1,
+        "{}",
+        t.screen()
+    );
+}
+
+/// With `on_error` the app is told once and the table leaves the reason
+/// to it; when the rows come back it's told they did.
+#[test]
+fn a_failing_source_is_told_once_to_on_error() {
+    let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Option<String>>::new()));
+    let seen = std::rc::Rc::clone(&told);
+    let table = DataTable::new(columns(), Down).on_error(move |why| seen.borrow_mut().push(why));
+    let mut t = app(table, 60, 8);
+    for _ in 0..20 {
+        t.frame();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(*told.borrow(), [Some("the service is down".to_owned())]);
+    assert!(
+        !t.screen().contains("the service is down"),
         "{}",
         t.screen()
     );

@@ -69,6 +69,7 @@ struct Props {
     sort: Option<(String, Dir)>,
     on_select: Option<Callback<String>>,
     on_copy: Option<Callback<String>>,
+    on_error: Option<Callback<Option<String>>>,
     upper: bool,
     editable: bool,
 }
@@ -135,6 +136,7 @@ impl DataTable {
                 sort: None,
                 on_select: None,
                 on_copy: None,
+                on_error: None,
                 upper: true,
                 editable: false,
             },
@@ -184,6 +186,16 @@ impl DataTable {
     #[must_use]
     pub fn on_copy(mut self, f: impl Fn(String) + 'static) -> Self {
         self.props.on_copy = Some(Callback::new(f));
+        self
+    }
+
+    /// Called when the source fails to give rows, with why, and with
+    /// none once it gives them again: once each time, however many pages
+    /// failed, so an app can say it in one place. With it, the table
+    /// leaves the reason off its own status line.
+    #[must_use]
+    pub fn on_error(mut self, f: impl Fn(Option<String>) + 'static) -> Self {
+        self.props.on_error = Some(Callback::new(f));
         self
     }
 
@@ -363,8 +375,8 @@ fn grouped(n: usize) -> String {
     out
 }
 
-/// The lines for `rows`, the cursor on row `at`, and whether any is still
-/// on its way.
+/// The lines for `rows`, the cursor on row `at`, whether any is still on
+/// its way, and why the first that failed did.
 fn grid_lines(
     cache: &Cache,
     p: &Props,
@@ -372,9 +384,10 @@ fn grid_lines(
     zone: Zone,
     rows: std::ops::Range<usize>,
     (at, col): (usize, usize),
-) -> (Vec<Line>, bool) {
+) -> (Vec<Line>, bool, Option<String>) {
     let mut lines = Vec::new();
     let mut loading = false;
+    let mut failed = None;
     for i in rows {
         let across = (i == at).then(|| skin.cursor());
         let (cells, style) = match cache.row(i) {
@@ -404,7 +417,11 @@ fn grid_lines(
                     skin.muted(),
                 )
             }
-            Row::Failed(why) => (vec![format!("can't fetch these rows: {why}")], skin.muted()),
+            Row::Failed(why) => {
+                // Said once, on the status line, not on every row.
+                failed.get_or_insert_with(|| why.to_owned());
+                (Vec::new(), skin.muted())
+            }
         };
         let focus = (i == at).then(|| (col, skin.chosen()));
         lines.push(Line {
@@ -416,7 +433,7 @@ fn grid_lines(
             span: None,
         });
     }
-    (lines, loading)
+    (lines, loading, failed)
 }
 
 /// The line under the rows: what's typed, while it is, else where you
@@ -697,6 +714,29 @@ mod imp {
 
     pub(super) struct DataTable;
 
+    /// The pages that came, into `cache`; a failure, or rows again after
+    /// one, told to `on_error` once (`told` keeps what it was last told).
+    fn arrive(
+        pages: Vec<super::worker::Done>,
+        cache: &mut Cache,
+        told: &i3tui_kernel::Ref<Option<String>>,
+        on_error: Option<&i3tui_kernel::Callback<Option<String>>>,
+    ) {
+        let mut now_failing = None;
+        for done in &pages {
+            now_failing = Some(done.page.as_ref().err().cloned());
+        }
+        if let Some(failing) = now_failing
+            && *told.borrow() != failing
+        {
+            told.borrow_mut().clone_from(&failing);
+            crate::base::fire(on_error, failing);
+        }
+        for done in pages {
+            cache.arrived(done.generation, done.index, done.page);
+        }
+    }
+
     impl Component for DataTable {
         type Props = Props;
 
@@ -733,11 +773,8 @@ mod imp {
             });
             let _: Option<Arrived> = cx.use_posted();
             let (pages, answers) = worker.borrow().take();
-            for done in pages {
-                cache
-                    .borrow_mut()
-                    .arrived(done.generation, done.index, done.page);
-            }
+            let told = cx.use_ref(|| None::<String>);
+            arrive(pages, &mut cache.borrow_mut(), &told, p.on_error.as_ref());
             let saving = Saving {
                 cache: cache.clone(),
                 worker: worker.clone(),
@@ -768,11 +805,15 @@ mod imp {
 
             let cache_now = cache.borrow();
             let rows = top..top + height;
-            let (mut lines, loading) = grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
+            let (mut lines, loading, failed) =
+                grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
             mark_edits(&mut lines, &v, top, &skin);
             let selected = key_of(&cache_now, v.row, &p.key);
             let editable = editable_cell(&cache_now, p, zone, (v.row, v.col));
-            let said = status(&v, &p.columns, total, loading, cache_now.is_stale());
+            let mut said = status(&v, &p.columns, total, loading, cache_now.is_stale());
+            if let Some(why) = failed.filter(|_| p.on_error.is_none() && v.prompt.is_none()) {
+                said = format!("can't fetch rows: {why}");
+            }
             drop(cache_now);
             let widths = widths(&p.columns, area.width);
             let grid = Grid {
