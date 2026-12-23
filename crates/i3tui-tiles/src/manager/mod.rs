@@ -688,8 +688,11 @@ pub struct Manager<A: App = NoApp> {
     pub(crate) pane_line: crate::chrome::statusline::LineHost,
     /// The screen's status line's components.
     pub(crate) screen_line: crate::chrome::statusline::LineHost,
-    /// The keys of the components in its panes, remapped.
+    /// The keys of the components in its panes, remapped: the host's,
+    /// then the config's `map` lines over them.
     keymap: i3tui_kernel::Keymap,
+    /// The keymap the host gave, before the config's.
+    host_keymap: i3tui_kernel::Keymap,
     /// The bar's components.
     pub(crate) bar_host:
         std::cell::RefCell<Option<crate::chrome::hosted::Hosted<crate::chrome::bar::BarView>>>,
@@ -758,7 +761,7 @@ impl<A: App> Manager<A> {
         configure_tree(&mut tree, &config);
         let channels = channels::looks_of(&config);
         let home = config.home.clone();
-        let mut manager = Self {
+        let manager = Self {
             config,
             components,
             tree,
@@ -831,6 +834,7 @@ impl<A: App> Manager<A> {
             which_panel: std::cell::RefCell::new(None),
             bar_host: std::cell::RefCell::new(None),
             keymap: i3tui_kernel::Keymap::new(),
+            host_keymap: i3tui_kernel::Keymap::new(),
             pane_line: std::cell::RefCell::new(None),
             screen_line: std::cell::RefCell::new(None),
             edge_flash: None,
@@ -849,8 +853,14 @@ impl<A: App> Manager<A> {
             cursors: HashMap::new(),
             environment: std::sync::Arc::default(),
         };
-        manager.say_config_issues();
-        manager
+        manager.started()
+    }
+
+    /// The config's keys given to panes and its issues said, once made.
+    fn started(mut self) -> Self {
+        self.apply_keymap();
+        self.say_config_issues();
+        self
     }
 
     /// Starts a session: nothing is open, and the picker shows, offering
@@ -1451,7 +1461,23 @@ impl<A: App> Manager<A> {
     /// `[keys.<kind>]` and `[components.<id>.keys]` say
     /// (`i3tui_config::Config::keymap`): every pane's now, and each one's
     /// opened after.
+    /// The config's `map` lines for components (`map list J Down next`)
+    /// go over it.
     pub fn set_keymap(&mut self, keymap: i3tui_kernel::Keymap) {
+        self.host_keymap = keymap;
+        self.apply_keymap();
+    }
+
+    /// The host's keymap with the config's `map` lines over it, given to
+    /// every pane. A key that doesn't read is said, and remaps nothing.
+    fn apply_keymap(&mut self) {
+        let (keymap, bad) = keymap_of(&self.host_keymap, &self.config.component_keys);
+        for why in bad {
+            self.notify(crate::command::Level::Warn, None, &why, None, "config");
+        }
+        if keymap == self.keymap {
+            return;
+        }
         for pane in self.panes.values_mut() {
             pane.instance.set_keymap(&keymap);
         }
@@ -2079,6 +2105,7 @@ impl<A: App> Manager<A> {
         // changed, the same file read again) says nothing new.
         let new_issues = config.issues() != self.config.issues();
         self.config = config;
+        self.apply_keymap();
         self.view_reconfigured();
         if new_issues {
             self.say_config_issues();
@@ -5055,4 +5082,41 @@ fn overlay_chord(chord: Chord, passes: bool) -> Chord {
 pub(super) fn configure_tree(tree: &mut Tree, config: &Config) {
     tree.set_names(&config.workspaces);
     tree.set_new_workspace_layout(config.vertical, config.workspace_layout);
+}
+
+/// `host` with each of the config's `map` lines for components over it,
+/// and what's wrong with any that doesn't read. A key may be written as
+/// the config writes keys, `Ctrl+d`, or as a component names it,
+/// `Ctrl-d`.
+fn keymap_of(
+    host: &i3tui_kernel::Keymap,
+    lines: &[i3tui_core::config::ComponentKeys],
+) -> (i3tui_kernel::Keymap, Vec<String>) {
+    let mut keymap = host.clone();
+    let mut bad = Vec::new();
+    for line in lines {
+        let keys: Vec<String> = line.keys.iter().map(|key| dashed(key)).collect();
+        let done = if line.by_id {
+            keymap.id(&line.component, &line.action, &keys).map(|_| ())
+        } else {
+            keymap
+                .kind(&line.component, &line.action, &keys)
+                .map(|_| ())
+        };
+        if let Err(why) = done {
+            bad.push(format!("map {}: {why}", line.component));
+        }
+    }
+    (keymap, bad)
+}
+
+/// `Ctrl+d` as a component names it, `Ctrl-d`; a lone `+` stays.
+fn dashed(key: &str) -> String {
+    match key.rsplit_once('+') {
+        Some((mods, last)) if !mods.is_empty() => {
+            let last = if last.is_empty() { "+" } else { last };
+            format!("{}-{last}", mods.trim_end_matches('+').replace('+', "-"))
+        }
+        _ => key.to_owned(),
+    }
 }

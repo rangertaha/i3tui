@@ -558,6 +558,43 @@ fn the_app_s_keymap_remaps_keys_in_every_pane_open_or_opened_after()
     Ok(())
 }
 
+/// The config's `map` line for a component remaps its keys as an app's
+/// `[keys.button]` does, over what the host gave, and a reload takes it.
+#[test]
+fn a_config_map_line_remaps_a_component_s_keys() {
+    let pressed = Rc::new(Cell::new(0));
+    let count = Rc::clone(&pressed);
+    let mut m = hosting(move || {
+        let count = Rc::clone(&count);
+        ComponentPane::new(
+            "save",
+            i3tui_components::Button::new("Save")
+                .id("save")
+                .on_press(move || count.set(count.get() + 1)),
+        )
+        .focus_first()
+    });
+    let mut config = m.config().clone();
+    assert!(
+        config
+            .extend_lines("map button Ctrl+p Space press\n")
+            .is_ok()
+    );
+    m.set_config(config);
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    press(&mut m, "Return");
+    assert_eq!(pressed.get(), 0, "Enter is taken from it");
+    press(&mut m, "Ctrl+p");
+    assert_eq!(pressed.get(), 1, "Ctrl+p presses it");
+    // By id, over the kind's.
+    let mut config = m.config().clone();
+    assert!(config.extend_lines("map id:save x press\n").is_ok());
+    m.set_config(config);
+    press(&mut m, "x");
+    assert_eq!(pressed.get(), 2, "x presses the one with id save");
+}
+
 /// Copies `copied` when `c` is pressed, as a table's `y` does.
 fn copier(cx: &mut Cx, _: &()) -> Element {
     let clipboard = cx.use_context::<i3tui_kernel::Clipboard>();

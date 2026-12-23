@@ -97,6 +97,7 @@
 
 ### Changes
 
+- A tiling config remaps components' keys as an app's `[keys.<kind>]` does: `map list J Down next` for every List, `map id:hosts n next` for one by id. A key reads as the config writes it (`Ctrl+d`) or as a component names it (`Ctrl-d`). They go over the keymap the host gives `Manager::set_keymap`, and a reload takes them.
 - DataTable: live rows. A `DataSource` can say its rows changed by themselves (`watch`, with `Watch` and `Watchers` for a source of your own), and the table fetches its pages again, at most once a frame, the old rows shown undimmed until the new are in. `MemorySource` says so, so two tables over one see each other's edits, and keeps the last eight orders asked for, one per table. `LiveSource` holds rows fed as a List's are (`schema`, `rows`, `upsert`, `remove`); `LiveSource::of(&runtime, name)` shares one per runtime source, read once on its own thread however many show it, and stops five seconds (`.grace`) after the last goes. Example `data_table-live`.
 - Autocomplete: a `×` clears it (`.clearable(false)` to leave it out), `Left` from the start of the text goes to the chips to move along and `Delete` them, and below `Sm` the list goes across the screen as a Select's does. Its keys gained `left`, `right` and `remove`.
 - vt100 is used without its `std` feature, so a terminal's title (or any OSC string) never ended is held to 1024 bytes instead of growing without end. An app depending on vt100 with `std` itself still gets it.

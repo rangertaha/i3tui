@@ -656,6 +656,8 @@ The lines a config reads:
 | `pane NAME {` … `}` | a kind of pane's own `bindsym` keys, `command NAME COMMAND` commands, `min_width`, `min_height` |
 | `leader KEY … COMMAND`, `leader KEY … +NAME` | the leader's keys (Space, `$mod+o`), or a named group of them |
 | `map COMPONENT.MODE KEYS ACTION` | a person's own key for a component's action: `map list.normal J row-down` |
+| `map KIND KEYS ACTION` | a component's action takes these keys in place of its own, every component of the kind: `map list J Down next`, as an app's `[keys.list]` gives them ([Keys](../customize/app-config.md#keys)) |
+| `map id:ID KEYS ACTION` | the same for the one component with that id, over its kind's: `map id:hosts n next` |
 | `passthrough PROGRAM [$mod+KEY …]` | the `$mod` keys a program has in INPUT, every one when none is named |
 | `keys tmux` | tmux's letters in COMMAND |
 | `workspace N NAME` | names workspace N |
@@ -729,6 +731,7 @@ pane "terminal" {
 leader f +find
 leader f o picker open
 map list.normal J row-down
+map list J Down next
 passthrough vim $mod+h $mod+l
 workspace 2 mail
 theme amber

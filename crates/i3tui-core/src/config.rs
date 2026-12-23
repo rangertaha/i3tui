@@ -402,6 +402,10 @@ pub struct Config {
     /// The person's own keys for components' actions, in order (`map
     /// list.normal J row-down`).
     pub maps: Vec<Map>,
+    /// The person's own keys for components' actions, a whole kind's or
+    /// one's by id (`map list J Down next`, `map id:hosts n next`), as
+    /// an app's `[keys.list]` gives them.
+    pub component_keys: Vec<ComponentKeys>,
     /// How long, in milliseconds, keys pending in a pane wait before
     /// their which-key panel shows (`timeoutlen 400`, as neovim's).
     pub timeoutlen: u64,
@@ -1425,6 +1429,21 @@ pub struct Map {
     pub action: String,
 }
 
+/// One `map` line for a component, with no mode: the action of every
+/// component of a kind (`map list J Down next`), or of the one with an
+/// id (`map id:hosts n next`), takes the keys in place of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComponentKeys {
+    /// The kind (`list`), or the id after `id:`.
+    pub component: String,
+    /// Whether `component` is an id.
+    pub by_id: bool,
+    /// The keys as written (`J`, `Ctrl+d`).
+    pub keys: Vec<String>,
+    /// The action (`next`).
+    pub action: String,
+}
+
 impl Default for Config {
     /// [`BUILT_IN_CONFIG`] and [`DEFAULT_CONFIG`], read. A test holds
     /// that they read; were they not to, this is a config with no key.
@@ -1600,6 +1619,7 @@ impl Config {
             clear: std::collections::BTreeSet::new(),
             bar: BarPosition::Top,
             maps: Vec::new(),
+            component_keys: Vec::new(),
             timeoutlen: 400,
             timer: TimerConfig::default(),
             hints: false,
@@ -2833,6 +2853,22 @@ impl Config {
     /// Reads `map <component>.<mode> <keys> <action>`: the person's keys
     /// for a component's action.
     fn map(&mut self, target: &str, keys: &str, action: &str) -> Result<(), String> {
+        // No mode: a component's action, as `[keys.list]` remaps it.
+        if !target.contains('.') {
+            let (component, by_id) = target
+                .strip_prefix("id:")
+                .map_or((target, false), |id| (id, true));
+            if component.is_empty() {
+                return Err("map id: names a component: map id:hosts n next".to_owned());
+            }
+            self.component_keys.push(ComponentKeys {
+                component: component.to_owned(),
+                by_id,
+                keys: keys.split_whitespace().map(str::to_owned).collect(),
+                action: action.to_owned(),
+            });
+            return Ok(());
+        }
         let (component, mode) = target
             .split_once('.')
             .filter(|(component, mode)| !component.is_empty() && !mode.is_empty())

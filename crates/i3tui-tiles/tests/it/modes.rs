@@ -103,13 +103,17 @@ fn a_map_line_moves_an_action_to_the_person_s_key() {
     );
 }
 
+/// A `map` line with no mode is a component's (`map list J next`); one
+/// with a mode needs keys and an action, and `id:` needs an id.
 #[test]
-fn a_map_line_that_names_no_mode_is_refused() {
-    let Err(err) = crate::support::parse_i3("map probe gh kill\n") else {
-        panic!("a map without a mode reads");
+fn a_map_line_without_a_mode_is_a_component_s() {
+    let Ok(config) = crate::support::parse_i3("map probe gh kill\nmap id:hosts n next\n") else {
+        panic!("a component's map doesn't read");
     };
-    assert_eq!(err.line, 1);
+    assert_eq!(config.component_keys.len(), 2);
+    assert!(config.component_keys[1].by_id);
     assert!(crate::support::parse_i3("map probe.normal gh\n").is_err());
+    assert!(crate::support::parse_i3("map id: n next\n").is_err());
 }
 
 #[test]
