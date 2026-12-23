@@ -79,6 +79,12 @@ pub(crate) struct View {
     pub(crate) g: bool,
     /// Rows clicked, counted so each click picks its cell once.
     pub(crate) clicks: u32,
+    /// The last press on a row: its row, column and when, for a double
+    /// click.
+    pub(crate) pressed: Option<(usize, usize, std::time::Instant)>,
+    /// Double clicks on a row, counted so each picks the row once, as
+    /// `Enter` does.
+    pub(crate) doubles: u32,
 }
 
 /// What a selection takes.

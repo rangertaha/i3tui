@@ -193,6 +193,23 @@ fn a_cell_picked_gives_its_row_and_column() {
     assert_eq!(*picked.borrow(), want);
 }
 
+/// A double click on a row picks it, as Enter does; one click doesn't.
+#[test]
+fn a_double_click_picks_the_row() {
+    let picked = Rc::new(RefCell::new(Vec::<String>::new()));
+    let put = Rc::clone(&picked);
+    let table =
+        DataTable::new(columns(), numbers(50)).on_select(move |row| put.borrow_mut().push(row));
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    mouse(&mut t, i3tui_kernel::MouseKind::Down, 1, 3);
+    t.frame();
+    assert!(picked.borrow().is_empty(), "{:?}", picked.borrow());
+    mouse(&mut t, i3tui_kernel::MouseKind::Down, 1, 3);
+    t.frame();
+    assert_eq!(*picked.borrow(), ["k2"]);
+}
+
 /// The cursor's row is told as it comes to each, the first included.
 #[test]
 fn the_cursors_row_is_told_as_it_moves() {

@@ -381,3 +381,27 @@ fn the_commands_offered_show_their_keys_in_a_box_their_width() {
     assert!(edge < 45, "{rows:#?}");
     assert!(find.trim_end().chars().count() <= edge, "{rows:#?}");
 }
+
+/// With commands to offer, a line with a word after the command still
+/// goes out on Enter.
+#[test]
+fn a_command_with_words_after_it_is_sent_on_enter() {
+    let heard = Heard::default();
+    let footer = with_line(&heard)
+        .command_keys("fold", "fold articles", "Space z")
+        .command("find", "search for words");
+    let root = i3tui_kernel::Element::from(i3tui_kernel::Stack::new().child(page()).child(footer))
+        .layout(PageOverFooter);
+    let mut t = app(root, 60, 8);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char(':'));
+    t.type_text("fold day");
+    t.frame();
+    t.press(KeyCode::Enter);
+    t.frame();
+    assert!(
+        heard.borrow().iter().any(|h| h == "submit::fold day"),
+        "{:?}",
+        heard.borrow()
+    );
+}

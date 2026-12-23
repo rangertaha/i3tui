@@ -1173,8 +1173,8 @@ pub(crate) fn find<H>(model: &Model, st: &mut Kept<H>, touched: &Touched, times:
 
 /// Places the cursor and the view in `lines` lines, `cover` of them under
 /// a header, going to `selected` first when the code changed it. Gives
-/// the view, how many rows are shown, and the cursor's key if a row
-/// going or a search moved it to another row.
+/// the view, how many rows are shown, and the cursor's key if it came to
+/// a row: the first one, or another after a row went or a search.
 pub(crate) fn settle<H: Host>(
     kept: &mut Kept<H>,
     model: &mut Model,
@@ -1210,14 +1210,11 @@ pub(crate) fn settle<H: Host>(
         kept.win.go(&*order, place);
     }
     let view = kept.win.settle(&*order, lines, cover);
-    // A context followed moves it even to its first row.
+    // The first row the cursor lands on is told too, as a move to it.
     let moved = kept
         .win
         .cursor()
-        .filter(|now| match before.as_deref() {
-            Some(was) => was != *now,
-            None => place.is_some(),
-        })
+        .filter(|now| before.as_deref() != Some(*now))
         .map(ToOwned::to_owned);
     (view, order.len(), moved)
 }

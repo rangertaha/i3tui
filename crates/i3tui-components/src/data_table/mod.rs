@@ -807,6 +807,18 @@ fn on_mouse(
                     now.row = clamp(now.scroll.top() + usize::from(y) - 1);
                     now.col = col.unwrap_or(now.col);
                     now.clicks = now.clicks.wrapping_add(1);
+                    // A second press on the same cell soon after: a double
+                    // click, which picks the row as Enter does.
+                    let here = (now.row, now.col);
+                    let double = now
+                        .pressed
+                        .take()
+                        .is_some_and(|(r, c, at)| (r, c) == here && at.elapsed() <= DOUBLE_CLICK);
+                    if double {
+                        now.doubles = now.doubles.wrapping_add(1);
+                    } else {
+                        now.pressed = Some((here.0, here.1, std::time::Instant::now()));
+                    }
                 } else {
                     return Handled::No;
                 }
@@ -927,6 +939,9 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
     }
 }
 
+/// How soon a second press on the same cell makes a double click.
+const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
+
 mod imp {
     use super::{
         Arrived, Cache, Component, Cx, Dir, Element, Grid, History, Keys, Line, Props, Saving,
@@ -971,11 +986,17 @@ mod imp {
         i3tui_kernel::Ref<Option<String>>,
         i3tui_kernel::Ref<Option<(usize, usize)>>,
         i3tui_kernel::Ref<u32>,
+        i3tui_kernel::Ref<u32>,
     );
 
     impl Told {
         fn new(cx: &mut Cx) -> Self {
-            Self(cx.use_ref(|| None), cx.use_ref(|| None), cx.use_ref(|| 0))
+            Self(
+                cx.use_ref(|| None),
+                cx.use_ref(|| None),
+                cx.use_ref(|| 0),
+                cx.use_ref(|| 0),
+            )
         }
 
         /// Tells each caller what changed since it was told, and gives what
@@ -991,6 +1012,12 @@ mod imp {
             tell_position(&self.1, v.row, total, p.on_position.as_ref());
             let pick_cell = cell_pick(p, v);
             tell_click(&self.2, v.clicks, row, pick_cell.as_ref());
+            if *self.3.borrow() != v.doubles {
+                *self.3.borrow_mut() = v.doubles;
+                if let Some(key) = row {
+                    crate::base::fire(p.on_select.as_ref(), key.clone());
+                }
+            }
             pick_cell
         }
     }
