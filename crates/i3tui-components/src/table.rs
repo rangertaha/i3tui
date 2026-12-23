@@ -1462,6 +1462,11 @@ mod imp {
                 .or_else(|| self.cols.first().cloned())
         }
 
+        /// Whether the column cursor is on the first column shown.
+        fn at_first_col(&self) -> bool {
+            self.col_shown() == self.cols.first().cloned()
+        }
+
         /// Moves the column cursor one column on, or back, among those
         /// left after the narrow ones went.
         fn step_col(&mut self, forward: bool) {
@@ -1564,6 +1569,13 @@ mod imp {
                     return Some(Handled::Yes);
                 }
                 KeyCode::Char('h') | KeyCode::Left if none => {
+                    if self.kept.borrow().own.at_first_col() {
+                        self.emit(ListEvent {
+                            event: "edge".to_owned(),
+                            state: Some("left".to_owned()),
+                            ..ListEvent::default()
+                        });
+                    }
                     return own(&|own| own.step_col(false));
                 }
                 KeyCode::Char('l') | KeyCode::Right if none => {

@@ -555,3 +555,42 @@ fn a_context_sent_before_the_rows_moves_the_cursor_once_they_come() {
     t.frame();
     assert_eq!(*selected.borrow(), ["2"], "{}", t.screen());
 }
+
+/// Left on the first column says so, for an app to show more there.
+#[test]
+fn left_on_the_first_column_says_so() {
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<serde_json::Value>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let table = StreamTable::new([
+        i3tui_components::Column::new("Name"),
+        i3tui_components::Column::new("Kind"),
+    ])
+    .rows(NAMES.map(|name| json!({"key": name, "name": name, "kind": "fruit"})))
+    .on_event(move |e| {
+        seen.borrow_mut()
+            .push(serde_json::to_value(e).unwrap_or_default());
+    });
+    let mut t = app(table, 60, 12);
+    assert!(frames_until(&mut t, "apple"), "{}", t.screen());
+    t.press(i3tui_kernel::KeyCode::Tab);
+    let edges = |events: &std::rc::Rc<std::cell::RefCell<Vec<serde_json::Value>>>| {
+        events
+            .borrow()
+            .iter()
+            .filter(|e| e["event"] == "edge")
+            .count()
+    };
+    t.press(i3tui_kernel::KeyCode::Right);
+    t.press(i3tui_kernel::KeyCode::Left);
+    t.frame();
+    assert_eq!(edges(&events), 0, "{:?}", events.borrow());
+    t.press(i3tui_kernel::KeyCode::Left);
+    t.frame();
+    assert_eq!(edges(&events), 1, "{:?}", events.borrow());
+    let edge = events
+        .borrow()
+        .iter()
+        .find(|e| e["event"] == "edge")
+        .cloned();
+    assert_eq!(edge.unwrap_or_default()["state"], "left");
+}

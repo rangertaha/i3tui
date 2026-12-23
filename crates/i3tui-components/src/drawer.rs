@@ -31,6 +31,7 @@ struct Props {
     push: bool,
     passive: bool,
     bare: bool,
+    outline: bool,
     on_close: Option<Callback<CloseReason>>,
     report: Reporter,
 }
@@ -54,6 +55,7 @@ impl Drawer {
                 push: false,
                 passive: false,
                 bare: false,
+                outline: true,
                 on_close: None,
                 report: Reporter::default(),
             },
@@ -114,6 +116,14 @@ impl Drawer {
     #[must_use]
     pub const fn bare(mut self, bare: bool) -> Self {
         self.props.bare = bare;
+        self
+    }
+
+    /// Without its outline and the space inside it: what's in it fills
+    /// the panel to its edge. Outlined unless set.
+    #[must_use]
+    pub const fn outline(mut self, outline: bool) -> Self {
+        self.props.outline = outline;
         self
     }
 
@@ -180,7 +190,7 @@ mod imp {
 
     use super::{CloseReason, Props, share_of, shown};
     use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
-    use crate::layer::{Edge, panel};
+    use crate::layer::{Edge, flat_panel, panel};
 
     use crate::rows::SLIDE;
 
@@ -282,8 +292,10 @@ mod imp {
             };
             let framed = if p.bare {
                 framed
-            } else {
+            } else if p.outline {
                 panel(&skin, skin.glow(), framed)
+            } else {
+                flat_panel(&skin, framed)
             };
             // Slid away, it's hidden, so the focus in it goes back to
             // what's under it, and nothing in it hears a key.

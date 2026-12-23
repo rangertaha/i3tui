@@ -598,3 +598,23 @@ fn closed_it_gives_the_focus_back_and_opens_again() {
         t.focused()
     );
 }
+
+/// Without its outline, what's in it starts at the panel's edge, and no
+/// edge is drawn.
+#[test]
+fn without_its_outline_its_body_fills_it() {
+    let drawer = Drawer::new(Text::new("body"))
+        .over(Text::new("under"))
+        .edge(Edge::Right)
+        .share(50)
+        .outline(false)
+        .open(true);
+    let mut t = app(drawer, 40, 6);
+    t.advance(Duration::from_millis(400));
+    t.frame();
+    let screen = t.screen();
+    let first = screen.lines().next().unwrap_or_default();
+    assert!(first.contains("body"), "{screen}");
+    assert_eq!(first.find("body"), Some(20), "{screen}");
+    assert!(!screen.contains(['▔', '▁', '▏', '▕']), "{screen}");
+}

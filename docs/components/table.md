@@ -929,6 +929,7 @@ Each goes to `.on_event(f)` and, as a JSON line, to `.events_to(writer)`, only w
 | `sort` | `path`, `state` | the sort changed: `state` is `asc`, `desc`, or none for none |
 | `columns` | `values.order`, `values.hidden` | columns were moved, hidden or shown |
 | `copy` | `values.text` | `Ctrl+c` |
+| `edge` | `state` | `Left` on the first column: `state` is `left`, so an app can show more there |
 
 ```json
 {"event":"action","row":"NVDA","action":"b","values":{"qty":100},"context":{"type":"fdc3.instrument"}}

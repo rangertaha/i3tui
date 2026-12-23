@@ -276,7 +276,8 @@ fn beside(area: Rect, target: Rect, first: Placement, (w, h): (u16, u16)) -> Rec
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Panel {
     ground: Style,
-    edge: Style,
+    /// Its outline's style; none for a panel with none.
+    edge: Option<Style>,
 }
 
 impl Panel {
@@ -285,14 +286,14 @@ impl Panel {
         if skin.look.plain {
             Self {
                 ground: Style::new(),
-                edge: Style::new(),
+                edge: Some(Style::new()),
             }
         } else {
             Self {
                 ground: Style::new()
                     .bg(ground)
                     .fg(skin.text().fg.unwrap_or(Color::Reset)),
-                edge: Style::new().bg(ground).fg(edge),
+                edge: Some(Style::new().bg(ground).fg(edge)),
             }
         }
     }
@@ -309,11 +310,14 @@ impl Panel {
         // It covers what's under it, text and all.
         c.clear();
         c.style(area, self.ground);
+        let Some(edge) = self.edge else {
+            return;
+        };
         let (right, bottom) = (area.width - 1, area.height - 1);
         if area.height >= 3 {
             for x in 0..=right {
-                c.cell((x, 0), "▔", self.edge);
-                c.cell((x, bottom), "▁", self.edge);
+                c.cell((x, 0), "▔", edge);
+                c.cell((x, bottom), "▁", edge);
             }
         }
         if area.width >= 3 {
@@ -323,8 +327,8 @@ impl Panel {
                 (0, bottom + 1)
             };
             for y in from..to {
-                c.cell((0, y), "▏", self.edge);
-                c.cell((right, y), "▕", self.edge);
+                c.cell((0, y), "▏", edge);
+                c.cell((right, y), "▕", edge);
             }
         }
     }
@@ -421,6 +425,17 @@ pub(crate) fn panel(skin: &Skin, edge: Color, content: Element) -> Element {
             .child(content),
     )
     .layout(Inset)
+}
+
+/// `content` on a [`Panel`]'s ground, to its edge, with no outline.
+pub(crate) fn flat_panel(skin: &Skin, content: Element) -> Element {
+    Stack::new()
+        .child(i3tui_kernel::leaf(Panel {
+            edge: None,
+            ..Panel::new(skin, skin.shade())
+        }))
+        .child(content)
+        .into()
 }
 
 /// Places a floating container's children: a backdrop over the area and

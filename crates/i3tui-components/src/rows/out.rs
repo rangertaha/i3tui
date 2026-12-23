@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ListEvent {
     /// What happened: `pick`, `action`, `field_action`, `toggled`,
-    /// `sort`, `columns`, `copy` or `key`.
+    /// `sort`, `columns`, `copy`, `edge` or `key`.
     pub event: String,
     /// The row's key.
     #[serde(skip_serializing_if = "Option::is_none")]
