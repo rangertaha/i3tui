@@ -332,3 +332,18 @@ fn without_a_line_a_colon_does_nothing() {
     assert_eq!(t.focused(), on_page);
     assert!(!row(&t, 2).contains(':'), "{}", row(&t, 2));
 }
+
+/// The open line puts the terminal's cursor where the next letter goes,
+/// on the bar drawn there.
+#[test]
+fn the_open_line_holds_the_terminals_cursor() {
+    let heard = Heard::default();
+    let mut t = over(page(), with_line(&heard), 40);
+    t.press(KeyCode::Char(':'));
+    t.type_text("ab");
+    t.frame();
+    let line = row(&t, 2);
+    let bar = line.chars().position(|c| c == '▏');
+    let cursor = t.kernel().cursor(t.view()).map(|c| (usize::from(c.x), c.y));
+    assert_eq!(cursor, bar.map(|x| (x, 2)), "{line}");
+}

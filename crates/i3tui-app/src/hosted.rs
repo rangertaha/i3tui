@@ -131,6 +131,12 @@ impl Turned for Hosted {
             .map(|due| due.saturating_sub(since))
     }
 
+    fn cursor_shape(&mut self) -> i3tui_kernel::CursorShape {
+        self.kernel
+            .cursor(self.view)
+            .map_or(i3tui_kernel::CursorShape::Bar, |at| at.shape)
+    }
+
     fn view(&mut self, frame: &mut ratatui::Frame<'_>) {
         // A resize only sets a flag in the queue, so the size is read here.
         let area = frame.area();
@@ -140,6 +146,10 @@ impl Turned for Hosted {
             self.kernel.resize(self.view, viewport);
         }
         self.kernel.frame(self.view, frame.buffer_mut());
+        // Where a line of text is being typed, the terminal's own cursor.
+        if let Some(at) = self.kernel.cursor(self.view) {
+            frame.set_cursor_position((at.x, at.y));
+        }
         if let Some(keymap) = self.keymap.borrow_mut().take() {
             self.kernel.set_keymap(self.base.clone().with(&keymap));
         }
