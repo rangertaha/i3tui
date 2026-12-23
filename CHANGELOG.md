@@ -103,6 +103,8 @@
 - DataTable: a failed page no longer writes its error on every row; the reason goes on the status line once, or to the new `on_error`.
 - Tables: drag a heading onto another to move its column. DataTable says its columns' order and sort with `on_layout` and takes them back with `.layout(..)` (`TableLayout`, serde), so an app can keep them; a StreamTable says them with its `columns` and `sort` events and takes them back with a `TableControl`'s `view` command.
 - Apps run with `App::builder().run()` show the terminal's cursor where text is typed (a footer line, an input), as tiled apps already did.
+- List and StreamTable: a context heard before any rows came waits for them instead of being dropped, and the cursor it puts on a row is told to `on_select` even when that is the first row it's on.
+- ComponentPane: `draw_unseen(width, height)` lays out a pane no host has drawn yet, so keys and commands sent to it with no one watching (a session with no client) reach its components.
 
 - `App::builder().keymap(..)`: an app's own remaps of components' keys, under its config's (`Keymap::with` puts one keymap over another), kept on `:reload`.
 - `.autofocus(true)` asks once the component has room, and in a Drawer once it has slid in, so a form opened in a drawer has its first field focused. It asked as it first rendered, before it had room, and the request went to the next focusable that had, or nowhere.

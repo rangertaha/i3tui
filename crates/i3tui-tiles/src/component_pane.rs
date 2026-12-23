@@ -207,6 +207,35 @@ impl ComponentPane {
         f(&mut kernel)
     }
 
+    /// Brings its tree up to date with no host drawing it: laid out at
+    /// `width` × `height` if it was never drawn, its first keys sent, and
+    /// what landed since its last frame drawn. A host calls it before it
+    /// hands on a key or a command for a pane no one is looking at (a
+    /// session with no client), so they reach a tree that's there.
+    pub fn draw_unseen(&mut self, width: u16, height: u16) {
+        let kernel = self.kernel.get_mut();
+        kernel.advance((self.clock)());
+        let viewport = Viewport::new(width.max(1), height.max(1));
+        if self.viewport == Viewport::new(1, 1) && viewport != self.viewport {
+            self.viewport = viewport;
+            kernel.resize(self.view, viewport);
+            *self.screen.get_mut() =
+                Buffer::empty(Rect::new(0, 0, viewport.width, viewport.height));
+        }
+        let screen = self.screen.get_mut();
+        kernel.frame(self.view, screen);
+        for key in self.first.drain(..) {
+            kernel.event(self.view, Event::Key(key));
+            kernel.frame(self.view, screen);
+        }
+        for _ in 0..4 {
+            if !kernel.needs_frame() {
+                break;
+            }
+            kernel.frame(self.view, screen);
+        }
+    }
+
     fn send(&self, event: Event) {
         let view = self.view;
         self.with_kernel(|kernel| kernel.event(view, event));
@@ -601,6 +630,22 @@ mod tests {
     use i3tui_kernel::{Event, KeyCode, KeyEvent, Mods};
 
     use super::ComponentPane;
+
+    /// A pane no host has drawn is laid out by `draw_unseen`, so a key
+    /// sent to it then reaches its component.
+    #[test]
+    fn a_pane_never_drawn_takes_keys_once_drawn_unseen() {
+        let pressed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let seen = std::rc::Rc::clone(&pressed);
+        let button = i3tui_components::Button::new("Go")
+            .autofocus(true)
+            .on_press(move || seen.set(true));
+        let mut pane = ComponentPane::new("t", button);
+        pane.draw_unseen(20, 3);
+        assert_eq!(pane.screen.borrow().area.width, 20, "laid out at its size");
+        pane.send(Event::Key(KeyEvent::new(KeyCode::Enter, Mods::NONE)));
+        assert!(pressed.get(), "Enter pressed the button");
+    }
 
     /// A key no component takes is kept for the host; one a component
     /// takes, and Tab, are not.

@@ -1175,7 +1175,9 @@ pub(crate) fn settle<H: Host>(
     cover: usize,
 ) -> (View, usize, Option<String>) {
     // A context heard on the channel: the row about the same thing, once.
-    let follow = kept.follow.take().and_then(|heard| {
+    // Heard before any rows came, it waits for them.
+    let rows_came = !model.is_empty();
+    let follow = kept.follow.take_if(|_| rows_came).and_then(|heard| {
         (0..model.len())
             .filter_map(|n| model.sorted_row(n))
             .find(|row| {
@@ -1195,14 +1197,19 @@ pub(crate) fn settle<H: Host>(
         }
     }
     let before = kept.win.cursor().map(ToOwned::to_owned);
-    if let Some(place) = follow.and_then(|key| order.place(&key)) {
+    let place = follow.and_then(|key| order.place(&key));
+    if let Some(place) = place {
         kept.win.go(&*order, place);
     }
     let view = kept.win.settle(&*order, lines, cover);
+    // A context followed moves it even to its first row.
     let moved = kept
         .win
         .cursor()
-        .filter(|now| before.as_deref().is_some_and(|was| was != *now))
+        .filter(|now| match before.as_deref() {
+            Some(was) => was != *now,
+            None => place.is_some(),
+        })
         .map(ToOwned::to_owned);
     (view, order.len(), moved)
 }

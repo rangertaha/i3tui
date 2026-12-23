@@ -527,3 +527,31 @@ fn a_heading_dragged_moves_its_column() {
         "a drag doesn't sort"
     );
 }
+
+/// A context sent before any rows came waits for them, and the cursor
+/// put on its row is told as a move, even as the first place it's on.
+#[test]
+fn a_context_sent_before_the_rows_moves_the_cursor_once_they_come() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let (out, changes) = i3tui_components::feed_channel();
+    let control = i3tui_components::TableControl::new();
+    control.send(json!({"go": {"type": "fdc3.instrument", "id": {"ticker": "AAPL"}}}));
+    let selected: Rc<RefCell<Vec<String>>> = Rc::default();
+    let told = Rc::clone(&selected);
+    let table = StreamTable::new(Vec::new())
+        .stream(changes)
+        .control(control)
+        .autofocus(true)
+        .on_select(move |key| told.borrow_mut().push(key.to_owned()));
+    let mut t = app(table, 40, 8);
+    t.frame();
+    out.send(json!({"schema": {"columns": [{"key": "symbol", "name": "Symbol"}]}}));
+    out.send(json!({"rows": [
+        {"key": "1", "symbol": "MSFT", "context": {"type": "fdc3.instrument", "id": {"ticker": "MSFT"}}},
+        {"key": "2", "symbol": "AAPL", "context": {"type": "fdc3.instrument", "id": {"ticker": "AAPL"}}}
+    ]}));
+    assert!(frames_until(&mut t, "AAPL"), "{}", t.screen());
+    t.frame();
+    assert_eq!(*selected.borrow(), ["2"], "{}", t.screen());
+}
