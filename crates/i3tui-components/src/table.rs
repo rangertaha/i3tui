@@ -445,6 +445,15 @@ impl StreamTable {
         KeyAction::new("choose", &["Space"], "tick the row, when several can be"),
         KeyAction::new("actions", &["a"], "the row's actions"),
         KeyAction::new("menu", &["m"], "the menu"),
+        KeyAction::new(
+            "fold-toggle",
+            &["z a"],
+            "open or close the fold under the cursor",
+        ),
+        KeyAction::new("fold-open", &["z o"], "open the fold under the cursor"),
+        KeyAction::new("fold-close", &["z c"], "close the fold the cursor's in"),
+        KeyAction::new("fold-open-all", &["z R"], "open every fold"),
+        KeyAction::new("fold-close-all", &["z M"], "close every fold"),
     ];
 
     /// A table of `columns`, its rows to come from `.rows`, `.feed`,
@@ -1571,6 +1580,8 @@ mod imp {
     struct Own {
         /// The column the cursor's in, by key.
         col: Option<String>,
+        /// A `z` was typed: the next key folds, as nvim's.
+        z: bool,
         /// The cursor's on the headings.
         heads: bool,
         /// The first column shown of those that scroll sideways, as kept,
@@ -1803,6 +1814,9 @@ mod imp {
                     own.parts.actions,
                 )
             };
+            if let Some(handled) = self.z_key(key, none, plain) {
+                return Some(handled);
+            }
             // Changes what only the StreamTable keeps, and draws again.
             let own = |f: &dyn Fn(&mut Own)| {
                 f(&mut self.kept.borrow_mut().own);
@@ -1962,6 +1976,135 @@ mod imp {
                 None => self.redraw(),
             }
             true
+        }
+
+        /// `z` and a letter fold, as nvim's, when there's a fold: the `z`
+        /// waits for its letter.
+        fn z_key(&self, key: &KeyEvent, none: bool, plain: bool) -> Option<Handled> {
+            let folds = {
+                let own = &self.kept.borrow().own;
+                own.nest.is_some() || own.group.is_some()
+            };
+            if folds && std::mem::take(&mut self.kept.borrow_mut().own.z) {
+                if let KeyCode::Char(c @ ('a' | 'o' | 'c' | 'R' | 'M')) = key.code
+                    && plain
+                {
+                    self.z_fold(c);
+                }
+                return Some(Handled::Yes);
+            }
+            if folds && key.code == KeyCode::Char('z') && none {
+                self.kept.borrow_mut().own.z = true;
+                return Some(Handled::Yes);
+            }
+            None
+        }
+
+        /// `z` then `c`: what nvim's folds do, on rows nested under rows or
+        /// on groups. `a` opens or closes the fold under the cursor, `o`
+        /// opens it, `c` closes it or, on a row with none open, the one
+        /// it's in, `R` opens them all and `M` closes them all.
+        fn z_fold(&self, c: char) {
+            let nested = {
+                let own = &self.kept.borrow().own;
+                own.nest.is_some() && own.nested.built.is_some()
+            };
+            if nested {
+                self.z_nested(c);
+            } else {
+                self.z_grouped(c);
+            }
+            self.redraw();
+        }
+
+        fn z_nested(&self, c: char) {
+            let mut kept = self.kept.borrow_mut();
+            let cursor = kept.win.cursor().map(ToOwned::to_owned);
+            let own = &mut kept.own;
+            let n = &own.nested;
+            let key_of = |p: usize| {
+                n.place_of
+                    .iter()
+                    .find(|(_, q)| **q == p)
+                    .map(|(k, _)| k.clone())
+            };
+            let at = cursor.as_ref().and_then(|k| n.place_of.get(k).copied());
+            // The fold to change, whether it opens, and the row the
+            // cursor goes to when it's hidden.
+            let mut to = None;
+            let mut change: Vec<(String, bool)> = Vec::new();
+            match (c, at) {
+                ('R', _) => {
+                    change = n
+                        .place_of
+                        .iter()
+                        .filter(|(_, p)| n.under[**p] > 0)
+                        .map(|(k, _)| (k.clone(), true))
+                        .collect();
+                }
+                ('M', at) => {
+                    let mut root = at;
+                    while let Some(q) = root.and_then(|p| n.parent[p]) {
+                        root = Some(q);
+                    }
+                    to = root.and_then(key_of);
+                    own.unfolded.clear();
+                }
+                ('o', Some(p)) if n.under[p] > 0 => {
+                    change.push((key_of(p).unwrap_or_default(), true));
+                }
+                ('a', Some(p)) if n.under[p] > 0 => {
+                    change.push((key_of(p).unwrap_or_default(), !n.open[p]));
+                }
+                ('c', Some(p)) if n.under[p] > 0 && n.open[p] => {
+                    change.push((key_of(p).unwrap_or_default(), false));
+                }
+                ('c' | 'a', Some(p)) => {
+                    if let Some(q) = n.parent[p] {
+                        to = key_of(q);
+                        change.push((to.clone().unwrap_or_default(), false));
+                    }
+                }
+                _ => {}
+            }
+            for (key, open) in change {
+                if open {
+                    own.unfolded.insert(key);
+                } else {
+                    own.unfolded.remove(&key);
+                }
+            }
+            own.folds = own.folds.wrapping_add(1);
+            if let (Some(to), Some(from)) = (to, cursor) {
+                kept.win.rekey(|k| (k == from).then(|| to.clone()));
+            }
+        }
+
+        fn z_grouped(&self, c: char) {
+            let mut kept = self.kept.borrow_mut();
+            let name = kept
+                .win
+                .cursor()
+                .and_then(|key| key.strip_prefix(GROUP))
+                .map(ToOwned::to_owned);
+            let own = &mut kept.own;
+            match (c, name) {
+                ('R', _) => own.closed.clear(),
+                ('M', _) => own.closed = own.grouped.group_at.keys().cloned().collect(),
+                ('o', Some(name)) => {
+                    own.closed.remove(&name);
+                }
+                ('c', Some(name)) => {
+                    own.closed.insert(name);
+                }
+                ('a', Some(name)) => {
+                    if !own.closed.remove(&name) {
+                        own.closed.insert(name);
+                    }
+                }
+                _ => return,
+            }
+            own.opens = own.opens.wrapping_add(1);
         }
 
         /// `Ctrl+c`: the chosen rows, or the cursor's, as tab-separated
@@ -2260,16 +2403,30 @@ mod imp {
                 model.release();
                 own.sorted_at = now;
             }
-            model.resort();
+            {
+                let _sort = cx.span("sort");
+                model.resort();
+            }
 
             // New rows flash once, and ticked cells flash.
             st.mark(model, now, FLASH);
             let touched = model.take_touched();
+            // Rows changed in place; a full reread counts as one refresh.
+            match &touched {
+                i3tui_rows::Touched::Rows(keys) => {
+                    cx.counter("rows_changed")
+                        .add(u64::try_from(keys.len()).unwrap_or(u64::MAX));
+                }
+                i3tui_rows::Touched::All => cx.counter("rereads").add(1),
+            }
+            cx.gauge("rows")
+                .set(f64::from(u32::try_from(model.len()).unwrap_or(u32::MAX)));
             let times = Times::of(model, zone);
             find(model, st, &touched, &times);
             let own = &mut st.own;
             own.group.clone_from(&p.group);
             if let Some(field) = &p.group {
+                let _group = cx.span("group");
                 own.grouped.refresh(
                     model,
                     st.found.as_ref(),
@@ -2281,6 +2438,7 @@ mod imp {
             }
             own.nest = p.nest.clone().filter(|_| p.group.is_none());
             if let Some(field) = &own.nest {
+                let _nest = cx.span("nest");
                 own.nested.refresh(
                     model,
                     st.found.as_ref(),

@@ -18,6 +18,9 @@ pub enum TabStyle {
     Pills,
     /// The selected tab bold with a line of `▔` under it.
     Underline,
+    /// A thin line under the whole row, the selected tab's part of it
+    /// heavy and coloured and its label bold.
+    Rule,
 }
 
 /// A row of tabs over the content of the selected one.
@@ -241,6 +244,7 @@ enum Part {
     Bar,
     Tab(usize),
     Under,
+    Rule,
     Prev,
     Next,
     Keys,
@@ -340,6 +344,9 @@ impl Layout for RowLayout {
                 Some(Part::Bar) => {
                     *rect = Rect::new(area.x, area.y, area.width, 1.min(area.height));
                 }
+                Some(Part::Rule) if area.height > 1 => {
+                    *rect = Rect::new(area.x, area.y + 1, area.width, 1);
+                }
                 Some(Part::Under) if area.height > 1 && !chosen.is_empty() => {
                     *rect = Rect::new(chosen.x, area.y + 1, chosen.width, 1);
                 }
@@ -361,8 +368,8 @@ mod imp {
 
     use super::{NavProps, Part, RowLayout, RowProps, TabStyle, TabsProps};
     use crate::base::{
-        Column, Fill, Flow, Grow, Skin, Strip, VLine, bold, clicked, fire, focus_style, is_char,
-        step,
+        Column, Fill, Flow, Grow, HLine, Skin, Strip, VLine, bold, clicked, fire, focus_style,
+        is_char, step,
     };
 
     /// The tab row, two rows tall: the tabs, then the line under the
@@ -405,7 +412,7 @@ mod imp {
                         skin.block(skin.shade())
                     },
                 ),
-                TabStyle::Underline => {
+                TabStyle::Underline | TabStyle::Rule => {
                     let style = if on {
                         skin.ink(skin.variant(p.variant)).patch(bold())
                     } else {
@@ -423,6 +430,15 @@ mod imp {
             }
             let pick = pick.clone();
             stack = stack.child(clicked(strip.into(), move || pick.call(i)).hint(Part::Tab(i)));
+        }
+        if p.style == TabStyle::Rule {
+            stack = stack.child(
+                Element::from(HLine(skin.ink(skin.role(i3tui_theme::Role::Unfocused))))
+                    .hint(Part::Rule),
+            );
+            let line = "━".repeat(usize::from(under));
+            let style = skin.ink(skin.variant(p.variant));
+            stack = stack.child(Element::from(Strip::new().seg(line, style)).hint(Part::Under));
         }
         if p.style == TabStyle::Underline {
             let line = "▔".repeat(usize::from(under));
@@ -452,7 +468,7 @@ mod imp {
         let gap = match p.style {
             TabStyle::Tabs => 0,
             TabStyle::Pills => 1,
-            TabStyle::Underline => 2,
+            TabStyle::Underline | TabStyle::Rule => 2,
         };
         let pick = pick.clone();
         Element::from(stack)

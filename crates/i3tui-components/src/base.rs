@@ -1711,6 +1711,31 @@ impl From<VLine> for Element {
     }
 }
 
+/// A line across its whole rect, thin, as under a row of tabs.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HLine(pub(crate) Style);
+
+impl Draw for HLine {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        for x in 0..c.area().width {
+            c.cell((x, 0), "─", self.0);
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.clamp(Size {
+            width: limits.max.width,
+            height: 1,
+        })
+    }
+}
+
+impl From<HLine> for Element {
+    fn from(line: HLine) -> Self {
+        i3tui_kernel::leaf(line)
+    }
+}
+
 /// Its one child at most this many cells wide, at the left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Cap(pub(crate) u16);

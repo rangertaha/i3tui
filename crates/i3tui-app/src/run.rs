@@ -315,7 +315,7 @@ impl<T: Turned> Outside<T> for Real {
         };
         park_reader(true);
         put_back_terminal();
-        let ran = std::process::Command::new(program).args(args).status();
+        let ran = i3tui_runtime::run_attached(&i3tui_runtime::Program::new(program).args(args));
         let back = ratatui::crossterm::terminal::enable_raw_mode().and_then(|()| {
             execute!(
                 io::stdout(),
@@ -329,8 +329,8 @@ impl<T: Turned> Outside<T> for Real {
         park_reader(false);
         back.map_err(|e| format!("the terminal didn't come back: {e}"))?;
         match ran {
-            Ok(status) if status.success() => Ok(()),
-            Ok(status) => Err(format!("{program} ended with {status}")),
+            Ok(exit) if exit.ok() => Ok(()),
+            Ok(exit) => Err(format!("{program} ended with {}", exit.said)),
             Err(e) => Err(format!("{program} didn't run: {e}")),
         }
     }

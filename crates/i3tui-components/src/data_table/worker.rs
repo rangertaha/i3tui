@@ -14,6 +14,8 @@ pub(super) struct Done {
     pub(super) generation: u64,
     pub(super) index: usize,
     pub(super) page: Result<Page, String>,
+    /// How long the source took to answer.
+    pub(super) took: std::time::Duration,
 }
 
 /// A change asked of the source: row `at`'s cell in column `col`, the row
@@ -87,11 +89,13 @@ impl Worker {
                     match job {
                         Job::Fetch(generation, _, _) if generation < newest => continue,
                         Job::Fetch(generation, index, query) => {
+                            let started = std::time::Instant::now();
                             let page = source.query(&query);
                             lock(&out).push(Done {
                                 generation,
                                 index,
                                 page,
+                                took: started.elapsed(),
                             });
                         }
                         Job::Save(change) => {

@@ -94,6 +94,8 @@ impl PartialEq for Source {
     }
 }
 
+// One flag for each part it shows and each way it can be used.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, PartialEq)]
 struct Props {
     columns: Vec<Column>,
@@ -103,6 +105,8 @@ struct Props {
     keep: usize,
     sort: Option<(String, Dir)>,
     on_select: Option<Callback<String>>,
+    on_submit: Option<Callback<(String, String)>>,
+    start_column: Option<String>,
     on_cursor: Option<Callback<String>>,
     on_position: Option<Callback<(usize, usize)>>,
     on_copy: Option<Callback<String>>,
@@ -110,6 +114,7 @@ struct Props {
     layout: Option<TableLayout>,
     on_layout: Option<Callback<TableLayout>>,
     upper: bool,
+    quiet_headings: bool,
     bar: bool,
     editable: bool,
 }
@@ -149,6 +154,17 @@ impl DataTable {
             "pick",
             &["Enter"],
             "pick the row, or edit the cell when editable",
+        ),
+        KeyAction::new("select-cells", &["v"], "select cells from here, till Esc"),
+        KeyAction::new(
+            "select-rows",
+            &["V", "Shift-Space"],
+            "select whole rows from here, till Esc",
+        ),
+        KeyAction::new(
+            "select-columns",
+            &["Ctrl-Space"],
+            "select whole columns from here, till Esc",
         ),
         KeyAction::new("edit", &["F2", "i"], "edit the cell, when editable"),
         KeyAction::new("copy", &["y", "Ctrl-c"], "copy the cell"),
@@ -191,6 +207,8 @@ impl DataTable {
                 keep: 20,
                 sort: None,
                 on_select: None,
+                on_submit: None,
+                start_column: None,
                 on_cursor: None,
                 on_position: None,
                 on_copy: None,
@@ -198,6 +216,7 @@ impl DataTable {
                 layout: None,
                 on_layout: None,
                 upper: true,
+                quiet_headings: false,
                 bar: true,
                 editable: false,
             },
@@ -239,6 +258,22 @@ impl DataTable {
     #[must_use]
     pub fn on_select(mut self, f: impl Fn(String) + 'static) -> Self {
         self.props.on_select = Some(Callback::new(f));
+        self
+    }
+
+    /// Called with a row's key and the key of the column the cursor is
+    /// in, when you press Enter on a cell or click one: for a table whose
+    /// columns lead to different places.
+    #[must_use]
+    pub fn on_submit(mut self, f: impl Fn(String, String) + 'static) -> Self {
+        self.props.on_submit = Some(Callback::new(move |(row, col)| f(row, col)));
+        self
+    }
+
+    /// The column the cursor starts in, by key: the first unless set.
+    #[must_use]
+    pub fn start_column(mut self, key: &str) -> Self {
+        self.props.start_column = Some(key.to_owned());
         self
     }
 
@@ -309,6 +344,15 @@ impl DataTable {
     #[must_use]
     pub const fn upper_headings(mut self, upper: bool) -> Self {
         self.props.upper = upper;
+        self
+    }
+
+    /// The headings only while it has the focus, as a `StreamTable`'s by
+    /// default: their line stays, blank, so the rows don't move. Off by
+    /// default.
+    #[must_use]
+    pub const fn headings_when_focused(mut self, on: bool) -> Self {
+        self.props.quiet_headings = on;
         self
     }
 
@@ -546,6 +590,21 @@ fn grid_lines(
     (lines, loading, failed)
 }
 
+/// The line under the rows, or why the rows can't be fetched when
+/// nobody else is told: `(loading, stale)` as the cache stands.
+fn said(
+    view: &View,
+    p: &Props,
+    total: Option<usize>,
+    (loading, stale): (bool, bool),
+    failed: Option<String>,
+) -> String {
+    match failed.filter(|_| p.on_error.is_none() && view.prompt.is_none()) {
+        Some(why) => format!("can't fetch rows: {why}"),
+        None => status(view, &p.columns, total, loading, stale),
+    }
+}
+
 /// The line under the rows: what's typed, while it is, else where you
 /// are and what's asked of the source.
 fn status(
@@ -614,6 +673,22 @@ fn status(
         status.push_str("  fetching…");
     }
     status
+}
+
+/// The heading line as it shows: blank, its line kept, while the table
+/// hasn't the focus and wants its headings only then.
+fn shown_heading(p: &Props, view: &View, skin: &Skin, holds: bool) -> Line {
+    if p.quiet_headings && !holds {
+        return Line {
+            cells: Vec::new(),
+            style: Style::new(),
+            across: None,
+            focus: None,
+            red: None,
+            span: None,
+        };
+    }
+    heading(&p.columns, view, skin, p.upper)
 }
 
 /// The headings: the sorted column marked `▲` or `▼`, a filtered one `≈`.
@@ -731,6 +806,7 @@ fn on_mouse(
                 } else if usize::from(y) <= height {
                     now.row = clamp(now.scroll.top() + usize::from(y) - 1);
                     now.col = col.unwrap_or(now.col);
+                    now.clicks = now.clicks.wrapping_add(1);
                 } else {
                     return Handled::No;
                 }
@@ -770,6 +846,8 @@ struct Keys {
     rows: bool,
     selected: Option<String>,
     pick: Option<Callback<String>>,
+    /// Told of the row and the cursor's column on a pick.
+    pick_cell: Option<(Callback<(String, String)>, String)>,
     on_copy: Option<Callback<String>>,
     saving: Saving,
     clipboard: Option<i3tui_kernel::Clipboard>,
@@ -794,6 +872,9 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
             Did::Pick => {
                 if let Some(key) = &k.selected {
                     fire(k.pick.as_ref(), key.clone());
+                    if let Some((cell, col)) = &k.pick_cell {
+                        cell.call((key.clone(), col.clone()));
+                    }
                 }
             }
             Did::Save(save) => {
@@ -848,9 +929,9 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
 
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Dir, Element, Grid, History, Keys, Props, Saving, Skin,
-        TableLayout, View, Worker, editable_cell, grid_lines, heading, key_of, leaf, mark_edits,
-        on_key, on_mouse, on_paste, ordered, status, use_zone, widths,
+        Arrived, Cache, Component, Cx, Dir, Element, Grid, History, Keys, Line, Props, Saving,
+        Skin, TableLayout, View, Worker, Zone, editable_cell, grid_lines, key_of, leaf, mark_edits,
+        on_key, on_mouse, on_paste, ordered, said, shown_heading, use_zone, widths,
     };
 
     pub(super) struct DataTable;
@@ -884,6 +965,64 @@ mod imp {
         }
     }
 
+    /// What the callers were told last: the cursor's row, its place, and
+    /// the clicks seen.
+    struct Told(
+        i3tui_kernel::Ref<Option<String>>,
+        i3tui_kernel::Ref<Option<(usize, usize)>>,
+        i3tui_kernel::Ref<u32>,
+    );
+
+    impl Told {
+        fn new(cx: &mut Cx) -> Self {
+            Self(cx.use_ref(|| None), cx.use_ref(|| None), cx.use_ref(|| 0))
+        }
+
+        /// Tells each caller what changed since it was told, and gives what
+        /// a pick tells `on_submit`.
+        fn tell(
+            &self,
+            p: &Props,
+            v: &View,
+            row: Option<&String>,
+            total: Option<usize>,
+        ) -> Option<(i3tui_kernel::Callback<(String, String)>, String)> {
+            tell_cursor(&self.0, row, p.on_cursor.as_ref());
+            tell_position(&self.1, v.row, total, p.on_position.as_ref());
+            let pick_cell = cell_pick(p, v);
+            tell_click(&self.2, v.clicks, row, pick_cell.as_ref());
+            pick_cell
+        }
+    }
+
+    /// What a pick tells `on_submit`, if anything: it, and the key
+    /// of the column the cursor is in.
+    fn cell_pick(
+        p: &Props,
+        v: &View,
+    ) -> Option<(i3tui_kernel::Callback<(String, String)>, String)> {
+        let cell = p.on_submit.clone()?;
+        // The columns are in the order shown by now.
+        let col = p.columns.get(v.col)?.key.clone();
+        Some((cell, col))
+    }
+
+    /// A click on a row picks its cell, once for each click.
+    fn tell_click(
+        told: &i3tui_kernel::Ref<u32>,
+        clicks: u32,
+        row: Option<&String>,
+        pick: Option<&(i3tui_kernel::Callback<(String, String)>, String)>,
+    ) {
+        if *told.borrow() == clicks {
+            return;
+        }
+        *told.borrow_mut() = clicks;
+        if let (Some(key), Some((cell, col))) = (row, pick) {
+            cell.call((key.clone(), col.clone()));
+        }
+    }
+
     /// `on_position` told of the cursor's row and the total when either
     /// changed, once the total is known.
     fn tell_position(
@@ -913,6 +1052,17 @@ mod imp {
 
     /// The view it starts with: the layout given, else the code's sort.
     fn first_view(p: &Props) -> View {
+        let mut view = first_order(p);
+        // The cursor starts in the column asked for, as shown.
+        if let Some(key) = &p.start_column {
+            let shown = ordered(&p.columns, &view.order);
+            view.col = shown.iter().position(|c| &c.key == key).unwrap_or(0);
+        }
+        view
+    }
+
+    /// The first view's sort and column order: as left, else as set.
+    fn first_order(p: &Props) -> View {
         match &p.layout {
             Some(layout) => View {
                 sort: layout.sort.clone().map(|key| {
@@ -948,6 +1098,56 @@ mod imp {
 
     /// The pages that came, into `cache`; a failure, or rows again after
     /// one, told to `on_error` once (`told` keeps what it was last told).
+    /// A new source: its own thread, and every page again.
+    fn keep_source(
+        cx: &mut Cx,
+        p: &Props,
+        worker: &i3tui_kernel::Ref<Worker>,
+        cache: &i3tui_kernel::Ref<Cache>,
+    ) {
+        let source_for = cx.use_ref(|| p.source.clone());
+        if *source_for.borrow() != p.source {
+            *source_for.borrow_mut() = p.source.clone();
+            *worker.borrow_mut() = Worker::start(std::sync::Arc::clone(&p.source.0), cx.sender());
+            cache.borrow_mut().forget();
+        }
+    }
+
+    /// The rows' lines, timed as the `rows` span, with how many rows
+    /// there are as the `rows_total` gauge.
+    fn measured_lines(
+        cx: &Cx,
+        cache: &Cache,
+        (p, skin, zone): (&Props, &Skin, Zone),
+        rows: std::ops::Range<usize>,
+        cursor: (usize, usize),
+    ) -> (Vec<Line>, bool, Option<String>) {
+        if let Some(total) = cache.total() {
+            cx.gauge("rows_total")
+                .set(f64::from(u32::try_from(total).unwrap_or(u32::MAX)));
+        }
+        let _span = cx.span("rows");
+        grid_lines(cache, p, skin, zone, rows, cursor)
+    }
+
+    /// What the pages that came say of the source, for instrumentation:
+    /// how many, how many failed, and how long each took.
+    fn measure_pages(cx: &Cx, pages: &[super::worker::Done]) {
+        if pages.is_empty() {
+            return;
+        }
+        let (fetched, failed, took) = (
+            cx.counter("pages"),
+            cx.counter("fetch_errors"),
+            cx.histogram("fetch"),
+        );
+        for done in pages {
+            fetched.add(1);
+            failed.add(u64::from(done.page.is_err()));
+            took.record(done.took);
+        }
+    }
+
     fn arrive(
         pages: Vec<super::worker::Done>,
         cache: &mut Cache,
@@ -976,20 +1176,14 @@ mod imp {
 
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
+            let holds = cx.use_focus_holds();
             let zone = use_zone(cx);
             let sender = cx.sender();
             let worker = cx.use_ref(|| Worker::start(std::sync::Arc::clone(&p.source.0), sender));
             let view = cx.use_state(|| first_view(p));
             let told_layout = cx.use_ref(|| TableLayout::of(&view.get()));
             let cache = cx.use_ref(|| Cache::new(p.page, p.keep, view.get().query()));
-            // A new source: its own thread, and every page again.
-            let source_for = cx.use_ref(|| p.source.clone());
-            if *source_for.borrow() != p.source {
-                *source_for.borrow_mut() = p.source.clone();
-                *worker.borrow_mut() =
-                    Worker::start(std::sync::Arc::clone(&p.source.0), cx.sender());
-                cache.borrow_mut().forget();
-            }
+            keep_source(cx, p, &worker, &cache);
             let mut v = view.get();
             tell_layout(&told_layout, &v, p.on_layout.as_ref());
             // The columns as dragged: everything below draws and edits in
@@ -1004,7 +1198,8 @@ mod imp {
             let _: Option<Arrived> = cx.use_posted();
             let (pages, answers) = worker.borrow().take();
             let told = cx.use_ref(|| None::<String>);
-            let told_at = (cx.use_ref(|| None), cx.use_ref(|| None));
+            let told_at = Told::new(cx);
+            measure_pages(cx, &pages);
             arrive(pages, &mut cache.borrow_mut(), &told, p.on_error.as_ref());
             let saving = Saving {
                 cache: cache.clone(),
@@ -1034,24 +1229,24 @@ mod imp {
             worker.borrow().fetch(&mut cache.borrow_mut(), top, height);
 
             let cache_now = cache.borrow();
-            let rows = top..top + height;
-            let (mut lines, loading, failed) =
-                grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
+            let (mut lines, loading, failed) = measured_lines(
+                cx,
+                &cache_now,
+                (p, &skin, zone),
+                top..top + height,
+                (v.row, v.col),
+            );
             mark_edits(&mut lines, &v, top, &skin);
             let selected = key_of(&cache_now, v.row, &p.key);
-            tell_cursor(&told_at.0, selected.as_ref(), p.on_cursor.as_ref());
-            tell_position(&told_at.1, v.row, total, p.on_position.as_ref());
+            let pick_cell = told_at.tell(p, &v, selected.as_ref(), total);
             let editable = editable_cell(&cache_now, p, zone, (v.row, v.col));
-            let mut said = status(&v, &p.columns, total, loading, cache_now.is_stale());
-            if let Some(why) = failed.filter(|_| p.on_error.is_none() && v.prompt.is_none()) {
-                said = format!("can't fetch rows: {why}");
-            }
+            let said = said(&v, p, total, (loading, cache_now.is_stale()), failed);
             drop(cache_now);
             let widths = widths(&p.columns, area.width);
             let grid = Grid {
                 widths: widths.clone(),
                 right: p.columns.iter().map(|c| c.kind == "number").collect(),
-                heading: heading(&p.columns, &v, &skin, p.upper),
+                heading: shown_heading(p, &v, &skin, holds),
                 lines,
                 status: bar.then(|| (said, skin.muted())),
             };
@@ -1072,6 +1267,7 @@ mod imp {
                 rows: p.editable,
                 selected,
                 pick,
+                pick_cell,
                 on_copy: p.on_copy.clone(),
                 saving,
                 clipboard: cx.use_context::<i3tui_kernel::Clipboard>(),

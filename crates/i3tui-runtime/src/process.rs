@@ -502,6 +502,32 @@ pub fn launch(program: &Program) -> io::Result<()> {
     command.spawn().map(drop)
 }
 
+/// Runs `program` on the app's own terminal, its input and output the
+/// app's, and waits for it to end: an editor the app hands the screen
+/// to. It stays in the app's process group, so the terminal is its
+/// while it runs. Put the terminal back before, and set it up again
+/// after.
+///
+/// # Errors
+///
+/// It didn't start.
+#[track_caller]
+pub fn run_attached(program: &Program) -> io::Result<Exit> {
+    i3tui_text::render::check_no_io("a program run on the terminal");
+    if program.command.trim().is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "no command"));
+    }
+    let mut command = Command::new(&program.command);
+    command.args(&program.args);
+    if let Some(cwd) = &program.cwd {
+        command.current_dir(cwd);
+    }
+    for (key, value) in &program.env {
+        command.env(key, value);
+    }
+    command.status().map(describe_exit)
+}
+
 /// What a fixed program wrote, read whole up to `most` bytes, with how
 /// it ended. For a short command with set arguments, like `git status`.
 /// It's killed with its group if it runs past `within`.

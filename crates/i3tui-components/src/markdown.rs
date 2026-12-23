@@ -355,7 +355,13 @@ mod imp {
             if k.made_for != Some((text_w, doc_id)) {
                 let same_doc = k.made_for.is_some_and(|(_, id)| id == doc_id);
                 let on = k.on_hit().filter(|_| same_doc);
-                k.rows = p.doc.wrapped(usize::from(text_w.max(1)));
+                {
+                    let _wrap = cx.span("wrap");
+                    k.rows = p.doc.wrapped(usize::from(text_w.max(1)));
+                }
+                cx.counter("wraps").add(1);
+                cx.gauge("lines")
+                    .set(f64::from(u32::try_from(k.rows.len()).unwrap_or(u32::MAX)));
                 k.made_for = Some((text_w, doc_id));
                 if searching {
                     // Wrapped again for a width, it stays on the match it

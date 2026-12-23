@@ -349,6 +349,13 @@ impl Draw for Panel {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Dim(bool);
 
+impl Dim {
+    /// Dims what's under it.
+    pub(crate) const fn on() -> Self {
+        Self(true)
+    }
+}
+
 impl Draw for Dim {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
         if self.0 {

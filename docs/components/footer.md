@@ -57,6 +57,29 @@ Footer::new()
 
 Open, it holds focus and keys as a modal does. `Enter` sends it to `on_submit` and closes it; `Esc` clears it and closes it, and so does rubbing out its last character, as nvim's; either way `on_cancel` hears it. Closed, focus goes back where it was, and the line shows what it holds, or the placeholder, muted. A click on it opens it as it is. `value("")` empties it from outside, after a command ran say.
 
+`command` gives it commands to offer. Typing `:` lists them in a small box over the line, as wide as they need, and each letter narrows it to those starting so; `Tab` or `Down` puts the next in the line, `Shift+Tab` or `Up` the one before, and `Enter` sends it:
+
+```text
+ ┌────────────────────────────────────┐
+ │ feeds   go to FEEDS                │
+ │ find    search for words           │
+ │ follow  follow or unfollow it      │
+ └────────────────────────────────────┘
+ :f▏                                                     / search  enter open
+```
+
+```rust
+# use i3tui::components::Footer;
+# let _ =
+Footer::new()
+    .command("feeds", "go to FEEDS")
+    .command("find", "search for words")
+    .command("follow", "follow or unfollow it")
+# ;
+```
+
+The box shows while the word after `:` is all that's typed; a space after it, or a word that's a command whole, hides it.
+
 It hears its key through [`on_key_unhandled`](../kernel/events-and-focus.md#where-a-key-goes): only keys nothing on focus's way took reach it.
 
 ## Narrow
@@ -84,6 +107,7 @@ A side given way gets no room, so Tab passes the links in it.
 | `.placeholder(t)` | `impl Into<String>` | none | shown, muted, while the line is empty |
 | `.value(t)` | `impl Into<String>` | | what the line holds, set from outside |
 | `.open_on(key)` | `char` | `:` | a key that opens the line from anywhere; give several for several |
+| `.command(name, does)` | `impl Into<String>` ×2 | none | a command `:` offers as it's typed, and what it does |
 
 Any of the line's options, or its events, gives it the line.
 
@@ -100,6 +124,8 @@ Each [`Link`](link.md) in it takes the focus with Tab and follows with Enter. Wi
 | `:` | `open` | open the line, wherever focus is (`open_on` picks others) |
 | `Enter` | `submit` | send the line and close it |
 | `Esc` | `cancel` | clear the line and close it |
+| `Tab`, `Down` | `next` | the next command offered |
+| `Shift+Tab`, `Up` | `previous` | the one before |
 
 Open, the line edits as an [Input](../forms/input.md) does.
 

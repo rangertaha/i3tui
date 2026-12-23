@@ -8,7 +8,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::base::{Common, Shared, common_options, write};
 use crate::field::{Rules, rule_options};
 use i3tui_kernel::KeyAction;
-use i3tui_text::cells::{CellStr, width};
+use i3tui_text::cells::{Align, CellStr, width};
 
 /// Several lines of text.
 #[derive(Clone)]
@@ -18,6 +18,7 @@ pub struct Textarea {
 }
 
 #[derive(Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // One flag for each way it can be set up.
 struct Props {
     text: String,
     label: Option<String>,
@@ -26,6 +27,7 @@ struct Props {
     max_rows: u16,
     vim: bool,
     wrap: bool,
+    numbers: bool,
     floating: bool,
     rules: Rules,
     on_change: Option<Callback<String>>,
@@ -49,6 +51,7 @@ impl Textarea {
                 max_rows: 10,
                 vim: false,
                 wrap: true,
+                numbers: false,
                 floating: false,
                 rules: Rules::default(),
                 on_change: None,
@@ -98,6 +101,14 @@ impl Textarea {
     #[must_use]
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.props.wrap = wrap;
+        self
+    }
+
+    /// Each line's number down the left, muted, as an editor's: for
+    /// code. Off by default.
+    #[must_use]
+    pub fn line_numbers(mut self, on: bool) -> Self {
+        self.props.numbers = on;
         self
     }
 
@@ -168,6 +179,8 @@ struct Lines {
     /// A block cursor, for vim's normal mode.
     block: bool,
     wrap: bool,
+    /// The line numbers' style, when they show.
+    numbers: Option<Style>,
     min: u16,
     max: u16,
     style: Style,
@@ -178,9 +191,20 @@ struct Lines {
 }
 
 impl Lines {
+    /// How wide the line numbers are, a space after them: none when they
+    /// don't show.
+    fn gutter(&self) -> u16 {
+        if self.numbers.is_none() {
+            return 0;
+        }
+        let digits = self.body.len().max(1).ilog10() + 1;
+        u16::try_from(digits).unwrap_or(5).max(2) + 1
+    }
+
     /// The rows at `cells`, a column kept for the scrollbar when they
     /// don't fit in `max` rows.
     fn layout(&self, cells: u16) -> (Vec<(usize, usize, usize)>, bool) {
+        let cells = cells.saturating_sub(self.gutter()).max(1);
         let rows = screen(&self.body, cells, self.wrap);
         if rows.len() > usize::from(self.max) && cells > 1 {
             (screen(&self.body, cells - 1, self.wrap), true)
@@ -214,19 +238,28 @@ impl Draw for Lines {
         let mut view = self.top.get();
         let top = view.view_of(self.cursor, at, h, rows.len());
         self.top.set(view);
-        let room = area.width - u16::from(scroll);
+        let gutter = self.gutter().min(area.width.saturating_sub(1));
+        let left = area.x + gutter;
+        let room = area.width - gutter - u16::from(scroll);
         // Where the cursor goes, asked for once the buffer's done with.
         let mut asked = None;
         for (i, y) in (top..rows.len().min(top + h)).zip(area.y..) {
             let (row, a, b) = rows[i];
             let line = &self.body[row];
-            let mut x = area.x;
+            if let Some(style) = self.numbers
+                && a == 0
+            {
+                let number = (row + 1).to_string();
+                let n = CellStr::new(&number).align(gutter.saturating_sub(1), Align::Right);
+                write(c, (area.x, y), n.as_str(), gutter.saturating_sub(1), style);
+            }
+            let mut x = left;
             for (off, g) in line[a..b].grapheme_indices(true) {
                 if g.contains(char::is_control) {
                     continue;
                 }
                 let w = width(g).get();
-                if x + w > area.x + room {
+                if x + w > left + room {
                     break;
                 }
                 let here = focused && row == crow && a + off == cat;
@@ -243,7 +276,7 @@ impl Draw for Lines {
             }
             let ends_here =
                 row == crow && cat >= b && (i + 1 == rows.len() || rows[i + 1].0 != row);
-            if focused && ends_here && x < area.x + room {
+            if focused && ends_here && x < left + room {
                 asked = Some((x - area.x, y - area.y));
                 if self.block {
                     write(
@@ -370,6 +403,7 @@ mod imp {
                 cursor,
                 block: p.vim && !inserting,
                 wrap: p.wrap,
+                numbers: p.numbers.then(|| skin.muted()),
                 min: p.rows,
                 max,
                 style: skin.text(),

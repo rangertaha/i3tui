@@ -54,9 +54,28 @@ struct Line {
     on_change: Option<Callback<String>>,
     on_submit: Option<Callback<String>>,
     on_cancel: Option<Callback<()>>,
+    /// The commands `:` offers as it's typed, each with what it does.
+    commands: Vec<(String, String)>,
 }
 
 impl Line {
+    /// The commands starting with the word after `:` in `text`, while
+    /// that word is all that's typed.
+    fn matching(&self, text: &str) -> Vec<(String, String)> {
+        let Some(word) = text.strip_prefix(':') else {
+            return Vec::new();
+        };
+        if word.contains(' ') {
+            return Vec::new();
+        }
+        let word = word.to_lowercase();
+        self.commands
+            .iter()
+            .filter(|(name, _)| name.to_lowercase().starts_with(&word) && *name != word)
+            .cloned()
+            .collect()
+    }
+
     /// Whether `c` opens the line.
     fn opens(&self, c: char) -> bool {
         if self.opens.is_empty() {
@@ -80,6 +99,8 @@ impl Footer {
         KeyAction::new("open", &[":"], "open the line, wherever focus is"),
         KeyAction::new("submit", &["Enter"], "send the line and close it"),
         KeyAction::new("cancel", &["Esc"], "clear the line and close it"),
+        KeyAction::new("next", &["Tab", "Down"], "the next command offered"),
+        KeyAction::new("previous", &["Shift+Tab", "Up"], "the one before"),
     ];
 
     /// An empty bar.
@@ -202,6 +223,16 @@ impl Footer {
         self
     }
 
+    /// A command `:` offers, and what it does: typing `:fe` lists those
+    /// starting `fe` in a small box over the line, Tab or the arrows
+    /// putting each in the line in turn. Gives the footer a line.
+    #[must_use]
+    pub fn command(mut self, name: impl Into<String>, does: impl Into<String>) -> Self {
+        self.props.line.on = true;
+        self.props.line.commands.push((name.into(), does.into()));
+        self
+    }
+
     common_options!();
 }
 
@@ -299,7 +330,7 @@ impl Layout for Sides {
 mod imp {
     use i3tui_kernel::{
         Canvas, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods,
-        Size, Stack, leaf,
+        PartId, Size, Stack, leaf,
     };
     use i3tui_text::Editor;
     use i3tui_text::cells::CellStr;
@@ -309,6 +340,18 @@ mod imp {
     use super::{GAP, Line, Props, Sides};
     use crate::base::{Align, Fill, Flow, Grow, Shared, Skin, Strip, bold, fire};
     use crate::field::{TextLine, is_plain, press};
+    use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
+
+    /// Where the line is drawn, for the commands' box over it.
+    const LINE: PartId = PartId::named("line");
+
+    /// What `:` offers now: those matching what was typed, and the one
+    /// Tab put in the line.
+    #[derive(Clone, Default, PartialEq)]
+    struct Offer {
+        typed: String,
+        at: Option<usize>,
+    }
 
     pub(super) struct Footer;
 
@@ -343,32 +386,25 @@ mod imp {
         let open = cx.use_state(|| false);
         let ed = editor(cx, l);
         let tick = cx.use_state(|| 0u64);
+        let offer = cx.use_state(Offer::default);
+        let layer = use_layer(cx);
+        let line_at = cx.use_part(LINE);
         let left = cx
             .use_ref(Shared::<crate::reading::Scroll>::default)
             .borrow()
             .clone();
         let sender = p.report.sender(cx);
-        let (text, cursor) = {
-            let e = ed.borrow();
-            (e.text(), e.cursor().1)
-        };
-        let drawn = TextLine {
-            text,
-            cursor,
-            placeholder: l.placeholder.clone(),
-            prefix: String::new(),
-            style: ground.patch(skin.text()),
-            muted: ground.patch(skin.muted()),
-            bar: ground.patch(skin.ink(skin.glow())),
-            right: String::new(),
-            left,
-        };
+        let drawn = drawn(&ed.borrow(), l, skin, ground, left);
         // Tells what the line holds now.
         let changed = {
             let change = l.on_change.clone();
             let sender = sender.clone();
             move |text: String| {
                 tick.update(|t| *t = t.wrapping_add(1));
+                offer.set(Offer {
+                    typed: text.clone(),
+                    at: None,
+                });
                 sender.send("change", &text);
                 fire(change.as_ref(), text);
             }
@@ -382,22 +418,9 @@ mod imp {
                 fire(cancel.as_ref(), ());
             }
         };
-        let opener = {
-            let ed = ed.clone();
-            let changed = changed.clone();
-            let opens = l.clone();
-            Opener(std::rc::Rc::new(move |key: &KeyEvent| match typed(key) {
-                Some(c) if !open.get() && opens.opens(c) => {
-                    ed.borrow_mut().set_text(&c.to_string());
-                    open.set(true);
-                    changed(c.to_string());
-                    Handled::Yes
-                }
-                _ => Handled::No,
-            }))
-        };
+        let opener = opener(ed.clone(), open, l.clone(), changed.clone());
         let el: Element = drawn.into();
-        let el = el.hint(Grow).key("line");
+        let el = el.hint(Grow).key("line").part(LINE);
         if !open.get() {
             // A click opens it as it is.
             return (
@@ -409,6 +432,13 @@ mod imp {
             );
         }
         let pasted_change = changed.clone();
+        let shown = offer.get();
+        let offered = l.matching(&shown.typed);
+        let floats = if offered.is_empty() || line_at.width == 0 {
+            layer.hide()
+        } else {
+            layer.show(Z::Panel, offered_box(skin, &offered, shown.at, line_at))
+        };
         let on_key = line_keys(
             ed.clone(),
             open,
@@ -416,6 +446,16 @@ mod imp {
             sender,
             changed,
             close,
+        );
+        let on_key = offer_keys(
+            Cycle {
+                ed: ed.clone(),
+                offer,
+                tick,
+                offered,
+                change: l.on_change.clone(),
+            },
+            on_key,
         );
         let on_paste = move |pasted: &str| {
             let before = ed.borrow().text();
@@ -432,7 +472,158 @@ mod imp {
             .modal(true)
             .on_key(on_key)
             .on_paste(on_paste);
+        let el = Element::from(Stack::new().child(el).child(floats)).hint(Grow);
         (el, opener)
+    }
+
+    /// The commands offered, in a box over the line where `:` was typed,
+    /// as wide as they need.
+    fn offered_box(
+        skin: &Skin,
+        offered: &[(String, String)],
+        at: Option<usize>,
+        line_at: ratatui_core::layout::Rect,
+    ) -> Floating {
+        let list = Offered {
+            rows: offered.to_vec(),
+            at,
+            name: skin.text().patch(bold()),
+            does: skin.muted(),
+            chosen: skin.cursor(),
+        };
+        let place = Place {
+            anchor: Anchor::Beside(
+                ratatui_core::layout::Rect {
+                    width: 1,
+                    ..line_at
+                },
+                Placement::Above,
+            ),
+            width: Want::Measure(60),
+            height: Want::Measure(10),
+        };
+        Floating::new(panel(skin, skin.glow(), leaf(list)), place)
+    }
+
+    /// The commands offered, a row each: the name, then what it does.
+    #[derive(Clone, PartialEq)]
+    struct Offered {
+        rows: Vec<(String, String)>,
+        at: Option<usize>,
+        name: Style,
+        does: Style,
+        chosen: Style,
+    }
+
+    impl Offered {
+        /// How wide the names are, the widest of them.
+        fn names(&self) -> u16 {
+            self.rows
+                .iter()
+                .map(|(name, _)| CellStr::new(name).width().get())
+                .max()
+                .unwrap_or(0)
+        }
+    }
+
+    impl Draw for Offered {
+        fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
+            let area = c.area();
+            let names = self.names();
+            // Keeps the one picked in sight.
+            let rows = usize::from(area.height);
+            let first = self.at.map_or(0, |at| (at + 1).saturating_sub(rows));
+            for (y, (i, (name, does))) in self
+                .rows
+                .iter()
+                .enumerate()
+                .skip(first)
+                .take(rows)
+                .enumerate()
+            {
+                let y = u16::try_from(y).unwrap_or(u16::MAX);
+                let picked = self.at == Some(i);
+                let (name_style, does_style) = if picked {
+                    (self.name.patch(self.chosen), self.does.patch(self.chosen))
+                } else {
+                    (self.name, self.does)
+                };
+                if picked {
+                    let blank = " ".repeat(usize::from(area.width));
+                    c.text((0, y), &CellStr::new(&blank), self.chosen);
+                }
+                c.text((1, y), &CellStr::new(name), name_style);
+                c.text(
+                    (names.saturating_add(3), y),
+                    &CellStr::new(does),
+                    does_style,
+                );
+            }
+        }
+
+        fn measure(&self, limits: Limits) -> Size {
+            let does = self
+                .rows
+                .iter()
+                .map(|(_, does)| CellStr::new(does).width().get())
+                .max()
+                .unwrap_or(0);
+            let width = self.names().saturating_add(4).saturating_add(does);
+            let height = u16::try_from(self.rows.len()).unwrap_or(u16::MAX);
+            limits.clamp(Size { width, height })
+        }
+    }
+
+    /// What Tab and the arrows need to go round the commands offered.
+    struct Cycle {
+        ed: i3tui_kernel::Ref<Editor>,
+        offer: i3tui_kernel::State<Offer>,
+        tick: i3tui_kernel::State<u64>,
+        offered: Vec<(String, String)>,
+        change: Option<i3tui_kernel::Callback<String>>,
+    }
+
+    impl Cycle {
+        /// Puts the command `step` on from the one in the line into it;
+        /// false when none is offered.
+        fn step(&self, step: isize) -> bool {
+            let now = self.offer.get();
+            if self.offered.is_empty() {
+                return false;
+            }
+            let len = self.offered.len().cast_signed();
+            let next = now.at.map_or(if step > 0 { 0 } else { len - 1 }, |i| {
+                (i.cast_signed() + step).rem_euclid(len)
+            });
+            let next = next.cast_unsigned();
+            let text = format!(":{}", self.offered[next].0);
+            self.ed.borrow_mut().set_text(&text);
+            self.offer.set(Offer {
+                typed: now.typed,
+                at: Some(next),
+            });
+            self.tick.update(|t| *t = t.wrapping_add(1));
+            fire(self.change.as_ref(), text);
+            true
+        }
+    }
+
+    /// Tab, Shift+Tab and the arrows go round the commands offered while
+    /// there are some; every other key goes to `rest`.
+    fn offer_keys(
+        cycle: Cycle,
+        rest: impl Fn(&KeyEvent) -> Handled + 'static,
+    ) -> impl Fn(&KeyEvent) -> Handled + 'static {
+        move |key: &KeyEvent| {
+            let back = key.code == KeyCode::BackTab
+                || (key.code == KeyCode::Tab && key.mods == Mods::SHIFT)
+                || is_plain(key, KeyCode::Up);
+            let on = is_plain(key, KeyCode::Tab) || is_plain(key, KeyCode::Down);
+            if (back || on) && cycle.step(if back { -1 } else { 1 }) {
+                return Handled::Yes;
+            }
+            rest(key)
+        }
     }
 
     /// What the open line does with a key: Enter sends it, Esc clears and
@@ -481,6 +672,45 @@ mod imp {
                 Handled::No
             }
         }
+    }
+
+    /// The line as it's drawn, from what its editor holds.
+    fn drawn(
+        ed: &Editor,
+        l: &Line,
+        skin: &Skin,
+        ground: Style,
+        left: Shared<crate::reading::Scroll>,
+    ) -> TextLine {
+        TextLine {
+            text: ed.text(),
+            cursor: ed.cursor().1,
+            placeholder: l.placeholder.clone(),
+            prefix: String::new(),
+            style: ground.patch(skin.text()),
+            muted: ground.patch(skin.muted()),
+            bar: ground.patch(skin.ink(skin.glow())),
+            right: String::new(),
+            left,
+        }
+    }
+
+    /// A key that opens the line, typed into it as its first character.
+    fn opener(
+        ed: i3tui_kernel::Ref<Editor>,
+        open: i3tui_kernel::State<bool>,
+        opens: Line,
+        changed: impl Fn(String) + 'static,
+    ) -> Opener {
+        Opener(std::rc::Rc::new(move |key: &KeyEvent| match typed(key) {
+            Some(c) if !open.get() && opens.opens(c) => {
+                ed.borrow_mut().set_text(&c.to_string());
+                open.set(true);
+                changed(c.to_string());
+                Handled::Yes
+            }
+            _ => Handled::No,
+        }))
     }
 
     /// What opens the line, for the footer's root.

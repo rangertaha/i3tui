@@ -157,8 +157,8 @@ fn programs_run_from_one_place_as_path_and_arguments() {
 fn components_sit_under_the_element_you_get() {
     // Parts drawn inside other components, never given to you.
     let inner = [
-        "Strip", "Fill", "Para", "VLine", "Frame", "Ends", "TextLine", "Layers", "Choices",
-        "Toasts",
+        "Strip", "Fill", "Para", "VLine", "HLine", "Frame", "Ends", "TextLine", "Layers",
+        "Choices", "Toasts",
     ];
     let mut bad = Vec::new();
     for (name, text) in code() {
@@ -232,11 +232,13 @@ fn numbers_are_read_by_the_row_parser() {
 #[test]
 fn tab_among_own_stops_lets_tab_out() {
     // These send Tab on, to a program or out of the component, and keep
-    // no stops of their own to go round. A table's menu is a modal, which
-    // may hold Tab.
+    // no stops of their own to go round. A table's menu and the footer's
+    // line are modals, which may hold Tab: the line goes round the
+    // commands it offers.
     let passes_on = [
         "autocomplete/imp.rs",
         "base.rs",
+        "footer.rs",
         "rows/menu.rs",
         "term.rs",
         "reading.rs",

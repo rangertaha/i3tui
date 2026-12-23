@@ -54,6 +54,7 @@ It takes no variant. Validation colours its border. With `.vim(true)` the mode s
 | `.max_rows(n)` | `u16` | `10` | past this it scrolls |
 | `.vim(b)` | `bool` | `false` | normal and insert modes, like the ctm textarea |
 | `.wrap(b)` | `bool` | `true` | soft wrap |
+| `.line_numbers(b)` | `bool` | `false` | each line's number down the left, muted, as an editor's: for code |
 | `.label(s)` / `.help(s)` | `impl Into<String>` | none | above, below |
 | `.floating(b)` | `bool` | `false` | the label sits on the border, saving a row |
 

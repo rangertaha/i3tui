@@ -33,6 +33,8 @@ struct Props {
     bare: bool,
     outline: bool,
     seam: bool,
+    dim: Option<u16>,
+    refocus: u64,
     on_close: Option<Callback<CloseReason>>,
     report: Reporter,
 }
@@ -58,6 +60,8 @@ impl Drawer {
                 bare: false,
                 outline: true,
                 seam: false,
+                dim: None,
+                refocus: 0,
                 on_close: None,
                 report: Reporter::default(),
             },
@@ -111,6 +115,23 @@ impl Drawer {
     #[must_use]
     pub const fn passive(mut self, passive: bool) -> Self {
         self.props.passive = passive;
+        self
+    }
+
+    /// Open but not in use, as an nvim window you've moved away from: it
+    /// slides to `share` percent of the area, draws dimmed, and leaves
+    /// the content beside it its clicks. `None` puts it back.
+    #[must_use]
+    pub const fn dim(mut self, share: Option<u16>) -> Self {
+        self.props.dim = share;
+        self
+    }
+
+    /// Each time this changes, the open drawer takes the focus back, as
+    /// it does when it opens: after [`Self::dim`], say.
+    #[must_use]
+    pub const fn refocus(mut self, n: u64) -> Self {
+        self.props.refocus = n;
         self
     }
 
@@ -188,6 +209,17 @@ fn shown(open: bool, full: u16, age: std::time::Duration) -> u16 {
     }
 }
 
+/// The width `age` into a slide from `from` cells to `to`, easing out.
+fn between(from: u16, to: u16, age: std::time::Duration) -> u16 {
+    let done = (age.as_secs_f32() / crate::rows::SLIDE.as_secs_f32()).clamp(0.0, 1.0);
+    let eased = 1.0 - (1.0 - done).powi(3);
+    let (start, end) = (f32::from(from), f32::from(to));
+    // A width in cells, between two widths that are.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let width = (start + (end - start) * eased).round() as u16;
+    width
+}
+
 mod imp {
     use std::cell::Cell;
     use std::rc::Rc;
@@ -199,7 +231,7 @@ mod imp {
     };
     use ratatui_core::layout::Rect;
 
-    use super::{CloseReason, Props, share_of, shown};
+    use super::{CloseReason, Props, between, share_of, shown};
     use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
     use crate::layer::{Edge, flat_panel, panel, seamed_panel};
 
@@ -214,6 +246,62 @@ mod imp {
     struct Motion {
         open: bool,
         since: Option<Duration>,
+        /// The width it was last at, and since when it's been sliding
+        /// from there to another: a dim or its end.
+        full: u16,
+        resized: Option<(u16, Duration)>,
+    }
+
+    /// Where a slide from one width to another stands: from which
+    /// width, since when, or none once it's there. `slides` says a new
+    /// width may slide: open, settled, and not still.
+    fn resized(m: &mut Motion, full: u16, slides: bool, now: Duration) -> Option<(u16, Duration)> {
+        if m.full != full {
+            let from = m.full;
+            m.full = full;
+            if from > 0 && slides {
+                m.resized = Some((from, now));
+            }
+        }
+        if m.resized
+            .is_some_and(|(_, at)| now.saturating_sub(at) >= SLIDE)
+        {
+            m.resized = None;
+        }
+        m.resized
+    }
+
+    /// `framed` on its panel: none when bare, its outline, a seam on the
+    /// side it meets the content, or flat.
+    fn edged(p: &Props, skin: &Skin, framed: Element) -> Element {
+        if p.bare {
+            framed
+        } else if p.outline {
+            panel(skin, skin.glow(), framed)
+        } else if p.seam {
+            let side = match p.edge {
+                Edge::Left => Edge::Right,
+                Edge::Right => Edge::Left,
+                Edge::Top => Edge::Bottom,
+                Edge::Bottom => Edge::Top,
+            };
+            seamed_panel(skin, side, framed)
+        } else {
+            flat_panel(skin, framed)
+        }
+    }
+
+    /// `framed`, dimmed when it's not in use.
+    fn dimmed(framed: Element, dim: bool) -> Element {
+        if dim {
+            Element::from(
+                Stack::new()
+                    .child(framed)
+                    .child(i3tui_kernel::leaf(crate::layer::Dim::on())),
+            )
+        } else {
+            framed
+        }
     }
 
     impl Component for Drawer {
@@ -229,6 +317,8 @@ mod imp {
             let motion = cx.use_ref(|| Motion {
                 open: p.open,
                 since: (p.open && !skin.look.still).then_some(now),
+                full: 0,
+                resized: None,
             });
             let (open, since) = {
                 let mut m = motion.borrow_mut();
@@ -248,9 +338,23 @@ mod imp {
                 Edge::Left | Edge::Right => area.width,
                 Edge::Top | Edge::Bottom => area.height,
             };
-            let full = p
-                .cells
-                .map_or_else(|| share_of(along, p.share), |cells| cells.min(along));
+            let full = match p.dim {
+                Some(share) => share_of(along, share),
+                None => p
+                    .cells
+                    .map_or_else(|| share_of(along, p.share), |cells| cells.min(along)),
+            };
+            // From one width to another, it slides there too.
+            let resizing = resized(
+                &mut motion.borrow_mut(),
+                full,
+                open && since.is_none() && !skin.look.still,
+                now,
+            );
+            cx.use_tick_when(FRAME, resizing.is_some());
+            let full = resizing.map_or(full, |(from, at)| {
+                between(from, full, now.saturating_sub(at))
+            });
             let cells = match since {
                 Some(since) => shown(open, full, now.saturating_sub(since)),
                 None if open => full,
@@ -295,34 +399,21 @@ mod imp {
                         title: p.title.clone(),
                         open: p.open,
                         settled: p.open && since.is_none(),
+                        refocus: p.refocus,
                         close: Closer(Rc::clone(&close)),
                         heard,
                         report: p.report.clone(),
                     },
                 )
             };
-            let framed = if p.bare {
-                framed
-            } else if p.outline {
-                panel(&skin, skin.glow(), framed)
-            } else if p.seam {
-                let side = match p.edge {
-                    Edge::Left => Edge::Right,
-                    Edge::Right => Edge::Left,
-                    Edge::Top => Edge::Bottom,
-                    Edge::Bottom => Edge::Top,
-                };
-                seamed_panel(&skin, side, framed)
-            } else {
-                flat_panel(&skin, framed)
-            };
+            let framed = dimmed(edged(p, &skin, framed), p.dim.is_some());
             // Slid away, it's hidden, so the focus in it goes back to
             // what's under it, and nothing in it hears a key.
             let framed = framed.hidden(cells == 0);
             Element::from(Stack::new().child(under).child(cover).child(framed)).layout(Edges {
                 edge: p.edge,
                 cells,
-                covered: p.open && !p.passive,
+                covered: p.open && !p.passive && p.dim.is_none(),
                 push: p.push,
             })
         }
@@ -411,6 +502,8 @@ mod imp {
         open: bool,
         /// Open, and done sliding in.
         settled: bool,
+        /// Changed: it takes the focus back.
+        refocus: u64,
         close: Closer,
         heard: bool,
         report: Reporter,
@@ -428,6 +521,11 @@ mod imp {
             // autofocus asks once it's slid in, after, so it wins.
             cx.use_effect(p.open, move |open: &bool| {
                 if *open {
+                    focus.request();
+                }
+            });
+            cx.use_effect(p.refocus, move |n: &u64| {
+                if *n != 0 {
                     focus.request();
                 }
             });

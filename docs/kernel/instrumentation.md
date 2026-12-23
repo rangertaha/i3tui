@@ -53,6 +53,18 @@ cx.histogram("fetch").record(elapsed);
 let _span = cx.span("parse");
 ```
 
+### What the components record
+
+The heavier components add their own numbers to their container's, so a slow screen shows where the time goes:
+
+| component | counters | gauges | histograms | spans |
+|---|---|---|---|---|
+| `DataTable` | `pages` fetched, `fetch_errors` | `rows_total` | `fetch`: how long the source took for each page | `rows`: building the visible rows |
+| `StreamTable` | `rows_changed` in place, `rereads` of every row | `rows` kept | | `sort`, `group`, `nest` |
+| `Markdown` | `wraps`: the text laid out again for a width | `lines` after wrapping | | `wrap` |
+
+`fetch` is timed on the table's own thread with the wall clock, so it counts even when no clock was given to the kernel.
+
 ## Getting it out
 
 `kernel.drain()` returns what was recorded:

@@ -11,14 +11,31 @@ use i3tui_theme::Theme;
 /// `root` on a `width` × `height` screen, in the default theme, nothing
 /// moving.
 pub(crate) fn app(root: impl Into<Element>, width: u16, height: u16) -> TestApp {
+    TestApp::new(themed(root)).size(width, height)
+}
+
+/// The same on a kernel recording at `level`, from the first frame.
+#[allow(dead_code)]
+pub(crate) fn app_at(
+    level: i3tui_kernel::Level,
+    root: impl Into<Element>,
+    width: u16,
+    height: u16,
+) -> TestApp {
+    let mut kernel = i3tui_kernel::Kernel::new();
+    kernel.instrument(level);
+    TestApp::from_kernel(kernel, themed(root)).size(width, height)
+}
+
+/// `root` under the default theme, still.
+fn themed(root: impl Into<Element>) -> Element {
     let look = Look {
         plain: false,
         still: true,
     };
-    let root: Element = Provider::new(Theme::default())
+    Provider::new(Theme::default())
         .child(Provider::new(look).child(root.into()))
-        .into();
-    TestApp::new(root).size(width, height)
+        .into()
 }
 
 /// Draws frames until the screen holds `text`, for what a feed's thread

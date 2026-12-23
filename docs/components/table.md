@@ -873,6 +873,8 @@ A desk: the quotes have the focus, their headings and their bar; the positions b
 | `/`, `n`, `N` | search rows, the next and last match |
 | `S` | sort again now |
 | `Space` on a group | open or close it |
+| `z a`, `z o`, `z c` | as nvim's folds: open or close the fold under the cursor, open it, close it (or the one the row is in) |
+| `z R`, `z M` | open every fold, close every fold; rows nested under rows and groups alike |
 | `Space` | choose the row, when multi |
 | `Ctrl+c` | copy the selection as tab-separated text |
 
@@ -919,6 +921,11 @@ These keys aren't built yet:
 | `choose` | `Space` | tick the row, when several can be |
 | `actions` | `a` | the row's actions |
 | `menu` | `m` | the menu |
+| `fold-toggle` | `z a` | open or close the fold under the cursor |
+| `fold-open` | `z o` | open the fold under the cursor |
+| `fold-close` | `z c` | close the fold the cursor's in |
+| `fold-open-all` | `z R` | open every fold |
+| `fold-close-all` | `z M` | close every fold |
 <!-- /actions -->
 
 ## Mouse

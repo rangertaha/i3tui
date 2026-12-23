@@ -53,7 +53,7 @@ Nav::new(["Status", "Branches", "Log", "Stash"])
 ## Variants
 The selected tab is a block of the variant's colour (default `Primary`) on the shaded tab row, and the other tabs are muted. With no colour the selected tab is drawn reversed, so it still reads.
 
-There are three styles. From the top: `Tabs` puts the row on a shaded bar, `Pills` gives every tab its own block and colours the selected one, `Underline` bolds the selected tab and draws a line of `▔` under it.
+There are four styles. From the top: `Tabs` puts the row on a shaded bar, `Pills` gives every tab its own block and colours the selected one, `Underline` bolds the selected tab and draws a line of `▔` under it, and `Rule` draws a thin line under the whole row with the selected tab's part of it heavy and coloured.
 
 ![nav tabs styles](../img/components/nav-tabs-styles.svg)
 
@@ -89,7 +89,7 @@ There are three styles. From the top: `Tabs` puts the row on a shaded bar, `Pill
 |---|---|---|---|
 | `.tab(label, e)` | `(impl Into<String>, Element)` |  | a tab and its content |
 | `.selected(i)` | `usize` | `0` | the tab shown |
-| `.style(s)` | `TabStyle` | `Tabs` | `Tabs`, `Pills`, or `Underline` |
+| `.style(s)` | `TabStyle` | `Tabs` | `Tabs`, `Pills`, `Underline`, or `Rule` |
 | `.vertical(b)` | `bool` | `false` | tabs down the left, like ctm's vertical tabs |
 | `.keep_alive(b)` | `bool` | `true` | hidden tabs keep their state |
 | `.variant(v)` | `Variant` | `Primary` | the selected tab's colour |

@@ -637,6 +637,49 @@ fn a_nested_tables_rows_fold_under_their_parents() {
     assert!(!screen.contains("beta"), "{screen}");
 }
 
+/// nvim's fold keys on a nested table: `z R` opens every fold, `z c` on
+/// a row with none open closes the one it's in and goes up to it, `z a`
+/// opens it again, and `z M` closes them all.
+#[test]
+fn a_nested_tables_folds_take_nvims_z_keys() {
+    use i3tui_components::Column;
+    use i3tui_kernel::KeyCode;
+    let rows = [
+        json!({"key": "a", "name": "alpha", "parent": ""}),
+        json!({"key": "b", "name": "beta", "parent": "a"}),
+        json!({"key": "c", "name": "gamma", "parent": "b"}),
+        json!({"key": "d", "name": "delta", "parent": ""}),
+    ];
+    let table = StreamTable::new([Column::new("Name").key("name")])
+        .rows(rows)
+        .nest_by("parent");
+    let mut t = app(table, 40, 10);
+    assert!(frames_until(&mut t, "alpha"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    let z = |t: &mut i3tui_kernel::testing::TestApp, c: char| {
+        t.press(KeyCode::Char('z'));
+        t.press(KeyCode::Char(c));
+        t.frame();
+        t.screen()
+    };
+    let screen = z(&mut t, 'R');
+    assert!(screen.contains("gamma"), "every fold open: {screen}");
+    // On gamma, under beta: `z c` closes beta and puts the cursor on it.
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Char('j'));
+    let screen = z(&mut t, 'c');
+    assert!(screen.contains("▸ beta"), "{screen}");
+    assert!(!screen.contains("gamma"), "{screen}");
+    let screen = z(&mut t, 'a');
+    assert!(
+        screen.contains("▾ beta") && screen.contains("gamma"),
+        "{screen}"
+    );
+    let screen = z(&mut t, 'M');
+    assert!(screen.contains("▸ alpha"), "{screen}");
+    assert!(!screen.contains("beta"), "every fold closed: {screen}");
+}
+
 /// Vim motions in a table: `L` and `H` to the bottom and top rows in
 /// view, `$` and `0` to the last and first columns.
 #[test]

@@ -60,6 +60,15 @@ pub(crate) struct View {
     pub(crate) deleting: Option<String>,
     /// Where a selection started: it runs from here to the cursor.
     pub(crate) anchor: Option<(usize, usize)>,
+    /// What the selection takes: the block of cells, whole rows or whole
+    /// columns.
+    pub(crate) shape: Shape,
+    /// The selection was started with a key, `v` or `V`: moves stretch
+    /// it until Esc, as in vim's visual mode.
+    pub(crate) held: bool,
+    /// The last row and column when the selection started, for one of
+    /// whole rows or columns.
+    pub(crate) extent: (usize, usize),
     /// The columns' keys in the order shown; empty, the code's order.
     pub(crate) order: Vec<String>,
     /// A heading held down: the column it's at now, and whether it moved.
@@ -68,6 +77,34 @@ pub(crate) struct View {
     pub(crate) count: Option<usize>,
     /// The first `g` of `g g` came.
     pub(crate) g: bool,
+    /// Rows clicked, counted so each click picks its cell once.
+    pub(crate) clicks: u32,
+}
+
+/// What a selection takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Shape {
+    /// The block of cells from where it started to the cursor.
+    #[default]
+    Cells,
+    /// Every cell of the rows it runs over.
+    Rows,
+    /// Every cell of the columns it runs over.
+    Columns,
+}
+
+impl Shape {
+    /// The selection `key` starts: `v` cells, `V` or Shift+Space whole
+    /// rows, Ctrl+Space whole columns.
+    fn asked(key: &KeyEvent) -> Option<Self> {
+        match (key.code, key.mods) {
+            (KeyCode::Char('v'), m) if m.is_empty() => Some(Self::Cells),
+            (KeyCode::Char('V'), m) if m.is_empty() || m == Mods::SHIFT => Some(Self::Rows),
+            (KeyCode::Char(' '), m) if m == Mods::SHIFT => Some(Self::Rows),
+            (KeyCode::Char(' '), m) if m == Mods::CTRL => Some(Self::Columns),
+            _ => None,
+        }
+    }
 }
 
 /// The most a count before a move goes to.
@@ -216,13 +253,41 @@ impl View {
     }
 
     /// The selection, when there is one: from its top left to its bottom
-    /// right.
+    /// right. Whole rows run across every column, whole columns down every
+    /// row.
     pub(crate) fn range(&self) -> Option<Range> {
         let (r, c) = self.anchor?;
-        Some((
-            (r.min(self.row), c.min(self.col)),
-            (r.max(self.row), c.max(self.col)),
-        ))
+        let (rows, cols) = (
+            (r.min(self.row), r.max(self.row)),
+            (c.min(self.col), c.max(self.col)),
+        );
+        let (last_row, last_col) = self.extent;
+        Some(match self.shape {
+            Shape::Cells => ((rows.0, cols.0), (rows.1, cols.1)),
+            Shape::Rows => ((rows.0, 0), (rows.1, last_col.max(cols.1))),
+            Shape::Columns => ((0, cols.0), (last_row.max(rows.1), cols.1)),
+        })
+    }
+
+    /// Starts a selection of `shape` at the cursor, held till Esc; the
+    /// same key again lets it go.
+    fn start(&mut self, shape: Shape, facts: &Facts<'_>) {
+        if self.held && self.shape == shape {
+            self.let_go();
+            return;
+        }
+        let last = facts.last.unwrap_or(self.row);
+        self.extent = (last, facts.columns.len().saturating_sub(1));
+        self.anchor = Some((self.row, self.col));
+        self.shape = shape;
+        self.held = true;
+    }
+
+    /// No selection.
+    fn let_go(&mut self) {
+        self.anchor = None;
+        self.shape = Shape::Cells;
+        self.held = false;
     }
 
     /// A move held with Shift starts a selection, or stretches it; one
@@ -240,10 +305,13 @@ impl View {
                 | KeyCode::End
         );
         let step = matches!(key.code, KeyCode::Char('h' | 'j' | 'k' | 'l' | 'g' | 'G'));
+        if self.held && (arrow || step) {
+            return;
+        }
         if arrow && key.mods == Mods::SHIFT {
             self.anchor.get_or_insert((self.row, self.col));
         } else if arrow || step {
-            self.anchor = None;
+            self.let_go();
         }
     }
 
@@ -265,6 +333,10 @@ impl View {
         }
         if let Some(did) = self.changes(key, facts) {
             return did;
+        }
+        if let Some(shape) = Shape::asked(key) {
+            self.start(shape, facts);
+            return Did::Changed;
         }
         if key.mods == Mods::CTRL {
             return self.ctrl_key(key, facts);
@@ -387,7 +459,8 @@ impl View {
             self.note = Some(format!("kept {row}"));
             return Some(Did::Changed);
         }
-        if key.code == KeyCode::Esc && self.anchor.take().is_some() {
+        if key.code == KeyCode::Esc && self.anchor.is_some() {
+            self.let_go();
             return Some(Did::Changed);
         }
         if facts.editable && key.mods.is_empty() {
@@ -699,6 +772,28 @@ mod tests {
         );
         assert_eq!((view.row, view.deleting.is_none()), (0, true));
         assert_eq!(view.note.as_deref(), Some("kept k7"));
+    }
+
+    #[test]
+    fn rows_and_columns_are_selected_whole_and_held_till_esc() {
+        let mut view = View::default();
+        let none = Mods::NONE;
+        on_cell(&mut view, KeyCode::Char('j'), none, "x");
+        on_cell(&mut view, KeyCode::Char('V'), Mods::SHIFT, "x");
+        on_cell(&mut view, KeyCode::Char('j'), none, "x");
+        // The last of the three columns, rows 1 and 2.
+        assert_eq!(view.range(), Some(((1, 0), (2, 2))));
+        on_cell(&mut view, KeyCode::Esc, none, "x");
+        assert_eq!(view.range(), None);
+        on_cell(&mut view, KeyCode::Char(' '), Mods::CTRL, "x");
+        on_cell(&mut view, KeyCode::Char('l'), none, "x");
+        // Down every row of the ten, columns 0 and 1.
+        assert_eq!(view.range(), Some(((0, 0), (9, 1))));
+        on_cell(&mut view, KeyCode::Char(' '), Mods::CTRL, "x");
+        assert_eq!(view.range(), None);
+        on_cell(&mut view, KeyCode::Char('v'), none, "x");
+        on_cell(&mut view, KeyCode::Char('j'), none, "x");
+        assert_eq!(view.range(), Some(((2, 1), (3, 1))));
     }
 
     #[test]

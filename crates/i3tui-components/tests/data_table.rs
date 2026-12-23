@@ -169,6 +169,30 @@ fn enter_gives_the_rows_key() {
     assert_eq!(*picked.borrow(), "k2");
 }
 
+/// Enter on a cell, or a click on one, gives its row and column.
+#[test]
+fn a_cell_picked_gives_its_row_and_column() {
+    let picked = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
+    let put = Rc::clone(&picked);
+    let table = DataTable::new(columns(), numbers(50))
+        .on_submit(move |row, col| put.borrow_mut().push((row, col)));
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Enter);
+    mouse(&mut t, i3tui_kernel::MouseKind::Down, 1, 3);
+    t.frame();
+    let want = [("k1", "name"), ("k1", "n"), ("k2", "name")];
+    let want: Vec<(String, String)> = want
+        .iter()
+        .map(|(r, c)| ((*r).into(), (*c).into()))
+        .collect();
+    assert_eq!(*picked.borrow(), want);
+}
+
 /// The cursor's row is told as it comes to each, the first included.
 #[test]
 fn the_cursors_row_is_told_as_it_moves() {
@@ -1117,4 +1141,33 @@ fn a_table_without_its_bar_shows_it_only_while_searching() {
     t.press(KeyCode::Char('/'));
     t.frame();
     assert!(t.screen().contains("Enter searches"), "{}", t.screen());
+}
+
+/// With metrics on, a table says what it fetched and how many rows there
+/// are, and times building its rows.
+#[test]
+fn a_table_reports_its_fetches_and_rows_as_metrics() {
+    let table = DataTable::new(columns(), numbers(50));
+    let mut t = support::app_at(i3tui_kernel::Level::Metrics, table, 50, 8);
+    assert!(frames_until(&mut t, "row 1 of 50"), "{}", t.screen());
+    t.frame();
+    let drained = t.with(i3tui_kernel::Kernel::drain);
+    let (path, m) = drained
+        .metrics
+        .containers
+        .iter()
+        .find(|(_, m)| m.counters.contains_key("pages"))
+        .unwrap_or_else(|| {
+            let seen: Vec<_> = drained.metrics.containers.keys().collect();
+            panic!(
+                "no container counting pages: {seen:?} {:?}",
+                drained.metrics.app
+            )
+        });
+    assert!(path.contains("DataTable"), "{path}");
+    assert!(m.counters["pages"] >= 1);
+    assert_eq!(m.counters.get("fetch_errors").copied().unwrap_or(0), 0);
+    assert!(m.histograms["fetch"].count >= 1);
+    assert!((m.gauges["rows_total"] - 50.0).abs() < f64::EPSILON);
+    assert!(m.spans["rows"].count >= 1);
 }
