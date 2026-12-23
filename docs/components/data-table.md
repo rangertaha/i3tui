@@ -199,6 +199,8 @@ Two `DataTable`s over one `LiveSource`: forty prices, a few ticking every tenth 
 | `.keep_pages(n)` | `usize` | `20` | the most pages held; the farthest from the view go first |
 | `.sorted_by(key, dir)` | `&str`, `Dir` | none | the order asked of the source |
 | `.on_select(f)` | `Fn(String)` | none | Enter on a row, with its key |
+| `.on_cursor(f)` | `Fn(String)` | none | the cursor came to a row, with its key, the first included |
+| `.on_position(f)` | `Fn(usize, usize)` | none | the cursor's row, from 1, and the total, as either changes, once the total is known |
 | `.editable(b)` | `bool` | `false` | cells edited in place, each saved to the source as you leave it (see [Editing](#editing)) |
 | `.upper_headings(b)` | `bool` | `true` | headings in upper case; `false` shows the columns' names as given |
 | `.autofocus(b)` | `bool` | `false` | take the focus when first shown, so its keys work without `Tab` first |

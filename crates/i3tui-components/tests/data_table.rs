@@ -169,6 +169,38 @@ fn enter_gives_the_rows_key() {
     assert_eq!(*picked.borrow(), "k2");
 }
 
+/// The cursor's row is told as it comes to each, the first included.
+#[test]
+fn the_cursors_row_is_told_as_it_moves() {
+    let seen = Rc::new(RefCell::new(Vec::<String>::new()));
+    let put = Rc::clone(&seen);
+    let table =
+        DataTable::new(columns(), numbers(50)).on_cursor(move |key| put.borrow_mut().push(key));
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.frame();
+    t.press(KeyCode::Char('j'));
+    t.frame();
+    assert_eq!(*seen.borrow(), ["k0", "k1", "k2"]);
+}
+
+/// The cursor's row and the total are told as it moves.
+#[test]
+fn the_cursors_place_and_the_total_are_told() {
+    let seen = Rc::new(RefCell::new(Vec::<(usize, usize)>::new()));
+    let put = Rc::clone(&seen);
+    let table = DataTable::new(columns(), numbers(50))
+        .on_position(move |at, of| put.borrow_mut().push((at, of)));
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.frame();
+    assert_eq!(*seen.borrow(), [(1, 50), (2, 50)]);
+}
+
 /// A source that fails says why once, on the status line, not on every
 /// row.
 #[test]

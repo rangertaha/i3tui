@@ -269,8 +269,11 @@ impl Builder {
         // clipboard, and the links they follow, for it to open.
         let clipboard = i3tui_kernel::Clipboard::new();
         let browser = i3tui_kernel::Browser::new();
+        let hand_over = i3tui_kernel::HandOver::new();
         let root: Element = Provider::new(clipboard.clone())
-            .child(Provider::new(browser.clone()).child(root))
+            .child(
+                Provider::new(browser.clone()).child(Provider::new(hand_over.clone()).child(root)),
+            )
             .into();
         let root = i3tui_kernel::component(
             keys_out,
@@ -298,7 +301,8 @@ impl Builder {
             .focus_to(focus_to)
             .keymap(keymap, self.keymap)
             .clipboard(clipboard)
-            .browser(browser))
+            .browser(browser)
+            .hand_over(hand_over))
     }
 }
 

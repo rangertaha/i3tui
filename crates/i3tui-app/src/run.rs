@@ -23,6 +23,14 @@ static ENHANCED: AtomicBool = AtomicBool::new(false);
 /// How often the terminal's reader looks whether the loop has ended.
 const READER: Duration = Duration::from_millis(50);
 
+/// Asks the terminal's reader to stop reading, while a program it was
+/// handed over to reads the keys itself.
+static PAUSE: AtomicBool = AtomicBool::new(false);
+
+/// The reader's answer: it has stopped, and reads nothing until
+/// [`PAUSE`] goes off again.
+static PARKED: AtomicBool = AtomicBool::new(false);
+
 /// Whether the application goes on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flow {
@@ -294,26 +302,37 @@ impl<T: Turned> Outside<T> for Real {
         self.terminal = Some(ratatui::Terminal::new(
             ratatui::backend::CrosstermBackend::new(io::stdout()),
         )?);
-        let _ = execute!(
-            io::stdout(),
-            EnableMouseCapture,
-            EnableBracketedPaste,
-            SetCursorStyle::BlinkingBar
-        );
-        // Without it Alt+Esc comes as ESC ESC, which reads as a plain
-        // Esc. Asked before the reader starts, as the answer is read
-        // from the keys.
-        if ratatui::crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false)
-            && execute!(
-                io::stdout(),
-                PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
-            )
-            .is_ok()
-        {
-            ENHANCED.store(true, Ordering::Relaxed);
-        }
+        enter_modes();
         self.ending = Some(ending_signals());
         Ok(())
+    }
+
+    /// The reader parked, the terminal put back, `command` run on it to
+    /// its end, then the terminal set up again and drawn afresh.
+    fn hand_over(&mut self, command: &[String]) -> Result<(), String> {
+        let Some((program, args)) = command.split_first() else {
+            return Err("no program to run".to_owned());
+        };
+        park_reader(true);
+        put_back_terminal();
+        let ran = std::process::Command::new(program).args(args).status();
+        let back = ratatui::crossterm::terminal::enable_raw_mode().and_then(|()| {
+            execute!(
+                io::stdout(),
+                ratatui::crossterm::terminal::EnterAlternateScreen
+            )
+        });
+        enter_modes();
+        if let Some(terminal) = self.terminal.as_mut() {
+            let _ = terminal.clear();
+        }
+        park_reader(false);
+        back.map_err(|e| format!("the terminal didn't come back: {e}"))?;
+        match ran {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err(format!("{program} ended with {status}")),
+            Err(e) => Err(format!("{program} didn't run: {e}")),
+        }
     }
 
     fn listen(&mut self, queue: Arc<Queue>) {
@@ -395,6 +414,42 @@ const fn cursor_style(shape: i3tui_kernel::CursorShape) -> SetCursorStyle {
         i3tui_kernel::CursorShape::Bar => SetCursorStyle::BlinkingBar,
         i3tui_kernel::CursorShape::Block => SetCursorStyle::BlinkingBlock,
         i3tui_kernel::CursorShape::Underline => SetCursorStyle::BlinkingUnderScore,
+    }
+}
+
+/// Mouse reports, bracketed paste, a blinking bar for a cursor, and keys
+/// sent so they can be told apart where the terminal can: what the run
+/// asks of the terminal past raw mode and the alternate screen.
+fn enter_modes() {
+    let _ = execute!(
+        io::stdout(),
+        EnableMouseCapture,
+        EnableBracketedPaste,
+        SetCursorStyle::BlinkingBar
+    );
+    // Without it Alt+Esc comes as ESC ESC, which reads as a plain Esc.
+    // Asked while the reader isn't reading, as the answer is read from
+    // the keys.
+    if ratatui::crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false)
+        && execute!(
+            io::stdout(),
+            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+        )
+        .is_ok()
+    {
+        ENHANCED.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Parks the terminal's reader, waiting until it has stopped (no longer
+/// than a second), or lets it read again.
+fn park_reader(park: bool) {
+    PAUSE.store(park, Ordering::SeqCst);
+    if park {
+        let until = Instant::now() + Duration::from_secs(1);
+        while !PARKED.load(Ordering::SeqCst) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
 
@@ -540,6 +595,12 @@ fn read_input(queue: Arc<Queue>) -> std::thread::JoinHandle<()> {
         let gone = Gone(queue);
         let queue = &gone.0;
         while !queue.closed() {
+            if PAUSE.load(Ordering::SeqCst) {
+                PARKED.store(true, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            }
+            PARKED.store(false, Ordering::SeqCst);
             match event::poll(READER) {
                 Ok(true) => match event::read() {
                     Ok(read) => {

@@ -35,6 +35,7 @@ mod element;
 mod emit;
 mod event;
 mod focus;
+mod hand_over;
 mod height_index;
 mod hooks;
 mod instrument;
@@ -75,6 +76,7 @@ pub use event::{
     Event, HandedKeys, Handled, KeyCode, KeyEvent, Mods, MouseButton, MouseEvent, MouseKind,
 };
 pub use focus::Focus;
+pub use hand_over::{Asked, HandOver};
 pub use height_index::HeightIndex;
 pub use hooks::{Dispatch, Ref, State};
 pub use instrument::{

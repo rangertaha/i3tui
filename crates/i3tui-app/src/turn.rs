@@ -396,6 +396,10 @@ pub(crate) trait Turned {
     fn take_browse(&mut self) -> Option<String>;
     /// The runner would not open a URL: `why`, to show.
     fn browse_refused(&mut self, why: &str);
+    /// A program to run on the terminal, and who to tell once it ends.
+    fn take_hand_over(&mut self) -> Option<i3tui_kernel::Asked> {
+        None
+    }
     /// A frame drawn from `drawn` to `now`, answering input first taken at
     /// `keyed`: for the metrics.
     fn record(&mut self, drawn: Instant, now: Instant, keyed: Option<Instant>);
@@ -433,6 +437,12 @@ pub(crate) trait Outside<T: Turned> {
     fn copy(&mut self, text: &str) -> Result<(), String>;
     /// Opens `url` in the system's browser.
     fn browse(&mut self, url: &str) -> Result<(), String>;
+    /// Runs `command` on the terminal, the screen left to it until it
+    /// ends, then taken back and drawn again in full.
+    fn hand_over(&mut self, command: &[String]) -> Result<(), String> {
+        let _ = command;
+        Err("no terminal to hand over".to_owned())
+    }
     /// Sleeps up to `timeout`, or until `queue` has something.
     fn wait(&mut self, queue: &Queue, timeout: Duration, heed_wake: bool);
     /// Puts the terminal and the panic hook back, and tells what
@@ -557,6 +567,11 @@ fn turns<T: Turned, O: Outside<T>>(
                 && let Err(why) = outside.browse(&url)
             {
                 app.browse_refused(&why);
+                plan.changed();
+            }
+            if let Some(asked) = app.take_hand_over() {
+                let how = outside.hand_over(&asked.command);
+                asked.done.call(how);
                 plan.changed();
             }
             app.record(now, outside.now(), keyed);

@@ -394,6 +394,7 @@ struct Props {
     /// Its id, for its config section.
     id: Option<String>,
     on_event: Option<Callback<ListEvent>>,
+    on_position: Option<Callback<(usize, usize)>>,
     on_select: Option<Callback<String>>,
     on_pick: Option<Callback<String>>,
     on_choose: Option<Callback<Vec<String>>>,
@@ -461,6 +462,7 @@ impl StreamTable {
                 events_to: None,
                 id: None,
                 on_event: None,
+                on_position: None,
                 on_select: None,
                 on_pick: None,
                 on_choose: None,
@@ -659,6 +661,14 @@ impl StreamTable {
     #[must_use]
     pub fn on_event(mut self, f: impl Fn(&ListEvent) + 'static) -> Self {
         self.props.on_event = Some(Callback::new(move |e: ListEvent| f(&e)));
+        self
+    }
+
+    /// Called with the cursor's row, from 1, and how many rows there are,
+    /// each time either changes: what the bar says as `12/340`.
+    #[must_use]
+    pub fn on_position(mut self, f: impl Fn(usize, usize) + 'static) -> Self {
+        self.props.on_position = Some(Callback::new(move |(at, of)| f(at, of)));
         self
     }
 
@@ -1903,6 +1913,7 @@ mod imp {
                 on_pick: p.on_pick.as_ref(),
             };
             let frame = use_rows(cx, &wiring, p.sort.as_ref(), Own::default);
+            let position_told = cx.use_ref(|| None::<(usize, usize)>);
             let (to_me, commands) = cx.use_stream::<serde_json::Value>(i3tui_kernel::Stream::new());
             if let Some(control) = &p.control {
                 // The code's sort first, so a view put back wins over it.
@@ -2246,6 +2257,11 @@ mod imp {
             // The bar: the title, the status, where the cursor is, the
             // sort, what's held, the alerts and the keys.
             let total = model.len();
+            let position = (if total == 0 { 0 } else { rank }, total);
+            if *position_told.borrow() != Some(position) {
+                *position_told.borrow_mut() = Some(position);
+                crate::base::fire(p.on_position.as_ref(), position);
+            }
             let live = !matches!(frame.feed, crate::rows::Feed::Rows(_));
             let drifted = model.drifted();
             let held = drifted && sorted.is_some() && p.resort != Resort::Live;

@@ -103,6 +103,8 @@ struct Props {
     keep: usize,
     sort: Option<(String, Dir)>,
     on_select: Option<Callback<String>>,
+    on_cursor: Option<Callback<String>>,
+    on_position: Option<Callback<(usize, usize)>>,
     on_copy: Option<Callback<String>>,
     on_error: Option<Callback<Option<String>>>,
     layout: Option<TableLayout>,
@@ -172,6 +174,8 @@ impl DataTable {
                 keep: 20,
                 sort: None,
                 on_select: None,
+                on_cursor: None,
+                on_position: None,
                 on_copy: None,
                 on_error: None,
                 layout: None,
@@ -217,6 +221,22 @@ impl DataTable {
     #[must_use]
     pub fn on_select(mut self, f: impl Fn(String) + 'static) -> Self {
         self.props.on_select = Some(Callback::new(f));
+        self
+    }
+
+    /// Called with the key of the row the cursor is on, each time it
+    /// comes to another one, the first included.
+    #[must_use]
+    pub fn on_cursor(mut self, f: impl Fn(String) + 'static) -> Self {
+        self.props.on_cursor = Some(Callback::new(f));
+        self
+    }
+
+    /// Called with the cursor's row, from 1, and how many rows there are,
+    /// each time either changes, once the total is known.
+    #[must_use]
+    pub fn on_position(mut self, f: impl Fn(usize, usize) + 'static) -> Self {
+        self.props.on_position = Some(Callback::new(move |(at, of)| f(at, of)));
         self
     }
 
@@ -815,6 +835,37 @@ mod imp {
         }
     }
 
+    /// `on_cursor` told of the cursor's row when it isn't the one it was
+    /// told last.
+    fn tell_cursor(
+        told: &i3tui_kernel::Ref<Option<String>>,
+        row: Option<&String>,
+        on_cursor: Option<&i3tui_kernel::Callback<String>>,
+    ) {
+        if let Some(key) = row
+            && told.borrow().as_ref() != Some(key)
+        {
+            *told.borrow_mut() = Some(key.clone());
+            crate::base::fire(on_cursor, key.clone());
+        }
+    }
+
+    /// `on_position` told of the cursor's row and the total when either
+    /// changed, once the total is known.
+    fn tell_position(
+        told: &i3tui_kernel::Ref<Option<(usize, usize)>>,
+        row: usize,
+        total: Option<usize>,
+        on_position: Option<&i3tui_kernel::Callback<(usize, usize)>>,
+    ) {
+        let Some(total) = total else { return };
+        let position = (if total == 0 { 0 } else { row + 1 }, total);
+        if *told.borrow() != Some(position) {
+            *told.borrow_mut() = Some(position);
+            crate::base::fire(on_position, position);
+        }
+    }
+
     /// The view it starts with: the layout given, else the code's sort.
     fn first_view(p: &Props) -> View {
         match &p.layout {
@@ -908,6 +959,7 @@ mod imp {
             let _: Option<Arrived> = cx.use_posted();
             let (pages, answers) = worker.borrow().take();
             let told = cx.use_ref(|| None::<String>);
+            let told_at = (cx.use_ref(|| None), cx.use_ref(|| None));
             arrive(pages, &mut cache.borrow_mut(), &told, p.on_error.as_ref());
             let saving = Saving {
                 cache: cache.clone(),
@@ -943,6 +995,8 @@ mod imp {
                 grid_lines(&cache_now, p, &skin, zone, rows, (v.row, v.col));
             mark_edits(&mut lines, &v, top, &skin);
             let selected = key_of(&cache_now, v.row, &p.key);
+            tell_cursor(&told_at.0, selected.as_ref(), p.on_cursor.as_ref());
+            tell_position(&told_at.1, v.row, total, p.on_position.as_ref());
             let editable = editable_cell(&cache_now, p, zone, (v.row, v.col));
             let mut said = status(&v, &p.columns, total, loading, cache_now.is_stale());
             if let Some(why) = failed.filter(|_| p.on_error.is_none() && v.prompt.is_none()) {

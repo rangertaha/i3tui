@@ -38,6 +38,8 @@ pub(crate) struct Hosted {
     clipboard: i3tui_kernel::Clipboard,
     /// The URL a component asked to open.
     browser: i3tui_kernel::Browser,
+    /// The program a component asked to run on the terminal.
+    hand_over: i3tui_kernel::HandOver,
 }
 
 impl Hosted {
@@ -64,6 +66,7 @@ impl Hosted {
             base: i3tui_kernel::Keymap::default(),
             clipboard: i3tui_kernel::Clipboard::new(),
             browser: i3tui_kernel::Browser::new(),
+            hand_over: i3tui_kernel::HandOver::new(),
         }
     }
 
@@ -90,6 +93,13 @@ impl Hosted {
     /// the run loop to hand the system's browser.
     pub(crate) fn browser(mut self, browser: i3tui_kernel::Browser) -> Self {
         self.browser = browser;
+        self
+    }
+
+    /// Taking the programs the components ask to run on the terminal
+    /// from `hand_over`, for the run loop to run.
+    pub(crate) fn hand_over(mut self, hand_over: i3tui_kernel::HandOver) -> Self {
+        self.hand_over = hand_over;
         self
     }
 
@@ -169,6 +179,10 @@ impl Turned for Hosted {
     }
 
     fn browse_refused(&mut self, _: &str) {}
+
+    fn take_hand_over(&mut self) -> Option<i3tui_kernel::Asked> {
+        self.hand_over.take()
+    }
 
     fn record(&mut self, _: Instant, _: Instant, _: Option<Instant>) {}
 

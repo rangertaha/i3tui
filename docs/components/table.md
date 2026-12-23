@@ -701,6 +701,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no rows |
 | `.events_to(w)` | `impl Write` | none | write what the person does as JSON lines |
 | `.on_event(f)` | `Fn(&TableEvent)` | none | called with every event |
+| `.on_position(f)` | `Fn(usize, usize)` | none | the cursor's row, from 1, and the number of rows, as either changes |
 | `.on_select(f)` / `.on_pick(f)` | `Fn(&str)` | none | called with the key of the row the cursor moved to, or the row picked |
 | `.on_choose(f)` | `Fn(Vec<String>)` | none | called with the chosen rows' keys |
 | `table.changes()` |  |  | the rows as they change, a `Stream` of changes after a snapshot |
