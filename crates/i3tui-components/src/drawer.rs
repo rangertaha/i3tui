@@ -273,6 +273,7 @@ mod imp {
                         body: p.panel.clone(),
                         title: p.title.clone(),
                         open: p.open,
+                        settled: p.open && since.is_none(),
                         close: Closer(Rc::clone(&close)),
                         heard,
                         report: p.report.clone(),
@@ -284,6 +285,9 @@ mod imp {
             } else {
                 panel(&skin, skin.glow(), framed)
             };
+            // Slid away, it's hidden, so the focus in it goes back to
+            // what's under it, and nothing in it hears a key.
+            let framed = framed.hidden(cells == 0);
             Element::from(Stack::new().child(under).child(cover).child(framed)).layout(Edges {
                 edge: p.edge,
                 cells,
@@ -374,6 +378,8 @@ mod imp {
         body: Slot,
         title: Option<String>,
         open: bool,
+        /// Open, and done sliding in.
+        settled: bool,
         close: Closer,
         heard: bool,
         report: Reporter,
@@ -386,14 +392,27 @@ mod imp {
             let skin = Skin::of(cx);
             let has = cx.use_focus_holds();
             let focus = cx.use_focus();
+            // Opening, it takes the focus, for its Esc; slid in, it takes
+            // it again unless something in it holds it. A field with
+            // autofocus asks once it's slid in, after, so it wins.
             cx.use_effect(p.open, move |open: &bool| {
                 if *open {
+                    focus.request();
+                }
+            });
+            cx.use_effect(p.settled, move |settled: &bool| {
+                if *settled && !has {
                     focus.request();
                 }
             });
             // The focus was in it and went elsewhere, while it's open.
             let had = cx.use_ref(|| Rc::new(Cell::new(false)));
             let had = Rc::clone(&had.borrow());
+            // Closed, what it had is put away: opened again, it starts
+            // without, as it may not render while hidden to see it go.
+            if !p.open {
+                had.set(false);
+            }
             let close = p.close.clone();
             let (open, heard) = (p.open, p.heard);
             cx.use_effect(has, move |has: &bool| {
@@ -408,7 +427,10 @@ mod imp {
                 let style = skin.ink(skin.glow()).patch(bold());
                 rows.push(Strip::new().fit(title.clone(), style).into());
             }
-            rows.extend(p.body.iter().map(|el| el.hint(Grow)));
+            let sliding = super::Sliding(p.open && !p.settled);
+            rows.extend(p.body.iter().map(|el| {
+                Element::from(i3tui_kernel::Provider::new(sliding).child(el.clone())).hint(Grow)
+            }));
             let close = p.close.clone();
             Column::of(rows)
                 .focusable(true)
@@ -423,6 +445,11 @@ mod imp {
         }
     }
 }
+
+/// Given to what's in a drawer while it slides in: its fields have
+/// little or no room yet, so an autofocus waits for it to be in.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Sliding(pub(crate) bool);
 
 #[cfg(test)]
 mod tests {

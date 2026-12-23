@@ -437,3 +437,164 @@ fn passive_it_leaves_the_clicks_and_the_focus_where_they_are() {
     assert_eq!(*closes.borrow(), 0, "and it stayed");
     assert!(t.screen().contains("PANEL"));
 }
+
+/// A field in it gets the focus once it has slid in, so what's typed goes
+/// there at once; a drawer with no field takes the focus itself, for its
+/// Esc. While it slides its fields have no room, so asking then would
+/// pass them by.
+#[test]
+fn opening_it_focuses_its_first_field_or_else_itself() {
+    use i3tui_components::{Form, Input, UseForm};
+
+    thread_local! {
+        static OPEN: std::cell::Cell<Option<i3tui_kernel::State<bool>>> =
+            const { std::cell::Cell::new(None) };
+    }
+    let form = |cx: &mut Cx, (): &()| -> Element {
+        let form = cx.use_form((String::new(), String::new()));
+        Form::new(&form)
+            .field(
+                "Name",
+                Input::bind(form.field(|v: &mut (String, String)| &mut v.0)),
+            )
+            .field(
+                "Title",
+                Input::bind(form.field(|v: &mut (String, String)| &mut v.1)),
+            )
+            .submit("Save")
+            .cancel("Cancel")
+            .autofocus(true)
+            .into()
+    };
+    let page = move |cx: &mut Cx, field: &bool| -> Element {
+        let open = cx.use_state(|| false);
+        OPEN.with(|o| o.set(Some(open)));
+        let body: Element = if *field {
+            component(form, ())
+        } else {
+            Text::new("PANEL").into()
+        };
+        Drawer::new(body)
+            .over(Text::new("list"))
+            .open(open.get())
+            .on_close(move |_| open.set(false))
+            .into()
+    };
+    let open = || {
+        let Some(open) = OPEN.with(std::cell::Cell::get) else {
+            panic!("not rendered")
+        };
+        open
+    };
+    let app = |field: bool, still: bool| {
+        let root: Element = Provider::new(Theme::default())
+            .child(
+                Provider::new(Look {
+                    plain: false,
+                    still,
+                })
+                .child(component(page, field)),
+            )
+            .into();
+        let mut t = TestApp::new(root).size(80, 14);
+        t.frame();
+        open().set(true);
+        // A frame each 16 ms, as a terminal draws it sliding.
+        for _ in 0..20 {
+            t.advance(Duration::from_millis(16));
+            t.frame();
+        }
+        t
+    };
+
+    for still in [false, true] {
+        let mut t = app(true, still);
+        t.press(KeyCode::Char('x'));
+        t.frame();
+        assert!(t.screen().contains("x▏"), "still {still}: {}", t.screen());
+
+        let mut t = app(false, still);
+        assert!(
+            t.focused().is_some_and(|f| f.contains("Panel")),
+            "still {still}: {:?}",
+            t.focused()
+        );
+        t.press(KeyCode::Esc);
+        t.frame();
+        assert!(!open().get(), "Esc closed it");
+    }
+}
+
+/// Closed, it gives the focus back to what's under it, so the keys go
+/// there, even when what had the focus in it went with the close; opened
+/// again, it stays open, not taking the focus it gave up for the focus
+/// leaving it. With motion, so it slides away first.
+#[test]
+fn closed_it_gives_the_focus_back_and_opens_again() {
+    use i3tui_components::Input;
+
+    thread_local! {
+        static OPEN: std::cell::Cell<Option<i3tui_kernel::State<bool>>> =
+            const { std::cell::Cell::new(None) };
+        static WHY: std::cell::RefCell<Vec<CloseReason>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let page = |cx: &mut Cx, (): &()| -> Element {
+        let open = cx.use_state(|| true);
+        OPEN.with(|o| o.set(Some(open)));
+        // What it shows goes with the close, as a page's record does.
+        let body: Element = if open.get() {
+            Input::new("").autofocus(true).into()
+        } else {
+            Text::new("").into()
+        };
+        Drawer::new(body)
+            .over(Button::new("Under"))
+            .open(open.get())
+            .on_close(move |why| {
+                WHY.with(|w| w.borrow_mut().push(why));
+                open.set(false);
+            })
+            .into()
+    };
+    let root: Element = Provider::new(Theme::default())
+        .child(
+            Provider::new(Look {
+                plain: false,
+                still: false,
+            })
+            .child(component(page, ())),
+        )
+        .into();
+    let mut t = TestApp::new(root).size(40, 6);
+    let frames = |t: &mut TestApp| {
+        for _ in 0..30 {
+            t.advance(Duration::from_millis(16));
+            t.frame();
+        }
+    };
+    frames(&mut t);
+    assert!(
+        t.focused().is_some_and(|f| f.contains("Input")),
+        "{:?}",
+        t.focused()
+    );
+    t.press(KeyCode::Esc);
+    frames(&mut t);
+    assert!(
+        t.focused().is_some_and(|f| f.contains("Button")),
+        "the content's button: {:?}",
+        t.focused()
+    );
+    let Some(open) = OPEN.with(std::cell::Cell::get) else {
+        panic!("not rendered")
+    };
+    open.set(true);
+    frames(&mut t);
+    assert!(open.get(), "still open");
+    WHY.with(|w| assert_eq!(*w.borrow(), [CloseReason::Esc]));
+    assert!(
+        t.focused().is_some_and(|f| f.contains("Input")),
+        "{:?}",
+        t.focused()
+    );
+}

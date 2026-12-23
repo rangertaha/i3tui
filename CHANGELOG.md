@@ -99,6 +99,9 @@
 
 ### Changes
 
+- `App::builder().keymap(..)`: an app's own remaps of components' keys, under its config's (`Keymap::with` puts one keymap over another), kept on `:reload`.
+- `.autofocus(true)` asks once the component has room, and in a Drawer once it has slid in, so a form opened in a drawer has its first field focused. It asked as it first rendered, before it had room, and the request went to the next focusable that had, or nowhere.
+- Drawer: slid away, it gives the focus back to what's under it, and opened again it no longer slides straight away for the focus leaving it.
 - `feed_channel()`: changes pushed from code on any thread, a `FeedSender` and the `FeedStream` a `Feed::stream` or `Ladder::stream` reads.
 - Candles: `g`/`Home` to the oldest candle, `G`/`End`/`Esc` back to following the newest, and `Enter` picks the candle under the cursor (`on_submit`, `submit` on `on_event`).
 - `ComponentPane::take_unheard`: the keys no component in the pane took, for the host to hand on.

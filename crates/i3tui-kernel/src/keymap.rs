@@ -155,6 +155,21 @@ impl Keymap {
         Self::default()
     }
 
+    /// This keymap with `over`'s remaps on top: an action both remap
+    /// takes `over`'s keys. An app's own keymap under its config's, say.
+    #[must_use]
+    pub fn with(mut self, over: &Self) -> Self {
+        for (mine, theirs) in [(&mut self.kinds, &over.kinds), (&mut self.ids, &over.ids)] {
+            for (name, actions) in theirs {
+                let into = mine.entry(name.clone()).or_default();
+                for (action, keys) in actions {
+                    into.insert(action.clone(), Rc::clone(keys));
+                }
+            }
+        }
+        self
+    }
+
     /// Whether nothing is remapped.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -442,6 +457,32 @@ mod tests {
         assert_eq!(heard("Down"), None, "freed");
         assert_eq!(heard("k"), Some(key("k")?), "not remapped");
         assert_eq!(heard("x"), Some(key("x")?));
+        Ok(())
+    }
+
+    #[test]
+    fn a_keymap_with_another_takes_its_remaps_on_top() -> Result<(), BadKey> {
+        let mut app = Keymap::new();
+        // The app takes `next` away from every list, and `prev` to `p`.
+        app.kind("List", "next", [] as [&str; 0])?;
+        app.kind("List", "prev", ["p"])?;
+        let mut config = Keymap::new();
+        config.kind("list", "prev", ["Ctrl-p"])?;
+        let map = app.with(&config);
+        assert_eq!(
+            map.translate("List", None, LIST, &key("j")?),
+            None,
+            "the app's, kept"
+        );
+        assert_eq!(
+            map.translate("List", None, LIST, &key("p")?),
+            Some(key("p")?),
+            "the config's won"
+        );
+        assert_eq!(
+            map.translate("List", None, LIST, &key("Ctrl-p")?),
+            Some(key("k")?)
+        );
         Ok(())
     }
 

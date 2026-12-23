@@ -388,6 +388,23 @@ keymap the app gives it, read again on `:reload`.
 A tiling app hands it to the components in its panes with
 `Manager::set_keymap`: the panes open then, and each opened after.
 
+An app can remap keys in code too, under what the config says, with
+`App::builder().keymap(..)`. Given no keys, an action's key goes on to
+what's around it, as here, where a table's `/` and `n` are the app's:
+
+```rust
+# use i3tui::kernel::Keymap;
+let mut keys = Keymap::new();
+for (kind, action) in [("DataTable", "search"), ("StreamTable", "next-match")] {
+    // No keys at all: it can't fail.
+    let _ = keys.kind(kind, action, [] as [&str; 0]);
+}
+# drop(keys);
+```
+
+The config's keys go over these (`Keymap::with`), and `:reload` keeps
+them.
+
 A key is a character (`j`, `G`, `?`) or a named key: `Enter`, `Esc`,
 `Tab`, `Space`, `Backspace`, `Delete`, `Up`, `Down`, `Left`, `Right`,
 `Home`, `End`, `PageUp`, `PageDown`, `Insert`, `F1`…`F24`. Before it go any

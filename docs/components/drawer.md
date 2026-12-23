@@ -30,7 +30,8 @@ It covers its share of its own area, not the screen: put it where the content it
 ## How it opens and closes
 
 - `.open(true)` slides it in, `.open(false)` slides it away, and one shown open slides in as it first shows. It slides for 150 ms, and with reduced motion it's there or gone at once.
-- Open, it takes the focus, so its keys work at once.
+- Open, it takes the focus, so its keys work at once. A field in it with `.autofocus(true)` gets the focus once it has slid in, before then it has no room.
+- Slid away, it gives the focus back to what's under it.
 - A click outside it, the focus leaving it (Tab past its last field, a click on a focusable outside) or `Esc` calls `on_close` with why: `CloseReason::Esc` or `CloseReason::Outside`. Set `open(false)` there. A click outside goes no further: it doesn't press what's under it.
 - Closed, what's inside it keeps its state, so it opens again where you left it.
 

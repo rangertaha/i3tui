@@ -53,6 +53,7 @@ pub struct Builder {
     runtime: Runtime,
     link: Option<i3tui_link::Address>,
     name: Option<String>,
+    keymap: i3tui_kernel::Keymap,
 }
 
 impl fmt::Debug for Builder {
@@ -68,6 +69,7 @@ impl fmt::Debug for Builder {
             .field("runtime", &self.runtime)
             .field("link", &self.link)
             .field("name", &self.name)
+            .field("keymap", &self.keymap)
             .finish()
     }
 }
@@ -89,6 +91,15 @@ impl Builder {
     #[must_use]
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    /// Keys the app gives its components in place of their own: a
+    /// table's `/` taken away so the app's search line gets it, say. The
+    /// config's `[keys]` go on top, as it loads and as it reloads.
+    #[must_use]
+    pub fn keymap(mut self, keymap: i3tui_kernel::Keymap) -> Self {
+        self.keymap = keymap;
         self
     }
 
@@ -219,10 +230,11 @@ impl Builder {
             return Err(RunError::NotATerminal.into());
         }
         let mut kernel = Kernel::new();
-        // The keys the config gives components, and again as it reloads.
-        if let Some(config) = &config {
-            kernel.set_keymap(config.keymap().clone());
-        }
+        // The app's keys, the config's on top, and again as it reloads.
+        kernel.set_keymap(match &config {
+            Some(config) => self.keymap.clone().with(config.keymap()),
+            None => self.keymap.clone(),
+        });
         let keymap = KeymapSlot::default();
         if let Some(level) = self.instrument {
             kernel.instrument(level);
@@ -284,7 +296,7 @@ impl Builder {
         let view = kernel.add_view(root, viewport);
         Ok(Hosted::new(kernel, view, viewport, quit, self.runtime)
             .focus_to(focus_to)
-            .keymap(keymap)
+            .keymap(keymap, self.keymap)
             .clipboard(clipboard)
             .browser(browser))
     }

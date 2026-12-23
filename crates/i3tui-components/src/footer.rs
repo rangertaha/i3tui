@@ -321,13 +321,9 @@ mod imp {
         }
     }
 
-    /// The line to type in, and what opens it from anywhere in the app,
-    /// as the footer's root takes it.
-    fn line(cx: &mut Cx, p: &Props, skin: &Skin, ground: Style) -> (Element, Opener) {
-        let l: &Line = &p.line;
-        let open = cx.use_state(|| false);
+    /// The line's editor, set from outside: each new value shows.
+    fn editor(cx: &mut Cx, l: &Line) -> i3tui_kernel::Ref<Editor> {
         let ed = cx.use_ref(|| Editor::line(l.value.as_deref().unwrap_or("")));
-        // Set from outside: each new value shows.
         let seen = cx.use_ref(|| l.value.clone());
         if *seen.borrow() != l.value {
             l.value.clone_into(&mut seen.borrow_mut());
@@ -337,6 +333,15 @@ mod imp {
                 ed.borrow_mut().set_text(value);
             }
         }
+        ed
+    }
+
+    /// The line to type in, and what opens it from anywhere in the app,
+    /// as the footer's root takes it.
+    fn line(cx: &mut Cx, p: &Props, skin: &Skin, ground: Style) -> (Element, Opener) {
+        let l: &Line = &p.line;
+        let open = cx.use_state(|| false);
+        let ed = editor(cx, l);
         let tick = cx.use_state(|| 0u64);
         let left = cx
             .use_ref(Shared::<crate::reading::Scroll>::default)

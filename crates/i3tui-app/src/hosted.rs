@@ -32,6 +32,8 @@ pub(crate) struct Hosted {
     focus_to: Option<crate::linked::FocusTo>,
     /// A keymap the config changed to, for the kernel.
     keymap: crate::app::KeymapSlot,
+    /// The app's own keymap, under the config's.
+    base: i3tui_kernel::Keymap,
     /// What the components copied.
     clipboard: i3tui_kernel::Clipboard,
     /// The URL a component asked to open.
@@ -59,14 +61,21 @@ impl Hosted {
             runtime,
             focus_to: None,
             keymap: crate::app::KeymapSlot::default(),
+            base: i3tui_kernel::Keymap::default(),
             clipboard: i3tui_kernel::Clipboard::new(),
             browser: i3tui_kernel::Browser::new(),
         }
     }
 
-    /// Giving the kernel each keymap the config changes to in `slot`.
-    pub(crate) fn keymap(mut self, slot: crate::app::KeymapSlot) -> Self {
+    /// Giving the kernel each keymap the config changes to in `slot`,
+    /// over the app's own `base`.
+    pub(crate) fn keymap(
+        mut self,
+        slot: crate::app::KeymapSlot,
+        base: i3tui_kernel::Keymap,
+    ) -> Self {
         self.keymap = slot;
+        self.base = base;
         self
     }
 
@@ -132,7 +141,7 @@ impl Turned for Hosted {
         }
         self.kernel.frame(self.view, frame.buffer_mut());
         if let Some(keymap) = self.keymap.borrow_mut().take() {
-            self.kernel.set_keymap(keymap);
+            self.kernel.set_keymap(self.base.clone().with(&keymap));
         }
         if let Some(focus_to) = &self.focus_to {
             focus_to.focused(&self.kernel.focused_keys(self.view));

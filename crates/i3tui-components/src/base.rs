@@ -471,7 +471,13 @@ impl i3tui_kernel::Component for Wrapped {
         // Asks for the focus, never watches it: watching would render it,
         // and all under it, again at each move of the focus.
         let focus = cx.focus_asker();
-        cx.use_effect(p.autofocus, move |on: &bool| {
+        // Once it has room: a request for what has none goes to the next
+        // that has, or nowhere. In a drawer, once it's slid in.
+        let roomy = !cx.use_area().is_empty();
+        let sliding = cx
+            .use_context::<crate::drawer::Sliding>()
+            .is_some_and(|s| s.0);
+        cx.use_effect(p.autofocus && roomy && !sliding, move |on: &bool| {
             if *on {
                 focus.request();
             }
