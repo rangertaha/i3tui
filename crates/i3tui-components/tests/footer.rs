@@ -147,3 +147,188 @@ fn its_links_take_the_focus_and_follow() {
     t.frame();
     assert_eq!(*pressed.borrow(), ["Home", "Docs", "Home"]);
 }
+
+/// A page over a footer, one row each, the rest of the screen the page's.
+struct PageOverFooter;
+
+impl i3tui_kernel::Layout for PageOverFooter {
+    fn measure(
+        &self,
+        limits: i3tui_kernel::Limits,
+        _: &mut i3tui_kernel::Children<'_>,
+    ) -> i3tui_kernel::Size {
+        limits.max
+    }
+
+    fn arrange(
+        &self,
+        area: ratatui_core::layout::Rect,
+        _: &mut i3tui_kernel::Children<'_>,
+        out: &mut Vec<ratatui_core::layout::Rect>,
+    ) {
+        let page = area.height.saturating_sub(1);
+        out.push(ratatui_core::layout::Rect {
+            height: page,
+            ..area
+        });
+        out.push(ratatui_core::layout::Rect {
+            y: area.y + page,
+            height: area.height.min(1),
+            ..area
+        });
+    }
+}
+
+/// What the line said, in order: `change:…`, `submit:…`, `cancel`.
+type Heard = Rc<RefCell<Vec<String>>>;
+
+/// A footer with a line that logs what it says to `heard`.
+fn with_line(heard: &Heard) -> Footer {
+    let (change, submit, cancel) = (Rc::clone(heard), Rc::clone(heard), Rc::clone(heard));
+    Footer::new()
+        .left(Text::new("app"))
+        .placeholder("search, or : for a command")
+        .on_change(move |s| change.borrow_mut().push(format!("change:{s}")))
+        .on_submit(move |s| submit.borrow_mut().push(format!("submit:{s}")))
+        .on_cancel(move || cancel.borrow_mut().push("cancel".to_owned()))
+}
+
+/// `page`, focused by the first Tab, over `footer`.
+fn over(page: impl Into<i3tui_kernel::Element>, footer: Footer, width: u16) -> TestApp {
+    let root =
+        i3tui_kernel::Element::from(i3tui_kernel::Stack::new().child(page.into()).child(footer))
+            .layout(PageOverFooter);
+    let mut t = app(root, width, 3);
+    t.press(KeyCode::Tab);
+    t
+}
+
+/// A focusable line of text, which takes no keys.
+fn page() -> i3tui_kernel::Element {
+    i3tui_kernel::Element::from(Text::new("page"))
+        .key("page")
+        .focusable(true)
+}
+
+use i3tui_kernel::testing::TestApp;
+
+/// `:` opens the line from the page beside it, typed in as its first
+/// character; what's typed after goes there too, Enter sends it, and
+/// focus goes back to the page.
+#[test]
+fn a_colon_opens_the_line_from_anywhere_and_enter_sends_it() {
+    let heard = Heard::default();
+    let mut t = over(page(), with_line(&heard), 40);
+    let on_page = t.focused();
+    assert!(
+        row(&t, 2).contains("search, or : for a command"),
+        "{}",
+        row(&t, 2)
+    );
+    t.press(KeyCode::Char(':'));
+    t.type_text("feed x");
+    t.frame();
+    assert!(row(&t, 2).contains(":feed x"), "{}", row(&t, 2));
+    assert_ne!(t.focused(), on_page, "the line has focus");
+    t.press(KeyCode::Enter);
+    t.frame();
+    assert_eq!(heard.borrow().first().map(String::as_str), Some("change::"));
+    assert_eq!(
+        heard.borrow().last().map(String::as_str),
+        Some("submit::feed x")
+    );
+    assert_eq!(t.focused(), on_page, "focus went back");
+    // Closed, keys go to the page again, and `:` opens it again.
+    heard.borrow_mut().clear();
+    t.press(KeyCode::Char('x'));
+    assert_eq!(*heard.borrow(), Vec::<String>::new());
+    t.press(KeyCode::Char(':'));
+    assert_eq!(*heard.borrow(), ["change::"]);
+}
+
+/// Esc clears the line and closes it unsent; so does rubbing out its
+/// last character.
+#[test]
+fn esc_or_rubbing_it_all_out_closes_it_unsent() {
+    let heard = Heard::default();
+    let mut t = over(page(), with_line(&heard), 40);
+    let on_page = t.focused();
+    t.press(KeyCode::Char(':'));
+    t.type_text("q");
+    t.press(KeyCode::Esc);
+    t.frame();
+    assert_eq!(
+        *heard.borrow(),
+        ["change::", "change::q", "change:", "cancel"]
+    );
+    assert_eq!(t.focused(), on_page);
+    assert!(row(&t, 2).contains("search, or :"), "{}", row(&t, 2));
+
+    heard.borrow_mut().clear();
+    t.press(KeyCode::Char(':'));
+    t.press(KeyCode::Backspace);
+    t.frame();
+    assert_eq!(*heard.borrow(), ["change::", "change:", "cancel"]);
+    assert_eq!(t.focused(), on_page);
+}
+
+/// A focused input takes `:` as typing: the line never hears it.
+#[test]
+fn a_focused_input_keeps_its_colon() {
+    let heard = Heard::default();
+    let typed = Rc::new(RefCell::new(String::new()));
+    let into = Rc::clone(&typed);
+    let input = i3tui_components::Input::new("").on_change(move |s| *into.borrow_mut() = s);
+    let mut t = over(input, with_line(&heard), 40);
+    t.press(KeyCode::Char(':'));
+    t.frame();
+    assert_eq!(*typed.borrow(), ":");
+    assert_eq!(*heard.borrow(), Vec::<String>::new());
+}
+
+/// Keys given to `open_on` open it instead of `:`.
+#[test]
+fn open_on_picks_the_keys_that_open_it() {
+    let heard = Heard::default();
+    let mut t = over(page(), with_line(&heard).open_on('/'), 40);
+    t.press(KeyCode::Char(':'));
+    assert_eq!(*heard.borrow(), Vec::<String>::new());
+    t.press(KeyCode::Char('/'));
+    t.type_text("port");
+    t.press(KeyCode::Enter);
+    assert_eq!(
+        heard.borrow().last().map(String::as_str),
+        Some("submit:/port")
+    );
+}
+
+/// The line takes the row up to the right's content, and a value set
+/// from outside shows in it.
+#[test]
+fn the_line_takes_the_free_row_and_shows_a_value_set_from_outside() {
+    let footer = Footer::new()
+        .left(Text::new("app"))
+        .value("/deploy")
+        .right(Text::new("v1"));
+    let mut t = app(footer, 40, 1);
+    assert!(row(&t, 0).starts_with(" app  /deploy"), "{}", row(&t, 0));
+    assert_eq!(column(&t, 0, "v1"), Some(37));
+    // Far past its text, two cells short of `v1`, is still the line: a
+    // click there opens it.
+    assert_eq!(t.focused(), None);
+    t.click(34, 0);
+    t.frame();
+    assert!(t.focused().is_some(), "the line took the click");
+}
+
+/// Without a line, `:` is no key of the footer's.
+#[test]
+fn without_a_line_a_colon_does_nothing() {
+    let footer = Footer::new().left(Text::new("app"));
+    let mut t = over(page(), footer, 40);
+    let on_page = t.focused();
+    t.press(KeyCode::Char(':'));
+    t.frame();
+    assert_eq!(t.focused(), on_page);
+    assert!(!row(&t, 2).contains(':'), "{}", row(&t, 2));
+}

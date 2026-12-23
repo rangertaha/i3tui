@@ -275,6 +275,19 @@ impl Element {
         self
     }
 
+    /// Runs `f` on a key nothing on focus's way took: not the focused
+    /// container, nor its parents, nor Tab. It's for a key that belongs
+    /// to the whole app wherever focus is, `:` to a footer's command
+    /// line say, which a focused input still types as it takes every
+    /// character first. Each such container shown in the view hears it,
+    /// in tree order, until one says `Handled::Yes`; after them the
+    /// modules' keymaps do. Behind an open modal none hear it.
+    #[must_use]
+    pub fn on_key_unhandled(mut self, f: impl Fn(&KeyEvent) -> Handled + 'static) -> Self {
+        self.attrs.on_key_unhandled = Some(Rc::new(f));
+        self
+    }
+
     /// Runs `f` when a mouse button goes down over this container or
     /// under it. `Handled::No` passes the click to the parent.
     #[must_use]
@@ -616,9 +629,35 @@ impl Kernel {
             }
             return;
         }
-        if modal.is_none() {
+        if modal.is_none() && self.unhandled_key(view, key) == Handled::No {
             self.fall_back(key);
         }
+    }
+
+    /// Offers `key`, which nothing on focus's way took, to each container
+    /// shown in `view` with an [`Element::on_key_unhandled`], in tree
+    /// order, until one takes it.
+    fn unhandled_key(&mut self, view: ViewId, key: &KeyEvent) -> Handled {
+        let Some(root) = self.views.get(view).map(|view| view.root) else {
+            return Handled::No;
+        };
+        let mut handlers: Vec<(NodeId, Handler<KeyEvent>)> = self
+            .tree
+            .nodes()
+            .filter_map(|(id, node)| Some((id, Rc::clone(node.on_key_unhandled()?))))
+            .filter(|(id, _)| self.tree.shown_in(root, *id))
+            .collect();
+        if handlers.is_empty() {
+            return Handled::No;
+        }
+        let order = self.tree.order([root]);
+        handlers.sort_by_key(|(id, _)| order.get(id).copied().unwrap_or(usize::MAX));
+        for (id, handler) in handlers {
+            if self.run_handler(id, || handler(key)) == Handled::Yes {
+                return Handled::Yes;
+            }
+        }
+        Handled::No
     }
 
     /// Runs the key captures on `trail` from the top down, until one

@@ -1,6 +1,6 @@
 # Footer
 
-The bar along the bottom of an app or a card, the counterpart of the [Navbar](navbar.md): text and links at the left, the centre and the right, the keys that matter, and a small line under it.
+The bar along the bottom of an app or a card, the counterpart of the [Navbar](navbar.md): text and links at the left, the centre and the right, the keys that matter, a line to type in, and a small line under it.
 
 ![Drawn by the code](../img/shots/component-footer.svg)
 
@@ -30,6 +30,35 @@ The left starts at the left edge, the centre is centred on the row, and the righ
 
 Each key hint is the key, bold in the accent, then what it does, muted, as the tiling's status line shows them. They follow the left's content.
 
+## A line to type in
+
+Give it `on_submit`, `on_change`, `value`, `placeholder` or `open_on` and it holds a line, as nvim's command line, after the left's content and taking the row up to the next side shown:
+
+```text
+ news  search, or : for a command                         / search  enter open
+ news  :feed market▏                                      / search  enter open
+```
+
+```rust
+# use i3tui::components::Footer;
+# use i3tui::kernel::Text;
+# let _ =
+Footer::new()
+    .left(Text::new("news"))
+    .placeholder("search, or : for a command")
+    .open_on(':')
+    .open_on('/')
+    .on_change(|_line| { /* filter as it's typed */ })
+    .on_submit(|_line| { /* run ":feed market", or keep "/port" */ })
+# ;
+```
+
+`:` opens it from anywhere in the app, wherever focus is, and is typed into it as its first character, so what you're given says how it was opened. A key a focused component takes first never opens it: a focused Input types its `:`. `open_on` picks the keys instead, `/` for a search say; once any is given, `:` opens it only if given too.
+
+Open, it holds focus and keys as a modal does. `Enter` sends it to `on_submit` and closes it; `Esc` clears it and closes it, and so does rubbing out its last character, as nvim's; either way `on_cancel` hears it. Closed, focus goes back where it was, and the line shows what it holds, or the placeholder, muted. A click on it opens it as it is. `value("")` empties it from outside, after a command ran say.
+
+It hears its key through [`on_key_unhandled`](../kernel/events-and-focus.md#where-a-key-goes): only keys nothing on focus's way took reach it.
+
 ## Narrow
 
 When the row is short the right gives way first, then the centre. The left always shows: its key hints drop from the last, each whole or not at all, then what's left is cut at the right edge.
@@ -52,6 +81,11 @@ A side given way gets no room, so Tab passes the links in it.
 | `.hint(key, does)` | `(impl Into<String>, impl Into<String>)` | | a key and what it does, after the left's content |
 | `.small(t)` | `impl Into<String>` | none | a muted line under the bar, centred: a copyright, a version |
 | `.variant(v)` | `Variant` | none | `Light` or `Dark`, the bar's ground |
+| `.placeholder(t)` | `impl Into<String>` | none | shown, muted, while the line is empty |
+| `.value(t)` | `impl Into<String>` | | what the line holds, set from outside |
+| `.open_on(key)` | `char` | `:` | a key that opens the line from anywhere; give several for several |
+
+Any of the line's options, or its events, gives it the line.
 
 Plus the [common options](../extend/contract.md#options-every-component-has).
 
@@ -59,11 +93,25 @@ With a small line it's two rows tall, else one.
 
 ## Keys
 
-None of its own. Each [`Link`](link.md) in it takes the focus with Tab and follows with Enter.
+Each [`Link`](link.md) in it takes the focus with Tab and follows with Enter. With a line:
+
+| key | action | does |
+|---|---|---|
+| `:` | `open` | open the line, wherever focus is (`open_on` picks others) |
+| `Enter` | `submit` | send the line and close it |
+| `Esc` | `cancel` | clear the line and close it |
+
+Open, the line edits as an [Input](../forms/input.md) does.
 
 ## Events
 
-None of its own: each link says its own (`on_press`, `on_open`).
+| event | when | value |
+|---|---|---|
+| `on_change` | the line changed, the key that opened it first | the line |
+| `on_submit` | `Enter` | the line |
+| `on_cancel` | `Esc`, or the last character rubbed out | |
+
+`on_event` hears `change` and `submit` with the line, and `cancel` with `"esc"`. Each link says its own (`on_press`, `on_open`).
 
 ## Accessibility
 

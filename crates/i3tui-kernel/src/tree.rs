@@ -203,6 +203,7 @@ impl Node {
     pub(crate) fn set_input(&mut self, attrs: &mut Attrs) {
         let takes = attrs.on_key.is_some()
             || attrs.on_key_capture.is_some()
+            || attrs.on_key_unhandled.is_some()
             || attrs.on_click.is_some()
             || attrs.on_mouse.is_some()
             || attrs.on_double_click.is_some()
@@ -214,6 +215,7 @@ impl Node {
             let input = self.input.get_or_insert_default();
             input.on_key = attrs.on_key.take();
             input.on_key_capture = attrs.on_key_capture.take();
+            input.on_key_unhandled = attrs.on_key_unhandled.take();
             input.on_click = attrs.on_click.take();
             input.on_mouse = attrs.on_mouse.take();
             input.on_double_click = attrs.on_double_click.take();
@@ -249,6 +251,12 @@ impl Node {
     /// [`crate::Element::on_key_capture`].
     pub(crate) fn on_key_capture(&self) -> Option<&Handler<KeyEvent>> {
         self.input.as_ref()?.on_key_capture.as_ref()
+    }
+
+    /// Its handler for keys nothing on focus's way took, see
+    /// [`crate::Element::on_key_unhandled`].
+    pub(crate) fn on_key_unhandled(&self) -> Option<&Handler<KeyEvent>> {
+        self.input.as_ref()?.on_key_unhandled.as_ref()
     }
 
     /// Its click handler.
@@ -308,6 +316,7 @@ pub(crate) struct Input {
     pub(crate) on_hover: Option<Rc<dyn Fn(bool)>>,
     pub(crate) on_paste: Option<Handler<str>>,
     pub(crate) on_key_capture: Option<Handler<KeyEvent>>,
+    pub(crate) on_key_unhandled: Option<Handler<KeyEvent>>,
     pub(crate) on: Vec<(TypeId, Handler<dyn Any>)>,
 }
 

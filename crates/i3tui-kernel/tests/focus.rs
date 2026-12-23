@@ -1594,3 +1594,97 @@ fn a_click_goes_through_a_later_sibling_that_draws_nothing() {
     t.click(1, 0);
     assert_eq!(take_log(), ["over"]);
 }
+
+/// Logs the keys nothing else took and takes `takes`.
+fn unhandled(name: &'static str, takes: char, element: Element) -> Element {
+    element.on_key_unhandled(move |key| {
+        let KeyCode::Char(c) = key.code else {
+            return Handled::No;
+        };
+        log(format!("{name} unhandled {c}"));
+        if c == takes {
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    })
+}
+
+#[test]
+fn a_key_nothing_took_goes_to_the_unhandled_listeners_in_tree_order() {
+    // The bar is beside what has focus, not above it, so only an
+    // unhandled listener hears it.
+    let page = logs_keys("page", 'p', item("page"));
+    let root = rows([
+        page,
+        unhandled("first", ':', item("first").focusable(false)),
+        unhandled("second", '/', item("second").focusable(false)),
+    ]);
+    let mut t = TestApp::new(root).size(10, 3);
+    t.press(KeyCode::Tab);
+    take_log();
+
+    t.press(KeyCode::Char('p'));
+    assert_eq!(take_log(), ["page:p"], "the focused one took it");
+    t.press(KeyCode::Char(':'));
+    assert_eq!(take_log(), ["page::", "first unhandled :"]);
+    t.press(KeyCode::Char('/'));
+    assert_eq!(
+        take_log(),
+        ["page:/", "first unhandled /", "second unhandled /"]
+    );
+}
+
+#[test]
+fn a_focused_input_keeps_the_characters_it_types() {
+    let greedy = item("input").on_key(|key| {
+        if let KeyCode::Char(c) = key.code {
+            log(format!("input:{c}"));
+        }
+        Handled::Yes
+    });
+    let root = rows([greedy, unhandled("bar", ':', item("bar").focusable(false))]);
+    let mut t = TestApp::new(root).size(10, 2);
+    t.press(KeyCode::Tab);
+    take_log();
+    t.press(KeyCode::Char(':'));
+    assert_eq!(take_log(), ["input::"]);
+}
+
+#[test]
+fn a_hidden_listener_hears_nothing() {
+    let root = rows([
+        item("page"),
+        unhandled("bar", ':', item("bar").focusable(false)).hidden(true),
+    ]);
+    let mut t = TestApp::new(root).size(10, 2);
+    t.press(KeyCode::Tab);
+    take_log();
+    t.press(KeyCode::Char(':'));
+    assert_eq!(take_log(), Vec::<String>::new());
+}
+
+/// An unhandled listener beside a modal that's open while the state is 1.
+fn unhandled_behind(cx: &mut Cx, _: &()) -> Element {
+    let open = cx.use_state(|| 1u8);
+    SHOWN.with(|slot| slot.set(Some(open)));
+    rows([
+        unhandled("bar", ':', item("bar").focusable(false)),
+        rows([item("m1")])
+            .key("dialog")
+            .modal(true)
+            .hidden(open.get() != 1),
+    ])
+}
+
+#[test]
+fn nothing_behind_an_open_modal_hears_unhandled_keys() {
+    let mut t = TestApp::new(component(unhandled_behind, ())).size(10, 3);
+    take_log();
+    t.press(KeyCode::Char(':'));
+    assert_eq!(take_log(), Vec::<String>::new());
+    shown().set(0);
+    t.frame();
+    t.press(KeyCode::Char(':'));
+    assert_eq!(take_log(), ["bar unhandled :"]);
+}

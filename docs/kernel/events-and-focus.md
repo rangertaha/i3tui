@@ -106,7 +106,17 @@ In the chrome's default INPUT mode, any other key goes to the innermost componen
 
 1. The focused component. In a form that's a Select's open list, then the field, then the Form, then a Stepper, then the Modal they're in.
 2. If it returns `Handled::No`, its parent, and up to the root.
-3. If nothing handled it, the keymaps modules registered (tiling, chrome).
+3. If nothing handled it, not even Tab, each container shown in the view with an `on_key_unhandled`, in tree order, until one takes it. It's for a key that belongs to the whole app wherever focus is, a footer's `:` to its command line say: a focused input still types it, as the input takes every character first.
+4. Then the keymaps modules registered (tiling, chrome).
+
+```rust
+Element::from(bar).on_key_unhandled(|key| match key.code {
+    KeyCode::Char(':') => { open_line.call(()); Handled::Yes }
+    _ => Handled::No,
+})
+```
+
+Behind an open modal no `on_key_unhandled` hears a key.
 
 Under all of that, a key first goes down from the root to the focused container through each `on_key_capture` on the way, before any `on_key` hears it. A window manager uses it for its own keys, so they win over a focused terminal or input that takes every key:
 
