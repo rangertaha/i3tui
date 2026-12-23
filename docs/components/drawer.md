@@ -48,6 +48,7 @@ It covers its share of its own area, not the screen: put it where the content it
 | `.passive(on)` | `bool` | `false` | takes neither the focus nor the clicks: the content keeps its keys and clicks, and closes it itself, as a List's levels do |
 | `.bare(on)` | `bool` | `false` | no frame nor title: what's in it draws its own |
 | `.outline(on)` | `bool` | `true` | off: no outline and no space inside it, so what's in it fills the panel to its edge |
+| `.seam(on)` | `bool` | `false` | without the outline, a line all the same where it meets the content: down the left of a drawer on the right, along the top of one at the bottom |
 | `.open(b)` | `bool` | `false` | slid in or not |
 | `.on_close(f)` | `impl Fn(CloseReason)` | none | `Esc`, a click outside it, or the focus leaving it |
 

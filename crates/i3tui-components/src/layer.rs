@@ -438,6 +438,94 @@ pub(crate) fn flat_panel(skin: &Skin, content: Element) -> Element {
         .into()
 }
 
+/// A panel with no outline but one line, on its `side`: where a drawer
+/// meets what it slides over. What's in it fills the rest.
+pub(crate) fn seamed_panel(skin: &Skin, side: Edge, content: Element) -> Element {
+    let edge = if skin.look.plain {
+        Style::new()
+    } else {
+        Style::new().bg(skin.shade()).fg(skin.glow())
+    };
+    Element::from(
+        Stack::new()
+            .child(i3tui_kernel::leaf(Seam {
+                panel: Panel {
+                    edge: None,
+                    ..Panel::new(skin, skin.shade())
+                },
+                side,
+                edge,
+            }))
+            .child(content),
+    )
+    .layout(Seamed(side))
+}
+
+/// The ground of a seamed panel, and its line.
+#[derive(Clone, PartialEq)]
+struct Seam {
+    panel: Panel,
+    side: Edge,
+    edge: Style,
+}
+
+impl Draw for Seam {
+    fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
+        self.panel.paint(c);
+        let area = c.area();
+        if area.is_empty() {
+            return;
+        }
+        let (right, bottom) = (area.width - 1, area.height - 1);
+        match self.side {
+            Edge::Left => (0..=bottom).for_each(|y| c.cell((0, y), "▏", self.edge)),
+            Edge::Right => (0..=bottom).for_each(|y| c.cell((right, y), "▕", self.edge)),
+            Edge::Top => (0..=right).for_each(|x| c.cell((x, 0), "▔", self.edge)),
+            Edge::Bottom => (0..=right).for_each(|x| c.cell((x, bottom), "▁", self.edge)),
+        }
+    }
+
+    fn measure(&self, limits: Limits) -> Size {
+        limits.min
+    }
+}
+
+/// A seamed panel's place: the ground over it all, what's in it off the
+/// line.
+#[derive(Clone, Copy, PartialEq)]
+struct Seamed(Edge);
+
+impl Layout for Seamed {
+    fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let inside = match self.0 {
+            Edge::Left => Rect {
+                x: area.x.saturating_add(1).min(area.right()),
+                width: area.width.saturating_sub(1),
+                ..area
+            },
+            Edge::Right => Rect {
+                width: area.width.saturating_sub(1),
+                ..area
+            },
+            Edge::Top => Rect {
+                y: area.y.saturating_add(1).min(area.bottom()),
+                height: area.height.saturating_sub(1),
+                ..area
+            },
+            Edge::Bottom => Rect {
+                height: area.height.saturating_sub(1),
+                ..area
+            },
+        };
+        out.push(area);
+        out.extend((1..children.len()).map(|_| inside));
+    }
+}
+
 /// Places a floating container's children: a backdrop over the area and
 /// the panel where its `Place` says.
 struct Float(Place);

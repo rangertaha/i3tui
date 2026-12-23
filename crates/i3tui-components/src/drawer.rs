@@ -32,6 +32,7 @@ struct Props {
     passive: bool,
     bare: bool,
     outline: bool,
+    seam: bool,
     on_close: Option<Callback<CloseReason>>,
     report: Reporter,
 }
@@ -56,6 +57,7 @@ impl Drawer {
                 passive: false,
                 bare: false,
                 outline: true,
+                seam: false,
                 on_close: None,
                 report: Reporter::default(),
             },
@@ -127,6 +129,15 @@ impl Drawer {
         self
     }
 
+    /// Without its outline, a line all the same where it meets what it
+    /// slides over: down the left of one on the right, along the top of
+    /// one at the bottom. None unless set.
+    #[must_use]
+    pub const fn seam(mut self, seam: bool) -> Self {
+        self.props.seam = seam;
+        self
+    }
+
     /// Pushes the content aside as it slides in, squeezing it into what's
     /// left of the area, instead of sliding over it. Over unless set.
     #[must_use]
@@ -190,7 +201,7 @@ mod imp {
 
     use super::{CloseReason, Props, share_of, shown};
     use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
-    use crate::layer::{Edge, flat_panel, panel};
+    use crate::layer::{Edge, flat_panel, panel, seamed_panel};
 
     use crate::rows::SLIDE;
 
@@ -294,6 +305,14 @@ mod imp {
                 framed
             } else if p.outline {
                 panel(&skin, skin.glow(), framed)
+            } else if p.seam {
+                let side = match p.edge {
+                    Edge::Left => Edge::Right,
+                    Edge::Right => Edge::Left,
+                    Edge::Top => Edge::Bottom,
+                    Edge::Bottom => Edge::Top,
+                };
+                seamed_panel(&skin, side, framed)
             } else {
                 flat_panel(&skin, framed)
             };

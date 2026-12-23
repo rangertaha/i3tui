@@ -104,6 +104,7 @@
 - `DataTable::on_position` and `StreamTable::on_position`: told the cursor's row, from 1, and how many rows there are, as either changes.
 - `StreamTable::nest_by` and `nest_count`: rows nest under the row their field names, folding with `Right` and `Left` on the first column, and a column shows how many are under each as a bar.
 - DataTable and StreamTable move as vim does: a count before a move (`5j`), `g g` and `G` to row n, `Ctrl-d`, `Ctrl-u`, `Ctrl-f`, `Ctrl-b` for half and whole pages, `H`, `M`, `L` to the top, middle and bottom in view, `w`, `b` a column on or back, `0` or `^` and `$` to the first and last columns.
+- `Drawer::seam(true)`: a drawer without its outline still gets a line where it meets the content.
 - `DataTable::bar(false)` hides its status line, as StreamTable's can, but for a search or filter being typed.
 - `Drawer::outline(false)`: no outline and no space inside it, what's in it filling the panel to its edge.
 - StreamTable sends `edge`, state `left`, for Left on its first column.

@@ -618,3 +618,24 @@ fn without_its_outline_its_body_fills_it() {
     assert_eq!(first.find("body"), Some(20), "{screen}");
     assert!(!screen.contains(['▔', '▁', '▏', '▕']), "{screen}");
 }
+
+#[test]
+fn a_seam_draws_a_line_where_it_meets_the_content() {
+    let drawer = Drawer::new(Text::new("body"))
+        .over(Text::new("under"))
+        .edge(Edge::Right)
+        .share(50)
+        .outline(false)
+        .seam(true)
+        .open(true);
+    let mut t = app(drawer, 40, 6);
+    t.advance(Duration::from_millis(400));
+    t.frame();
+    let screen = t.screen();
+    for line in screen.lines().take(6) {
+        assert_eq!(line.chars().nth(20), Some('▏'), "{screen}");
+    }
+    let first = screen.lines().next().unwrap_or_default();
+    assert_eq!(first.chars().position(|c| c == 'b'), Some(21), "{screen}");
+    assert!(!screen.contains(['▔', '▁', '▕']), "{screen}");
+}
