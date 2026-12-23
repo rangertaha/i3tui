@@ -1365,6 +1365,8 @@ mod imp {
         resort_now: bool,
         /// The last press, for a double click.
         pressed: Option<(u16, u16, Instant)>,
+        /// A heading held down, by key, and whether it's been dragged.
+        drag: Option<(String, bool)>,
         /// The first column's key, which a row's actions are titled by.
         first: Option<String>,
         parts: Parts,
@@ -1716,6 +1718,68 @@ mod imp {
             });
         }
 
+        /// The column at `x` along a row, by key.
+        fn column_at(&self, x: u16) -> Option<String> {
+            let own = &self.kept.borrow().own;
+            x.checked_sub(own.lead).and_then(|cx| {
+                own.laid
+                    .iter()
+                    .find(|(_, at, w)| cx >= *at && cx < at + w)
+                    .map(|(key, _, _)| key.clone())
+            })
+        }
+
+        /// A heading held down dragged or let go: dragged onto another, its
+        /// column moves there; let go where it was, it sorts. Else the
+        /// wheel's.
+        fn mouse(&self, mouse: &MouseEvent) -> Handled {
+            let held = self.kept.borrow().own.drag.clone();
+            let Some((key, moved)) = held else {
+                return self.wheel(mouse);
+            };
+            match mouse.kind {
+                MouseKind::Drag => {
+                    let over = mouse.hit.and_then(|at| self.column_at(at.local.0));
+                    if let Some(over) = over.filter(|over| *over != key) {
+                        self.move_to(&key, &over);
+                        self.kept.borrow_mut().own.drag = Some((key, true));
+                        self.redraw();
+                    }
+                    Handled::Yes
+                }
+                MouseKind::Up => {
+                    self.kept.borrow_mut().own.drag = None;
+                    if moved {
+                        let event = crate::rows::columns_event(&self.fed.borrow().model);
+                        self.emit(event);
+                    } else {
+                        self.kept.borrow_mut().own.col = Some(key);
+                        self.sort_col();
+                    }
+                    Handled::Yes
+                }
+                _ => self.wheel(mouse),
+            }
+        }
+
+        /// Moves column `key` to where `to` is.
+        fn move_to(&self, key: &str, to: &str) {
+            let mut fed = self.fed.borrow_mut();
+            let model = &mut fed.model;
+            let place = |model: &Model, k: &str| model.order().iter().position(|o| o == k);
+            let Some(target) = place(model, to) else {
+                return;
+            };
+            // A step at a time, as the menu moves one, to where `to` was.
+            for _ in 0..model.order().len() {
+                match place(model, key) {
+                    Some(from) if from > target => model.move_column(key, true),
+                    Some(from) if from < target => model.move_column(key, false),
+                    _ => break,
+                }
+            }
+        }
+
         fn click(&self, mouse: &MouseEvent) -> Handled {
             if mouse.kind != MouseKind::Down {
                 return Handled::No;
@@ -1723,22 +1787,13 @@ mod imp {
             let (Some(hit), Some(at)) = (crate::list::row_hit(mouse), mouse.hit) else {
                 return Handled::Yes;
             };
-            // The column it's in, by where it is along the row.
-            let col = {
-                let own = &self.kept.borrow().own;
-                at.local.0.checked_sub(own.lead).and_then(|cx| {
-                    own.laid
-                        .iter()
-                        .find(|(_, at, w)| cx >= *at && cx < at + w)
-                        .map(|(key, _, _)| key.clone())
-                })
-            };
+            let col = self.column_at(at.local.0);
             let crate::list::RowHit::Row(row) = hit else {
                 if mouse.button == MouseButton::Right {
                     self.open_menu();
                 } else if let Some(col) = col {
-                    self.kept.borrow_mut().own.col = Some(col);
-                    self.sort_col();
+                    // Sorts when let go here, moves the column if dragged.
+                    self.kept.borrow_mut().own.drag = Some((col, false));
                 }
                 return Handled::Yes;
             };
@@ -1838,6 +1893,8 @@ mod imp {
             let frame = use_rows(cx, &wiring, p.sort.as_ref(), Own::default);
             let (to_me, commands) = cx.use_stream::<serde_json::Value>(i3tui_kernel::Stream::new());
             if let Some(control) = &p.control {
+                // The code's sort first, so a view put back wins over it.
+                frame.kept.borrow_mut().sort_given(p.sort.as_ref());
                 let ctl = frame.ctl(None, None, p.multi);
                 for command in control.connect(to_me).iter().chain(&commands) {
                     ctl.command(command);
@@ -2340,7 +2397,7 @@ mod imp {
                 .typing(typing)
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
-                .on_mouse(move |mouse: &MouseEvent| wheel.wheel(mouse));
+                .on_mouse(move |mouse: &MouseEvent| wheel.mouse(mouse));
             let stack = Element::from(Stack::new().child(rows).child(panel).child(menu));
             let stack = with_badge(cx, stack, &fed_by, Some(p.border));
             if p.colours == Colours::BlueOrange {

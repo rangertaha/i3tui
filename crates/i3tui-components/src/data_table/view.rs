@@ -60,6 +60,10 @@ pub(crate) struct View {
     pub(crate) deleting: Option<String>,
     /// Where a selection started: it runs from here to the cursor.
     pub(crate) anchor: Option<(usize, usize)>,
+    /// The columns' keys in the order shown; empty, the code's order.
+    pub(crate) order: Vec<String>,
+    /// A heading held down: the column it's at now, and whether it moved.
+    pub(crate) drag: Option<(usize, bool)>,
 }
 
 /// The cells from the top left to the bottom right, as rows and columns.

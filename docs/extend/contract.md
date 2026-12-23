@@ -69,6 +69,7 @@ a string, a row's key, a date).
 | `on_cancel` | the user gave up (Esc in a form, a stepper) | nothing |
 | `on_error` | something it did failed | what went wrong |
 | `on_copy` | it put something on the clipboard | the text |
+| `on_layout` | its columns were moved or its sort changed, by the person | how they are now, to give back later |
 | `on_key` | a key it doesn't use itself | the key |
 | `on_event` | anything above, as one stream, for scripts and logs | the event |
 

@@ -101,6 +101,7 @@
 
 - StreamTable: a `TableControl` drives it from code (sort, hide a column, open the menu on a tab, go to a context, put a view back, list the programs feeding it on the Sources tab). The menu has an Alerts tab: the source's alerts newest first, Enter going to an alert's row. Picks and actions carry the row's `cells`, and actions their `name` and `intent`.
 - DataTable: a failed page no longer writes its error on every row; the reason goes on the status line once, or to the new `on_error`.
+- Tables: drag a heading onto another to move its column. DataTable says its columns' order and sort with `on_layout` and takes them back with `.layout(..)` (`TableLayout`, serde), so an app can keep them; a StreamTable says them with its `columns` and `sort` events and takes them back with a `TableControl`'s `view` command.
 - Apps run with `App::builder().run()` show the terminal's cursor where text is typed (a footer line, an input), as tiled apps already did.
 
 - `App::builder().keymap(..)`: an app's own remaps of components' keys, under its config's (`Keymap::with` puts one keymap over another), kept on `:reload`.

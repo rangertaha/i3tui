@@ -19,6 +19,41 @@ pub use rest::RestApi;
 pub use rest_source::RestSource;
 pub use source::{Changed, DataSource, MemorySource, Page, Query, Watch, Watchers};
 
+/// How a person left a table's columns: their order and the sort. Give
+/// it back with `.layout(..)` to show a table as it was, and keep what
+/// `on_layout` says, in memory or on disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TableLayout {
+    /// The columns' keys, left to right. A key the table doesn't have is
+    /// passed over, and a column left out goes after these.
+    pub order: Vec<String>,
+    /// The column sorted by, if any.
+    pub sort: Option<String>,
+    /// Whether that sort goes down.
+    pub descending: bool,
+}
+
+impl TableLayout {
+    fn of(view: &View) -> Self {
+        Self {
+            order: view.order.clone(),
+            sort: view.sort.as_ref().map(|(key, _)| key.clone()),
+            descending: matches!(view.sort, Some((_, Dir::Desc))),
+        }
+    }
+}
+
+/// `columns` in the order `order` gives.
+fn ordered(columns: &[Column], order: &[String]) -> Vec<Column> {
+    let mut out: Vec<Column> = order
+        .iter()
+        .filter_map(|key| columns.iter().find(|c| &c.key == key))
+        .cloned()
+        .collect();
+    out.extend(columns.iter().filter(|c| !order.contains(&c.key)).cloned());
+    out
+}
+
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -70,6 +105,8 @@ struct Props {
     on_select: Option<Callback<String>>,
     on_copy: Option<Callback<String>>,
     on_error: Option<Callback<Option<String>>>,
+    layout: Option<TableLayout>,
+    on_layout: Option<Callback<TableLayout>>,
     upper: bool,
     editable: bool,
 }
@@ -137,6 +174,8 @@ impl DataTable {
                 on_select: None,
                 on_copy: None,
                 on_error: None,
+                layout: None,
+                on_layout: None,
                 upper: true,
                 editable: false,
             },
@@ -196,6 +235,23 @@ impl DataTable {
     #[must_use]
     pub fn on_error(mut self, f: impl Fn(Option<String>) + 'static) -> Self {
         self.props.on_error = Some(Callback::new(f));
+        self
+    }
+
+    /// The columns' order and the sort to start with, as `on_layout` gave
+    /// them: the table as it was left. A sort given here wins over
+    /// `sorted_by`.
+    #[must_use]
+    pub fn layout(mut self, layout: TableLayout) -> Self {
+        self.props.layout = Some(layout);
+        self
+    }
+
+    /// Called when a heading is dragged to another place or the sort
+    /// changes, with the columns' order and the sort as they are now.
+    #[must_use]
+    pub fn on_layout(mut self, f: impl Fn(TableLayout) + 'static) -> Self {
+        self.props.on_layout = Some(Callback::new(f));
         self
     }
 
@@ -562,7 +618,8 @@ fn key_of(cache: &Cache, at: usize, field: &str) -> Option<String> {
 }
 
 /// What the mouse does: the wheel moves three rows, a click on a heading
-/// sorts by it, a click on a row puts the cursor on that cell.
+/// sorts by it, a heading dragged moves its column, a click on a row puts
+/// the cursor on that cell.
 fn on_mouse(
     view: State<View>,
     last: Option<usize>,
@@ -577,16 +634,46 @@ fn on_mouse(
         match mouse.kind {
             MouseKind::ScrollDown => now.row = clamp(now.row + 3),
             MouseKind::ScrollUp => now.row = now.row.saturating_sub(3),
-            MouseKind::Down => {
-                let y = mouse.y.saturating_sub(area.y);
-                let col = column_at(&widths, mouse.x.saturating_sub(area.x));
-                if y == 0 {
-                    let Some(key) = col.and_then(|n| keys.get(n)) else {
+            MouseKind::Drag => {
+                let Some((from, _)) = now.drag else {
+                    return Handled::No;
+                };
+                let Some(to) = column_at(&widths, mouse.x.saturating_sub(area.x)) else {
+                    return Handled::Yes;
+                };
+                if to != from && to < keys.len() {
+                    let mut order = keys.clone();
+                    let key = order.remove(from);
+                    order.insert(to, key);
+                    now.order = order;
+                    now.drag = Some((to, true));
+                    if now.col == from {
+                        now.col = to;
+                    }
+                }
+            }
+            MouseKind::Up => match now.drag.take() {
+                // Let go where it was: a click, which sorts.
+                Some((at, false)) => {
+                    let Some(key) = keys.get(at) else {
                         return Handled::No;
                     };
                     now.sort_by(key);
                     now.row = 0;
                     now.scroll.set(0);
+                }
+                Some(_) => {}
+                None => return Handled::No,
+            },
+            MouseKind::Down => {
+                let y = mouse.y.saturating_sub(area.y);
+                let col = column_at(&widths, mouse.x.saturating_sub(area.x));
+                if y == 0 {
+                    // Sorts if let go here, moves the column if dragged.
+                    let Some(at) = col.filter(|n| *n < keys.len()) else {
+                        return Handled::No;
+                    };
+                    now.drag = Some((at, false));
                 } else if usize::from(y) <= height {
                     now.row = clamp(now.scroll.top() + usize::from(y) - 1);
                     now.col = col.unwrap_or(now.col);
@@ -594,7 +681,7 @@ fn on_mouse(
                     return Handled::No;
                 }
             }
-            _ => return Handled::No,
+            MouseKind::Move => return Handled::No,
         }
         view.set(now);
         Handled::Yes
@@ -707,12 +794,61 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
 
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Element, Grid, History, Keys, Props, Saving, Skin, View,
-        Worker, editable_cell, grid_lines, heading, key_of, leaf, mark_edits, on_key, on_mouse,
-        on_paste, status, use_zone, widths,
+        Arrived, Cache, Component, Cx, Dir, Element, Grid, History, Keys, Props, Saving, Skin,
+        TableLayout, View, Worker, editable_cell, grid_lines, heading, key_of, leaf, mark_edits,
+        on_key, on_mouse, on_paste, ordered, status, use_zone, widths,
     };
 
     pub(super) struct DataTable;
+
+    /// `on_layout` told of the columns' order and sort when they changed
+    /// from what it was told last.
+    fn tell_layout(
+        told: &i3tui_kernel::Ref<TableLayout>,
+        view: &View,
+        on_layout: Option<&i3tui_kernel::Callback<TableLayout>>,
+    ) {
+        let now = TableLayout::of(view);
+        if *told.borrow() != now {
+            told.borrow_mut().clone_from(&now);
+            crate::base::fire(on_layout, now);
+        }
+    }
+
+    /// The view it starts with: the layout given, else the code's sort.
+    fn first_view(p: &Props) -> View {
+        match &p.layout {
+            Some(layout) => View {
+                sort: layout.sort.clone().map(|key| {
+                    let dir = if layout.descending {
+                        Dir::Desc
+                    } else {
+                        Dir::Asc
+                    };
+                    (key, dir)
+                }),
+                order: layout.order.clone(),
+                ..View::default()
+            },
+            None => View {
+                sort: p.sort.clone(),
+                ..View::default()
+            },
+        }
+    }
+
+    /// A source whose rows change by themselves says so, at most once a
+    /// frame however often: what's here when it did.
+    fn use_watch(cx: &mut Cx, p: &Props) -> Vec<()> {
+        let (said, changes) = cx.use_stream::<()>(i3tui_kernel::Stream::new());
+        cx.use_effect(p.source.clone(), move |source| {
+            let watch = source.0.watch(std::sync::Arc::new(move || {
+                let _ = said.send(());
+            }));
+            move || drop(watch)
+        });
+        changes
+    }
 
     /// The pages that came, into `cache`; a failure, or rows again after
     /// one, told to `on_error` once (`told` keeps what it was last told).
@@ -747,10 +883,8 @@ mod imp {
             let zone = use_zone(cx);
             let sender = cx.sender();
             let worker = cx.use_ref(|| Worker::start(std::sync::Arc::clone(&p.source.0), sender));
-            let view = cx.use_state(|| View {
-                sort: p.sort.clone(),
-                ..View::default()
-            });
+            let view = cx.use_state(|| first_view(p));
+            let told_layout = cx.use_ref(|| TableLayout::of(&view.get()));
             let cache = cx.use_ref(|| Cache::new(p.page, p.keep, view.get().query()));
             // A new source: its own thread, and every page again.
             let source_for = cx.use_ref(|| p.source.clone());
@@ -761,16 +895,16 @@ mod imp {
                 cache.borrow_mut().forget();
             }
             let mut v = view.get();
+            tell_layout(&told_layout, &v, p.on_layout.as_ref());
+            // The columns as dragged: everything below draws and edits in
+            // this order.
+            let in_order = Props {
+                columns: ordered(&p.columns, &v.order),
+                ..p.clone()
+            };
+            let p = &in_order;
             cache.borrow_mut().set_query(v.query());
-            // A source whose rows change by themselves says so, at most
-            // once a frame however often: the pages held come again.
-            let (said, changes) = cx.use_stream::<()>(i3tui_kernel::Stream::new());
-            cx.use_effect(p.source.clone(), move |source| {
-                let watch = source.0.watch(std::sync::Arc::new(move || {
-                    let _ = said.send(());
-                }));
-                move || drop(watch)
-            });
+            let changes = use_watch(cx, p);
             let _: Option<Arrived> = cx.use_posted();
             let (pages, answers) = worker.borrow().take();
             let told = cx.use_ref(|| None::<String>);

@@ -17,6 +17,7 @@ pub(crate) const EVENTS: &[&str] = &[
     "on_cancel",
     "on_error",
     "on_copy",
+    "on_layout",
     "on_key",
     "on_event",
 ];

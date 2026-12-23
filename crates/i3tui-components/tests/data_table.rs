@@ -10,7 +10,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use i3tui_components::{Column, DataSource, DataTable, Dir, MemorySource, Page, Query};
+use i3tui_components::{
+    Column, DataSource, DataTable, Dir, MemorySource, Page, Query, TableLayout,
+};
 use i3tui_kernel::KeyCode;
 use serde_json::{Map, Value, json};
 
@@ -982,4 +984,61 @@ fn rows_added_elsewhere_count_by_themselves() {
     assert!(source.insert(&json!({"name": "a new one", "n": 9})).is_ok());
     assert!(frames_until(&mut t, "row 1 of 4"), "{}", t.screen());
     assert!(t.screen().contains("a new one"), "{}", t.screen());
+}
+
+/// Sends a mouse `kind` at `(x, y)` and draws.
+fn mouse(t: &mut i3tui_kernel::testing::TestApp, kind: i3tui_kernel::MouseKind, x: u16, y: u16) {
+    let view = t.view();
+    t.kernel_mut().event(
+        view,
+        i3tui_kernel::Event::Mouse(i3tui_kernel::MouseEvent::new(kind, x, y)),
+    );
+    t.frame();
+}
+
+/// A heading dragged onto another moves its column there, and says the
+/// new layout; it doesn't sort.
+#[test]
+fn a_heading_dragged_moves_its_column() {
+    use i3tui_kernel::MouseKind;
+    let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::<TableLayout>::new()));
+    let seen = std::rc::Rc::clone(&told);
+    let table = DataTable::new(columns(), numbers(3)).on_layout(move |l| seen.borrow_mut().push(l));
+    let mut t = app(table, 40, 6);
+    assert!(frames_until(&mut t, "row 2"), "{}", t.screen());
+    let heads = t.screen().lines().next().unwrap_or_default().to_owned();
+    let x = |at: Option<usize>| u16::try_from(at.unwrap_or(0)).unwrap_or(0);
+    let name_x = x(heads.find("NAME"));
+    // The number column's heading is set right: its N.
+    let n_x = x(heads.rfind(" N").map(|i| i + 1));
+    mouse(&mut t, MouseKind::Down, name_x, 0);
+    mouse(&mut t, MouseKind::Drag, n_x, 0);
+    mouse(&mut t, MouseKind::Up, n_x, 0);
+    let heads = t.screen().lines().next().unwrap_or_default().to_owned();
+    assert!(
+        heads.find(" N").unwrap_or(99) < heads.find("NAME").unwrap_or(0),
+        "{heads}"
+    );
+    let last = told.borrow().last().cloned().unwrap_or_default();
+    assert_eq!(last.order, ["n", "name"]);
+    assert_eq!(last.sort, None, "a drag doesn't sort");
+}
+
+/// A layout given back shows the table as it was left.
+#[test]
+fn a_layout_given_back_shows_the_table_as_it_was() {
+    let layout = TableLayout {
+        order: vec!["n".into(), "name".into()],
+        sort: Some("n".into()),
+        descending: true,
+    };
+    let mut t = app(DataTable::new(columns(), numbers(3)).layout(layout), 40, 6);
+    assert!(frames_until(&mut t, "row 2"), "{}", t.screen());
+    let screen = t.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(
+        lines[0].find(" N").unwrap_or(99) < lines[0].find("NAME").unwrap_or(0),
+        "{screen}"
+    );
+    assert!(lines[1].contains("row 2"), "sorted down by n:\n{screen}");
 }

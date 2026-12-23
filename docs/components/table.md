@@ -915,7 +915,7 @@ These keys aren't built yet:
 
 ## Mouse
 
-Click a heading to sort by it, a row to move to it, a double click to pick it, and a group's line to open or close it. Right-click the headings for the menu and a row for its actions. The wheel scrolls.
+Click a heading to sort by it, or drag it onto another to move its column there (a `columns` event says the new order), a row to move to it, a double click to pick it, and a group's line to open or close it. Right-click the headings for the menu and a row for its actions. The wheel scrolls.
 
 ## Events
 

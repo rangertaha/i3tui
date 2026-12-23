@@ -312,6 +312,20 @@ Both are steps `Ctrl+Z` takes back: a deleted row comes back as it was, inserted
 | a click on a heading | sort by it: up, down, off |
 | a click on a row | the cursor to that cell |
 | the wheel | three rows |
+| a heading dragged onto another | moves its column there; let go where it was, it sorts |
+
+## Keeping its layout
+
+Drag a heading onto another to move its column there. `on_layout` says the columns' order and the sort as they are after each change, as a `TableLayout` (`order`, `sort`, `descending`, all serde). Give it back with `.layout(l)` and the table shows as it was left, after a tab switch or a restart:
+
+```rust
+# use i3tui::components::{Column, DataTable, MemorySource, TableLayout};
+# fn table(source: MemorySource, saved: TableLayout) -> DataTable {
+DataTable::new([Column::new("Name"), Column::number("N")], source)
+    .layout(saved)
+    .on_layout(|layout| println!("{}", serde_json::to_string(&layout).unwrap_or_default()))
+# }
+```
 
 ## Events
 
@@ -320,5 +334,6 @@ Both are steps `Ctrl+Z` takes back: a deleted row comes back as it was, inserted
 | `on_select` | `String` (the key) | Enter on a row |
 | `on_copy` | `String` (the text) | `y`, `Ctrl+C` or `Y` copied a cell or a row |
 | `on_error` | `Option<String>` (why) | the source failed to give rows, once however many pages failed, and `None` once it gives them again |
+| `on_layout` | `TableLayout` | a heading was dragged to another place, or the sort changed |
 
 A page the source fails to give shows as empty rows, and why goes on the status line once. With `on_error`, the table leaves the reason to the app, so several tables over one service can share one alert.

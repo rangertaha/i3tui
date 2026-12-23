@@ -140,8 +140,8 @@ pub use check::{Check, Radio, Switch};
 #[cfg(feature = "rest")]
 pub use data_table::RestSource;
 pub use data_table::{
-    Changed, DataSource, DataTable, LiveSource, MemorySource, Page, Query, RestApi, Watch,
-    Watchers, rest,
+    Changed, DataSource, DataTable, LiveSource, MemorySource, Page, Query, RestApi, TableLayout,
+    Watch, Watchers, rest,
 };
 pub use date_picker::{Date, DatePicker, DateTime, Day, Days, today};
 pub use dialog::{Answer, Dialog, DialogSize};

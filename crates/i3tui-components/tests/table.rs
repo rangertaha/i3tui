@@ -270,6 +270,7 @@ fn controlled(control: &i3tui_components::TableControl) -> i3tui_kernel::testing
         i3tui_components::Column::number("Price"),
     ])
     .rows(rows)
+    .sorted_by("name", i3tui_components::Dir::Asc)
     .headings(i3tui_components::Headings::Always)
     .control(control.clone());
     app(table, 60, 12)
@@ -479,4 +480,50 @@ fn picks_and_actions_say_the_rows_cells() {
         "{events:?}"
     );
     assert_eq!(action["cells"]["name"], "apple");
+}
+
+/// A heading dragged onto another moves its column there, with a
+/// `columns` event; a click on one still sorts.
+#[test]
+fn a_heading_dragged_moves_its_column() {
+    use i3tui_kernel::MouseKind;
+    let control = i3tui_components::TableControl::new();
+    let mut t = controlled(&control);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    let heads = |t: &i3tui_kernel::testing::TestApp| {
+        t.screen()
+            .lines()
+            .find(|l| l.contains("NAME"))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let y = u16::try_from(
+        t.screen()
+            .lines()
+            .position(|l| l.contains("NAME"))
+            .unwrap_or(0),
+    )
+    .unwrap_or(0);
+    let line = heads(&t);
+    let x = |at: Option<usize>| u16::try_from(at.unwrap_or(0)).unwrap_or(0);
+    let (name_x, price_x) = (x(line.find("NAME")), x(line.find("PRICE")));
+    for (kind, at) in [
+        (MouseKind::Down, name_x),
+        (MouseKind::Drag, price_x),
+        (MouseKind::Up, price_x),
+    ] {
+        let view = t.view();
+        t.kernel_mut().event(
+            view,
+            i3tui_kernel::Event::Mouse(i3tui_kernel::MouseEvent::new(kind, at, y)),
+        );
+        t.frame();
+    }
+    let line = heads(&t);
+    assert!(line.find("PRICE") < line.find("NAME"), "{line}");
+    assert_eq!(
+        names_in_order(&t, &NAMES),
+        ["apple", "berry", "cherry"],
+        "a drag doesn't sort"
+    );
 }
