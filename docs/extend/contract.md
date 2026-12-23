@@ -70,6 +70,8 @@ a string, a row's key, a date).
 | `on_error` | something it did failed | what went wrong |
 | `on_copy` | it put something on the clipboard | the text |
 | `on_layout` | its columns were moved or its sort changed, by the person | how they are now, to give back later |
+| `on_cursor` | a list's cursor came to a row, the first included | the row's key |
+| `on_position` | a list's cursor row or its number of rows changed | the row, from 1, and the total |
 | `on_key` | a key it doesn't use itself | the key |
 | `on_event` | anything above, as one stream, for scripts and logs | the event |
 

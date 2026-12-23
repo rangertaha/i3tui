@@ -386,6 +386,8 @@ struct Props {
     colours: Colours,
     resort: Resort,
     group: Option<String>,
+    nest: Option<String>,
+    nest_count: Option<String>,
     pin: usize,
     keep: Option<usize>,
     buffer: i3tui_kernel::Stream,
@@ -455,6 +457,8 @@ impl StreamTable {
                 colours: Colours::GreenUp,
                 resort: Resort::default(),
                 group: None,
+                nest: None,
+                nest_count: None,
                 pin: 0,
                 keep: None,
                 buffer: i3tui_kernel::Stream::default(),
@@ -626,6 +630,26 @@ impl StreamTable {
     #[must_use]
     pub fn group_by(mut self, key: &str) -> Self {
         self.props.group = Some(key.to_owned());
+        self
+    }
+
+    /// Puts each row under the row whose key its field `key` holds, as a
+    /// tree: a row with rows under it shows `▸` in its first column,
+    /// `Right` there opens it (`▾`), `Left` folds it, and `Left` on a row
+    /// under another goes up to it. Starts folded. A row whose field holds
+    /// no key that's here stands at the top. Not with [`Self::group_by`].
+    #[must_use]
+    pub fn nest_by(mut self, key: &str) -> Self {
+        self.props.nest = Some(key.to_owned());
+        self
+    }
+
+    /// Fills the column `key`, on each row with rows under it, with how
+    /// many there are, all the way down, as a bar beside the number: the
+    /// row with the most fills it. Only with [`Self::nest_by`].
+    #[must_use]
+    pub fn nest_count(mut self, key: &str) -> Self {
+        self.props.nest_count = Some(key.to_owned());
         self
     }
 
@@ -1341,6 +1365,194 @@ mod imp {
         }
     }
 
+    /// The rows as a tree: each under the row its field names, those
+    /// under a folded row left out. Built again when the order beneath
+    /// moved, a row opened or folded, or a row changed.
+    #[derive(Default)]
+    struct Nested {
+        /// What it was built from: the model's move count, the search's
+        /// version, the field, and the count of opens and folds.
+        built: Option<(u64, Option<u64>, String, u64)>,
+        /// The places beneath, in the order shown.
+        slots: Vec<usize>,
+        /// Each row's slot, by its place beneath; none under a folded row.
+        row_slot: Vec<Option<usize>>,
+        /// By place beneath: how deep, the row above, how many under it
+        /// all the way down, and whether it's open.
+        depth: Vec<usize>,
+        parent: Vec<Option<usize>>,
+        under: Vec<usize>,
+        open: Vec<bool>,
+        /// The most rows under any one row.
+        most: usize,
+        place_of: HashMap<String, usize>,
+    }
+
+    /// How deep a tree goes before the rest stand where they are.
+    const DEEPEST: usize = 16;
+
+    impl Nested {
+        /// Builds the tree again if it's out of date.
+        fn refresh(
+            &mut self,
+            model: &mut Model,
+            found: Option<&Found>,
+            field: &str,
+            unfolded: &HashSet<String>,
+            folds: u64,
+            touched: &Touched,
+        ) {
+            let built = (
+                model.moves(),
+                found.map(|f| f.version),
+                field.to_owned(),
+                folds,
+            );
+            let changed = match touched {
+                Touched::All => true,
+                Touched::Rows(keys) => !keys.is_empty(),
+            };
+            if self.built.as_ref() == Some(&built) && !changed {
+                return;
+            }
+            model.resort();
+            let model: &Model = model;
+            let base = match found {
+                Some(found) => Shown::Found(found),
+                None => Shown::All(model),
+            };
+            let len = base.len();
+            self.place_of.clear();
+            for p in 0..len {
+                if let Some(key) = base.key(p) {
+                    self.place_of.insert(key.to_owned(), p);
+                }
+            }
+            self.parent = (0..len)
+                .map(|p| {
+                    let row = base.key(p).and_then(|key| model.get(key))?;
+                    let named = field_text(value_at(row, &[field.to_owned()]), "");
+                    self.place_of.get(&named).copied().filter(|&q| q != p)
+                })
+                .collect();
+            let mut children: Vec<Vec<usize>> = vec![Vec::new(); len];
+            let mut roots = Vec::new();
+            for p in 0..len {
+                // A row that leads back to itself stands at the top.
+                let mut up = self.parent[p];
+                let mut steps = 0;
+                while let Some(q) = up {
+                    if q == p || steps > DEEPEST {
+                        self.parent[p] = None;
+                        break;
+                    }
+                    up = self.parent[q];
+                    steps += 1;
+                }
+                match self.parent[p] {
+                    Some(q) => children[q].push(p),
+                    None => roots.push(p),
+                }
+            }
+            self.depth = vec![0; len];
+            self.under = vec![0; len];
+            self.open = (0..len)
+                .map(|p| base.key(p).is_some_and(|key| unfolded.contains(key)))
+                .collect();
+            self.slots.clear();
+            self.row_slot = vec![None; len];
+            // Depth first, keeping the order beneath among brothers.
+            let mut stack: Vec<(usize, usize, bool)> =
+                roots.iter().rev().map(|&p| (p, 0, true)).collect();
+            while let Some((p, depth, shown)) = stack.pop() {
+                self.depth[p] = depth;
+                if shown {
+                    self.row_slot[p] = Some(self.slots.len());
+                    self.slots.push(p);
+                }
+                let opened = shown && self.open[p];
+                for &c in children[p].iter().rev() {
+                    stack.push((c, (depth + 1).min(DEEPEST), opened));
+                }
+            }
+            // How many under each, deepest first.
+            let mut by_depth: Vec<usize> = (0..len).collect();
+            by_depth.sort_by_key(|&p| std::cmp::Reverse(self.depth[p]));
+            for p in by_depth {
+                if let Some(q) = self.parent[p] {
+                    self.under[q] += self.under[p] + 1;
+                }
+            }
+            self.most = self.under.iter().copied().max().unwrap_or(0);
+            self.built = Some(built);
+        }
+
+        /// The row of `key`'s place beneath, if the tree has it.
+        fn place(&self, key: &str) -> Option<usize> {
+            self.place_of.get(key).copied()
+        }
+
+        /// The widest lead of the rows shown.
+        fn lead_room(&self) -> u16 {
+            let deepest = self.slots.iter().map(|&p| self.depth[p]).max().unwrap_or(0);
+            u16::try_from(2 + 2 * deepest).unwrap_or(u16::MAX)
+        }
+
+        /// The first cell's lead: its depth, and `▸`, `▾` or room for one.
+        fn lead(&self, key: &str) -> String {
+            let Some(p) = self.place(key) else {
+                return String::new();
+            };
+            let mark = match (self.under[p] > 0, self.open[p]) {
+                (false, _) => "  ",
+                (true, true) => "▾ ",
+                (true, false) => "▸ ",
+            };
+            format!("{}{mark}", "  ".repeat(self.depth[p]))
+        }
+
+        /// How many rows are under `key`'s, as a bar `w` cells wide with
+        /// the number after it; empty for a row with none.
+        fn count(&self, key: &str, w: u16) -> String {
+            let Some(p) = self.place(key) else {
+                return String::new();
+            };
+            let n = self.under[p];
+            if n == 0 {
+                return String::new();
+            }
+            let number = n.to_string();
+            let room = usize::from(w).saturating_sub(usize::from(width(&number).get()) + 1);
+            let filled = (n * room).div_ceil(self.most.max(1)).min(room);
+            format!(
+                "{}{} {number}",
+                "█".repeat(filled),
+                "░".repeat(room - filled)
+            )
+        }
+    }
+
+    /// The rows as a tree, read by place and by key.
+    struct InNest<'a> {
+        nested: &'a Nested,
+        base: Shown<'a>,
+    }
+
+    impl Order for InNest<'_> {
+        fn len(&self) -> usize {
+            self.nested.slots.len()
+        }
+
+        fn key(&self, place: usize) -> Option<&str> {
+            self.base.key(*self.nested.slots.get(place)?)
+        }
+
+        fn place(&self, key: &str) -> Option<usize> {
+            let p = self.base.place(key)?;
+            self.nested.row_slot.get(p).copied().flatten()
+        }
+    }
+
     /// What only a `StreamTable` keeps between frames.
     #[derive(Default)]
     struct Own {
@@ -1367,6 +1579,12 @@ mod imp {
         closed: HashSet<String>,
         opens: u64,
         grouped: Grouped,
+        /// The field rows nest by, the rows opened, and the count of
+        /// opens and folds.
+        nest: Option<String>,
+        unfolded: HashSet<String>,
+        folds: u64,
+        nested: Nested,
         widths: Widths,
         /// The sort last seen, and when the rows were last put in order.
         sort_seen: Option<(String, bool)>,
@@ -1507,6 +1725,11 @@ mod imp {
                     grouped: &self.grouped,
                     base,
                 })
+            } else if self.nest.is_some() && self.nested.built.is_some() {
+                Box::new(InNest {
+                    nested: &self.nested,
+                    base,
+                })
             } else {
                 Box::new(base)
             }
@@ -1576,6 +1799,12 @@ mod imp {
             match key.code {
                 KeyCode::Char('c') if key.mods == Mods::CTRL => {
                     self.copy();
+                    return Some(Handled::Yes);
+                }
+                KeyCode::Char('h') | KeyCode::Left if none && self.fold(false) => {
+                    return Some(Handled::Yes);
+                }
+                KeyCode::Char('l') | KeyCode::Right if none && self.fold(true) => {
                     return Some(Handled::Yes);
                 }
                 KeyCode::Char('h') | KeyCode::Left if none => {
@@ -1666,6 +1895,49 @@ mod imp {
             own.opens = own.opens.wrapping_add(1);
             drop(kept);
             self.redraw();
+        }
+
+        /// On the first column of a nested table, `Right` (`open`) opens
+        /// the cursor's row and `Left` folds it, or on a row with none
+        /// open under it goes up to the row it's under. False when it
+        /// does neither, for the key to do what it does elsewhere.
+        fn fold(&self, open: bool) -> bool {
+            let up = {
+                let mut kept = self.kept.borrow_mut();
+                let own_ok = kept.own.nest.is_some()
+                    && kept.own.nested.built.is_some()
+                    && kept.own.at_first_col();
+                let Some(key) = kept.win.cursor().map(ToOwned::to_owned).filter(|_| own_ok) else {
+                    return false;
+                };
+                let own = &mut kept.own;
+                let Some(p) = own.nested.place(&key) else {
+                    return false;
+                };
+                let has = own.nested.under[p] > 0;
+                let is_open = own.nested.open[p];
+                if open && has && !is_open {
+                    own.unfolded.insert(key);
+                    own.folds = own.folds.wrapping_add(1);
+                    None
+                } else if !open && has && is_open {
+                    own.unfolded.remove(&key);
+                    own.folds = own.folds.wrapping_add(1);
+                    None
+                } else if !open {
+                    match own.nested.parent[p].and_then(|q| own.nested.row_slot[q]) {
+                        Some(slot) => Some(slot),
+                        None => return false,
+                    }
+                } else {
+                    return false;
+                }
+            };
+            match up {
+                Some(slot) => self.go(slot),
+                None => self.redraw(),
+            }
+            true
         }
 
         /// `Ctrl+c`: the chosen rows, or the cursor's, as tab-separated
@@ -1983,6 +2255,17 @@ mod imp {
                     &touched,
                 );
             }
+            own.nest = p.nest.clone().filter(|_| p.group.is_none());
+            if let Some(field) = &own.nest {
+                own.nested.refresh(
+                    model,
+                    st.found.as_ref(),
+                    field,
+                    &own.unfolded,
+                    own.folds,
+                    &touched,
+                );
+            }
 
             // The columns shown, and how wide each wants to be.
             let shown: Vec<(String, String, bool, bool)> = model
@@ -2000,7 +2283,7 @@ mod imp {
             let paths: Vec<Vec<String>> = shown.iter().map(|c| vec![c.0.clone()]).collect();
             let widest = st.own.widths.of(model, &paths, &touched, &times);
             let spec = |key: &str| p.columns.iter().find(|c| c.key == key);
-            let wants: Vec<(u16, u8, bool)> = shown
+            let mut wants: Vec<(u16, u8, bool)> = shown
                 .iter()
                 .zip(&widest)
                 .map(|((key, name, _, trend), w)| {
@@ -2011,6 +2294,13 @@ mod imp {
                     }
                 })
                 .collect();
+            // A nested table's first column has room for its arrows too.
+            if st.own.nest.is_some()
+                && st.own.nested.built.is_some()
+                && let Some(first) = wants.first_mut()
+            {
+                first.0 = first.0.saturating_add(st.own.nested.lead_room());
+            }
 
             // Geometry.
             let border = match p.border {
@@ -2136,6 +2426,8 @@ mod imp {
                     .collect()
             };
             let chosen = skin.cursor();
+            let nested =
+                (st.own.nest.is_some() && st.own.nested.built.is_some()).then_some(&st.own.nested);
             let mut lines = Vec::with_capacity(height);
             for (line, key) in keys.iter().enumerate() {
                 let Some(key) = key else {
@@ -2230,10 +2522,19 @@ mod imp {
                             };
                             (glyph, style)
                         });
+                        let mut text = cell_text(ckey, row.cells.get(ckey), &times, "");
+                        if let Some(nested) = nested {
+                            if p.nest_count.as_deref() == Some(ckey.as_str()) {
+                                text = nested.count(&row.key, w);
+                            }
+                            if i == 0 {
+                                text.insert_str(0, &nested.lead(&row.key));
+                            }
+                        }
                         Cell {
                             x,
                             w,
-                            text: cell_text(ckey, row.cells.get(ckey), &times, ""),
+                            text,
                             right: *number,
                             style,
                             ground: cell_ground,

@@ -102,6 +102,7 @@
 - `HandOver`: a component asks for a program on the terminal, such as an editor, with `run(command, done)`. The app parks its key reader, leaves the screen to it, waits for it to end, takes the screen back and draws it afresh, then calls `done` with how it went.
 - `DataTable::on_cursor`: told the key of the row the cursor comes to, the first included.
 - `DataTable::on_position` and `StreamTable::on_position`: told the cursor's row, from 1, and how many rows there are, as either changes.
+- `StreamTable::nest_by` and `nest_count`: rows nest under the row their field names, folding with `Right` and `Left` on the first column, and a column shows how many are under each as a bar.
 - `Drawer::outline(false)`: no outline and no space inside it, what's in it filling the panel to its edge.
 - StreamTable sends `edge`, state `left`, for Left on its first column.
 - StreamTable: a `TableControl` drives it from code (sort, hide a column, open the menu on a tab, go to a context, put a view back, list the programs feeding it on the Sources tab). The menu has an Alerts tab: the source's alerts newest first, Enter going to an alert's row. Picks and actions carry the row's `cells`, and actions their `name` and `intent`.

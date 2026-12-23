@@ -594,3 +594,45 @@ fn left_on_the_first_column_says_so() {
         .cloned();
     assert_eq!(edge.unwrap_or_default()["state"], "left");
 }
+
+/// A nested table: each row under the row its field names, folded at
+/// first, `Right` on the first column opening it, `Left` on a row under
+/// it going up, `Left` again folding it, and the parent's count shown.
+#[test]
+fn a_nested_tables_rows_fold_under_their_parents() {
+    use i3tui_components::Column;
+    use i3tui_kernel::KeyCode;
+    let rows = [
+        json!({"key": "a", "name": "alpha", "parent": ""}),
+        json!({"key": "b", "name": "beta", "parent": "a"}),
+        json!({"key": "c", "name": "gamma", "parent": "b"}),
+        json!({"key": "d", "name": "delta", "parent": ""}),
+    ];
+    let table = StreamTable::new([
+        Column::new("Name").key("name"),
+        Column::new("Under").key("under").width(8),
+    ])
+    .rows(rows)
+    .nest_by("parent")
+    .nest_count("under");
+    let mut t = app(table, 40, 10);
+    assert!(frames_until(&mut t, "alpha"), "{}", t.screen());
+    let screen = t.screen();
+    assert!(screen.contains("▸ alpha"), "{screen}");
+    assert!(!screen.contains("beta"), "{screen}");
+    assert!(screen.contains(" 2"), "a count of all under it: {screen}");
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Right);
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("▾ alpha"), "{screen}");
+    assert!(screen.contains("▸ beta"), "{screen}");
+    assert!(!screen.contains("gamma"), "{screen}");
+    t.press(KeyCode::Char('j'));
+    t.press(KeyCode::Left);
+    t.press(KeyCode::Left);
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("▸ alpha"), "{screen}");
+    assert!(!screen.contains("beta"), "{screen}");
+}
