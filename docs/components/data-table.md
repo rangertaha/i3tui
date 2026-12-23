@@ -203,6 +203,7 @@ Two `DataTable`s over one `LiveSource`: forty prices, a few ticking every tenth 
 | `.on_position(f)` | `Fn(usize, usize)` | none | the cursor's row, from 1, and the total, as either changes, once the total is known |
 | `.editable(b)` | `bool` | `false` | cells edited in place, each saved to the source as you leave it (see [Editing](#editing)) |
 | `.upper_headings(b)` | `bool` | `true` | headings in upper case; `false` shows the columns' names as given |
+| `.bar(on)` | `bool` | `true` | the status line under the rows; off, it shows only while a search or filter is typed, a delete asked or a change refused |
 | `.autofocus(b)` | `bool` | `false` | take the focus when first shown, so its keys work without `Tab` first |
 
 Columns are a StreamTable's: text, `Column::number` (right-aligned, 10 wide) and `Column::time` (in the zone the config sets, 19 wide); a column given `.width(n)` keeps it, and the rest share what's left. Three more are for editing (see [Typed cells](#typed-cells)): `Column::check` (yes or no, shown `[x]` and `[ ]`), `Column::date` and `Column::pick(name, options)`.

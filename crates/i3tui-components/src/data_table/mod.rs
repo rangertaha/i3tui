@@ -110,6 +110,7 @@ struct Props {
     layout: Option<TableLayout>,
     on_layout: Option<Callback<TableLayout>>,
     upper: bool,
+    bar: bool,
     editable: bool,
 }
 
@@ -197,6 +198,7 @@ impl DataTable {
                 layout: None,
                 on_layout: None,
                 upper: true,
+                bar: true,
                 editable: false,
             },
             common: Common::default(),
@@ -310,6 +312,15 @@ impl DataTable {
         self
     }
 
+    /// The status line under the rows: where the cursor is, the search,
+    /// the filters. On by default; off, it still shows while a search or
+    /// a filter is typed, a delete is asked about or a change refused.
+    #[must_use]
+    pub fn bar(mut self, on: bool) -> Self {
+        self.props.bar = on;
+        self
+    }
+
     common_options!();
 }
 
@@ -391,7 +402,8 @@ struct Grid {
     right: Vec<bool>,
     heading: Line,
     lines: Vec<Line>,
-    status: (String, Style),
+    /// The status line, when it shows.
+    status: Option<(String, Style)>,
 }
 
 impl Grid {
@@ -446,11 +458,17 @@ impl Draw for Grid {
             return;
         }
         self.line(c, 0, &self.heading);
-        for (y, line) in (1..area.height.saturating_sub(1)).zip(&self.lines) {
+        let rows_end = if self.status.is_some() {
+            area.height.saturating_sub(1)
+        } else {
+            area.height
+        };
+        for (y, line) in (1..rows_end).zip(&self.lines) {
             self.line(c, y, line);
         }
-        let (text, style) = &self.status;
-        write(c, (0, area.height - 1), text, area.width, *style);
+        if let Some((text, style)) = &self.status {
+            write(c, (0, area.height - 1), text, area.width, *style);
+        }
     }
 }
 
@@ -882,6 +900,17 @@ mod imp {
         }
     }
 
+    /// Whether the status line shows (while it's asked for, or while a
+    /// search or filter is typed, a delete asked or a change refused),
+    /// and the rows left under the heading line in `tall` lines.
+    fn rows_room(p: &Props, v: &View, tall: u16) -> (bool, usize) {
+        let bar = p.bar || v.prompt.is_some() || v.deleting.is_some() || v.refused.is_some();
+        (
+            bar,
+            usize::from(tall.saturating_sub(1 + u16::from(bar))).max(1),
+        )
+    }
+
     /// The view it starts with: the layout given, else the code's sort.
     fn first_view(p: &Props) -> View {
         match &p.layout {
@@ -992,8 +1021,7 @@ mod imp {
             }
 
             let area = cx.use_area();
-            // A heading line and a status line around the rows.
-            let height = usize::from(area.height.saturating_sub(2)).max(1);
+            let (bar, height) = rows_room(p, &v, area.height);
             let total = cache.borrow().total();
             let last = total.map(|t| t.saturating_sub(1));
             v.row = last.map_or(v.row, |last| v.row.min(last));
@@ -1025,7 +1053,7 @@ mod imp {
                 right: p.columns.iter().map(|c| c.kind == "number").collect(),
                 heading: heading(&p.columns, &v, &skin, p.upper),
                 lines,
-                status: (said, skin.muted()),
+                status: bar.then(|| (said, skin.muted())),
             };
 
             let keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();

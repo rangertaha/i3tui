@@ -1106,3 +1106,15 @@ fn a_count_and_vim_motions_move_the_cursor() {
     t.frame();
     assert!(!t.screen().contains("row 1 of"), "{}", t.screen());
 }
+
+/// With its bar off, a table has no status line, until a search is typed.
+#[test]
+fn a_table_without_its_bar_shows_it_only_while_searching() {
+    let mut t = app(DataTable::new(columns(), numbers(50)).bar(false), 50, 8);
+    assert!(frames_until(&mut t, "row 0"), "{}", t.screen());
+    assert!(!t.screen().contains("row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('/'));
+    t.frame();
+    assert!(t.screen().contains("Enter searches"), "{}", t.screen());
+}
