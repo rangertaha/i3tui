@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use crate::base::{Common, Outline, Shrink, common_options, write, write_fit};
 use crate::card::Border;
 use crate::list::{Dir, HEADER, ROW};
-use crate::rows::{Changes, Feed, ListEvent, Taps, Writer, on_channel};
+use crate::rows::{Changes, Feed, ListEvent, TableControl, Taps, Writer, on_channel};
 use i3tui_kernel::KeyAction;
 use i3tui_text::cells::width;
 
@@ -397,6 +397,7 @@ struct Props {
     on_select: Option<Callback<String>>,
     on_pick: Option<Callback<String>>,
     on_choose: Option<Callback<Vec<String>>>,
+    control: Option<TableControl>,
 }
 
 impl StreamTable {
@@ -463,6 +464,7 @@ impl StreamTable {
                 on_select: None,
                 on_pick: None,
                 on_choose: None,
+                control: None,
             },
             actions: Vec::new(),
             channel: None,
@@ -686,6 +688,14 @@ impl StreamTable {
     #[must_use]
     pub fn channel(mut self, channel: Channel) -> Self {
         self.channel = Some(channel);
+        self
+    }
+
+    /// Commands from code, sent with `control.send(..)`: sort, hide a
+    /// column, open the menu, go to a row, put a view back.
+    #[must_use]
+    pub fn control(mut self, control: TableControl) -> Self {
+        self.props.control = Some(control);
         self
     }
 
@@ -1467,7 +1477,7 @@ mod imp {
     }
 
     impl Host for Own {
-        const TABS: &'static [Tab] = &[Tab::Columns, Tab::Sort, Tab::Sources];
+        const TABS: &'static [Tab] = &[Tab::Columns, Tab::Sort, Tab::Alerts, Tab::Sources];
 
         fn order<'a>(
             &'a self,
@@ -1516,16 +1526,7 @@ mod imp {
                     Some(earlier) => model.move_column(&key, earlier),
                     None => model.toggle_hidden(&key),
                 }
-                let hidden: Vec<&String> = model
-                    .order()
-                    .iter()
-                    .filter(|k| model.is_hidden(k))
-                    .collect();
-                ListEvent {
-                    event: "columns".to_owned(),
-                    values: Some(json!({ "order": model.order(), "hidden": hidden })),
-                    ..ListEvent::default()
-                }
+                crate::rows::columns_event(model)
             };
             ctl.emit(event);
         }
@@ -1835,6 +1836,13 @@ mod imp {
                 on_pick: p.on_pick.as_ref(),
             };
             let frame = use_rows(cx, &wiring, p.sort.as_ref(), Own::default);
+            let (to_me, commands) = cx.use_stream::<serde_json::Value>(i3tui_kernel::Stream::new());
+            if let Some(control) = &p.control {
+                let ctl = frame.ctl(None, None, p.multi);
+                for command in control.connect(to_me).iter().chain(&commands) {
+                    ctl.command(command);
+                }
+            }
             let fed_by = frame.feed.clone();
             let (area, focused, now) = (frame.area, frame.focus.shown(), frame.now);
 

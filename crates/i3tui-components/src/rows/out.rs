@@ -43,6 +43,15 @@ pub struct ListEvent {
     /// A toggle's new state, `on` or `off`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+    /// The row's cells by field, with a pick or an action on a row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cells: Option<Value>,
+    /// The action's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The FDC3 intent the action raised.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<String>,
 }
 
 /// A `StreamTable`'s events, the same as a List's.

@@ -276,7 +276,12 @@ pub(crate) struct Kept<H> {
     selected_given: Option<usize>,
     writer: Option<Writer>,
     /// A context heard on the channel, still to move the cursor to.
-    follow: Option<Value>,
+    pub(crate) follow: Option<Value>,
+    /// A row to move the cursor to, by key: an alert's.
+    pub(crate) go_to: Option<String>,
+    /// What the host adds to the menu's Sources tab.
+    pub(crate) notes: Vec<(String, String)>,
+    pub(crate) inputs: Vec<super::control::Input>,
     pub(crate) own: H,
 }
 
@@ -306,6 +311,9 @@ impl<H> Kept<H> {
             selected_given: None,
             writer: None,
             follow: None,
+            go_to: None,
+            notes: Vec::new(),
+            inputs: Vec::new(),
             own,
         }
     }
@@ -469,6 +477,7 @@ impl<H: Host> Ctl<H> {
                 event: "pick".to_owned(),
                 row: Some(row.key.clone()),
                 context: row.context.clone(),
+                cells: Some(cells_of(row)),
                 ..ListEvent::default()
             }
         };
@@ -653,7 +662,7 @@ impl<H: Host> Ctl<H> {
 
     /// Runs action `key` on `target`, with its form's `values`.
     fn run(&self, target: Target, does: &Does, key: char, values: Option<Value>) {
-        let (row, context, state) = {
+        let (row, context, state, cells) = {
             let fed = self.fed.borrow();
             let row = match &target {
                 Target::Row(row) | Target::Field { row, .. } => row,
@@ -667,7 +676,7 @@ impl<H: Host> Ctl<H> {
                 Does::Schema(action) => action.next_state(found),
                 _ => None,
             };
-            (row.clone(), found.context.clone(), state)
+            (row.clone(), found.context.clone(), state, cells_of(found))
         };
         let action = Some(key.to_string());
         let values = Some(values.unwrap_or_else(|| json!({})));
@@ -689,9 +698,9 @@ impl<H: Host> Ctl<H> {
                 }
             }
             Target::Row(_) => {
-                let intent = match does {
-                    Does::Schema(action) => action.intent.as_deref(),
-                    _ => None,
+                let (intent, name) = match does {
+                    Does::Schema(action) => (action.intent.as_deref(), Some(action.name.clone())),
+                    _ => (None, None),
                 };
                 let raised = context.clone().and_then(|c| Context::try_from(c).ok());
                 if let (Some(intent), Some(raised)) = (intent, raised) {
@@ -704,6 +713,9 @@ impl<H: Host> Ctl<H> {
                     action,
                     values,
                     context,
+                    cells: Some(cells),
+                    name,
+                    intent: intent.map(ToOwned::to_owned),
                     ..ListEvent::default()
                 }
             }
@@ -759,8 +771,12 @@ impl<H: Host> Ctl<H> {
         let act = {
             let fed = self.fed.borrow();
             let mut kept = self.kept.borrow_mut();
+            let extra = (kept.notes.len(), kept.inputs.len());
             match kept.menu.as_mut() {
-                Some(menu) => menu.key(key, &fed.model, in_path),
+                Some(menu) => {
+                    menu.extra = extra;
+                    menu.key(key, &fed.model, in_path)
+                }
                 None => return Handled::No,
             }
         };
@@ -769,9 +785,16 @@ impl<H: Host> Ctl<H> {
 
     /// A click on the menu's row `at`.
     fn menu_pick(&self, at: usize) {
-        let act = match self.kept.borrow_mut().menu.as_mut() {
-            Some(menu) => menu.pick(at),
-            None => return,
+        let act = {
+            let mut kept = self.kept.borrow_mut();
+            let extra = (kept.notes.len(), kept.inputs.len());
+            match kept.menu.as_mut() {
+                Some(menu) => {
+                    menu.extra = extra;
+                    menu.pick(at)
+                }
+                None => return,
+            }
         };
         self.menu_act(act);
     }
@@ -825,6 +848,22 @@ impl<H: Host> Ctl<H> {
                 self.close_menu();
                 return Handled::Yes;
             }
+            Act::Pick(Tab::Alerts, at) => {
+                let row = self
+                    .fed
+                    .borrow()
+                    .model
+                    .alerts
+                    .iter()
+                    .rev()
+                    .nth(at)
+                    .and_then(|alert| alert.row.clone());
+                if let Some(row) = row {
+                    self.kept.borrow_mut().go_to = Some(row);
+                    self.close_menu();
+                    return Handled::Yes;
+                }
+            }
             Act::Pick(Tab::Sort, at) => {
                 let field = fields(&self.fed.borrow().model).into_iter().nth(at);
                 if let Some((key, _)) = field {
@@ -837,6 +876,12 @@ impl<H: Host> Ctl<H> {
             Act::Pick(tab, at) => H::menu_row(self, tab, at, None),
             Act::Shift(tab, at, earlier) => H::menu_row(self, tab, at, Some(earlier)),
             Act::Export(format) => self.export(format),
+            Act::Input(at, edit) => self.emit(ListEvent {
+                event: "source".to_owned(),
+                value: Some(json!(at)),
+                state: edit.then(|| "edit".to_owned()),
+                ..ListEvent::default()
+            }),
         }
         self.redraw();
         Handled::Yes
@@ -1140,6 +1185,7 @@ pub(crate) fn settle<H: Host>(
             })
             .map(|row| row.key.clone())
     });
+    let follow = kept.go_to.take().or(follow);
     let order = kept.own.order(kept.found.as_ref(), model);
     // Taken only once there are rows to put the cursor on.
     if kept.selected_given != selected && order.len() > 0 {
@@ -1305,5 +1351,17 @@ pub(crate) fn facts<'a, H>(
         read: fed.read,
         skipped: &fed.skipped,
         clashes: &kept.clashes,
+        notes: &kept.notes,
+        inputs: &kept.inputs,
     }
+}
+
+/// `row`'s cells as one object, its fields by key.
+fn cells_of(row: &Row) -> Value {
+    Value::Object(
+        row.cells
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+    )
 }

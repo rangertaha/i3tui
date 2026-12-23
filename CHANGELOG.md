@@ -99,6 +99,10 @@
 
 ### Changes
 
+- StreamTable: a `TableControl` drives it from code (sort, hide a column, open the menu on a tab, go to a context, put a view back, list the programs feeding it on the Sources tab). The menu has an Alerts tab: the source's alerts newest first, Enter going to an alert's row. Picks and actions carry the row's `cells`, and actions their `name` and `intent`.
+- DataTable: a failed page no longer writes its error on every row; the reason goes on the status line once, or to the new `on_error`.
+- Apps run with `App::builder().run()` show the terminal's cursor where text is typed (a footer line, an input), as tiled apps already did.
+
 - `App::builder().keymap(..)`: an app's own remaps of components' keys, under its config's (`Keymap::with` puts one keymap over another), kept on `:reload`.
 - `.autofocus(true)` asks once the component has room, and in a Drawer once it has slid in, so a form opened in a drawer has its first field focused. It asked as it first rendered, before it had room, and the request went to the next focusable that had, or nowhere.
 - Drawer: slid away, it gives the focus back to what's under it, and opened again it no longer slides straight away for the focus leaving it.

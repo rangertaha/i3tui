@@ -4,6 +4,7 @@
 //! and out" part of docs/components/table.md.
 
 mod actions;
+mod control;
 mod engine;
 mod feed;
 mod levels;
@@ -14,6 +15,8 @@ mod pushed;
 mod window;
 
 pub(crate) use actions::{Actions, Does};
+pub use control::TableControl;
+pub(crate) use control::columns_event;
 pub(crate) use engine::{
     Ctl, Filter, Found, Host, Kept, Placed, Shown, Widths, Wiring, facts, find, on_channel,
     path_text, settle, shown_order, use_rows,

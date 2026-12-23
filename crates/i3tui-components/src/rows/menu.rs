@@ -34,21 +34,30 @@ pub(crate) enum Tab {
     Sort,
     /// How a List's rows look.
     View,
+    /// The source's alerts, newest first.
+    Alerts,
     Sources,
 }
 
 impl Tab {
-    const ALL: [Self; 4] = [Self::Columns, Self::Sort, Self::View, Self::Sources];
+    const ALL: [Self; 5] = [
+        Self::Columns,
+        Self::Sort,
+        Self::View,
+        Self::Alerts,
+        Self::Sources,
+    ];
 
     fn place(self) -> usize {
         Self::ALL.iter().position(|t| *t == self).unwrap_or(0)
     }
 
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Columns => "Columns",
             Self::Sort => "Sort",
             Self::View => "View",
+            Self::Alerts => "Alerts",
             Self::Sources => "Sources",
         }
     }
@@ -87,6 +96,9 @@ pub(crate) enum Act {
     Shift(Tab, usize, bool),
     /// An export row was picked.
     Export(Format),
+    /// Input `.0` on the Sources tab was picked, or asked to be edited
+    /// (`.1`, with `e`).
+    Input(usize, bool),
 }
 
 /// An open menu, kept between frames.
@@ -95,7 +107,7 @@ pub(crate) struct Menu {
     tabs: &'static [Tab],
     tab: Tab,
     /// Each tab's cursor, by its place in [`Tab::ALL`].
-    on: [usize; 4],
+    on: [usize; 5],
     /// What it opens beside, on screen.
     at: Rect,
     path: String,
@@ -106,6 +118,9 @@ pub(crate) struct Menu {
     typing: bool,
     /// Counts the asks for the Input's focus.
     ask: u64,
+    /// The notes and the inputs the Sources tab lists, as many as the
+    /// host gave.
+    pub(crate) extra: (usize, usize),
 }
 
 /// The fields a List can sort and show by: each column's key and name.
@@ -120,18 +135,27 @@ pub(crate) fn fields(model: &Model) -> Vec<(String, String)> {
 }
 
 impl Menu {
+    /// On tab `tab`, if it has it.
+    pub(crate) fn show_tab(&mut self, tab: Tab) {
+        if self.tabs.contains(&tab) {
+            self.tab = tab;
+            self.typing = false;
+        }
+    }
+
     /// A menu of `tabs`, open on the first, beside `at`.
     pub(crate) fn open(at: Rect, tabs: &'static [Tab]) -> Self {
         Self {
             tabs,
             tab: tabs.first().copied().unwrap_or(Tab::Sort),
-            on: [0; 4],
+            on: [0; 5],
             at,
             path: String::new(),
             format: Format::Csv,
             said: None,
             typing: false,
             ask: 0,
+            extra: (0, 0),
         }
     }
 
@@ -149,8 +173,25 @@ impl Menu {
             Tab::Columns => model.order().len(),
             Tab::Sort => fields(model).len() + 1,
             Tab::View => 3,
-            Tab::Sources => INFO + FORMATS.len(),
+            Tab::Alerts => model.alerts.len().max(1),
+            Tab::Sources => self.exports() + FORMATS.len(),
         }
+    }
+
+    /// Where the Sources tab's inputs start: after the notes and facts.
+    fn inputs(&self) -> usize {
+        self.extra.0 + INFO
+    }
+
+    /// Where the Sources tab's exports start.
+    fn exports(&self) -> usize {
+        self.inputs() + self.extra.1
+    }
+
+    /// The input row `at` is, on the Sources tab.
+    fn input_at(&self, at: usize) -> Option<usize> {
+        let n = at.checked_sub(self.inputs())?;
+        (self.tab == Tab::Sources && n < self.extra.1).then_some(n)
     }
 
     /// Moves to the next tab, or the one before, round the ends.
@@ -168,7 +209,7 @@ impl Menu {
     fn sync(&mut self) {
         let on = self.on[self.tab.place()];
         if self.tab == Tab::Sources
-            && let Some((format, _)) = on.checked_sub(INFO).and_then(|n| FORMATS.get(n))
+            && let Some((format, _)) = on.checked_sub(self.exports()).and_then(|n| FORMATS.get(n))
         {
             self.format = *format;
         }
@@ -240,6 +281,10 @@ impl Menu {
                 Act::Held
             }
             KeyCode::Enter if none => self.pick(self.on[self.tab.place()]),
+            KeyCode::Char('e') if none && self.input_at(self.on[self.tab.place()]).is_some() => {
+                let at = self.on[self.tab.place()];
+                self.input_at(at).map_or(Act::Held, |n| Act::Input(n, true))
+            }
             KeyCode::Char('p') if none && self.tab == Tab::Sources => {
                 self.typing = true;
                 self.ask += 1;
@@ -262,7 +307,10 @@ impl Menu {
         if self.tab != Tab::Sources {
             return Act::Pick(self.tab, at);
         }
-        match at.checked_sub(INFO).and_then(|n| FORMATS.get(n)) {
+        if let Some(n) = self.input_at(at) {
+            return Act::Input(n, false);
+        }
+        match at.checked_sub(self.exports()).and_then(|n| FORMATS.get(n)) {
             Some((format, _)) => Act::Export(*format),
             None => Act::Held,
         }
@@ -342,20 +390,26 @@ impl Menu {
             None => "none".to_owned(),
         };
         let (skipped, clashes) = (facts.skipped, facts.clashes);
-        let mut sources = vec![
+        let mut sources = facts.notes.to_vec();
+        sources.extend([
             ("Status".to_owned(), status(facts.feed).to_owned()),
             ("Lines read".to_owned(), facts.read.to_string()),
             ("Lines skipped".to_owned(), skipped.0.to_string()),
             ("Last skipped".to_owned(), reason(&skipped.1)),
             ("Actions left out".to_owned(), clashes.0.to_string()),
             ("Last left out".to_owned(), reason(&clashes.1)),
-        ];
+        ]);
+        sources.extend(facts.inputs.iter().map(|input| {
+            let mark = if input.live { "● " } else { "" };
+            (format!("{mark}{}", input.name), input.detail.clone())
+        }));
         sources.extend(
             FORMATS
                 .iter()
                 .map(|(_, name)| (format!("Export as {name}"), String::new())),
         );
 
+        let alerts = alert_rows(model);
         let name = FORMATS
             .iter()
             .find(|(f, _)| *f == self.format)
@@ -373,6 +427,7 @@ impl Menu {
                     Tab::View => {
                         Pane::new("How the rows look".to_owned(), facts.view.clone(), on(*tab))
                     }
+                    Tab::Alerts => Pane::new("Newest first".to_owned(), alerts.clone(), on(*tab)),
                     Tab::Sources => Pane::new("The source".to_owned(), sources.clone(), on(*tab)),
                 };
                 (*tab, pane)
@@ -404,6 +459,24 @@ pub(crate) struct Facts<'a> {
     /// Schema actions left out for a key the List keeps, and the last
     /// one's reason.
     pub(crate) clashes: &'a (u64, Option<String>),
+    /// Lines the host adds to the Sources tab, above the facts.
+    pub(crate) notes: &'a [(String, String)],
+    /// The programs feeding it, as the host lists them.
+    pub(crate) inputs: &'a [super::control::Input],
+}
+
+/// The Alerts tab's rows: newest first, or one saying there are none.
+fn alert_rows(model: &Model) -> Vec<(String, String)> {
+    let mut alerts: Vec<(String, String)> = model
+        .alerts
+        .iter()
+        .rev()
+        .map(|alert| (format!("{}  {}", alert.at, alert.text), alert.level.clone()))
+        .collect();
+    if alerts.is_empty() {
+        alerts.push(("No alerts".to_owned(), String::new()));
+    }
+    alerts
 }
 
 /// The word for a sort's way.

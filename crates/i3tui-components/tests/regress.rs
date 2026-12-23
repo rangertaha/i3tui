@@ -628,8 +628,10 @@ fn tab_reaches_the_menus_export_path() {
     let columns = t.screen();
     t.press(KeyCode::Tab);
     assert_eq!(t.screen(), columns);
-    t.press(KeyCode::Right);
-    t.press(KeyCode::Right);
+    // Columns, Sort, Alerts, then Sources.
+    for _ in 0..3 {
+        t.press(KeyCode::Right);
+    }
     t.press(KeyCode::Tab);
     let focus = t.focused().unwrap_or_default();
     assert!(focus.contains("Path/Stack/Input/Stack"), "{focus}");

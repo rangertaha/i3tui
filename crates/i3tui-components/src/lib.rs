@@ -190,8 +190,8 @@ pub use progress::{Gauge, Progress, State as GaugeState};
 pub use qr::Qr;
 pub use range::Range;
 pub use rows::{
-    Changes, Feed, FeedSender, FeedSource, FeedStream, Format, ListEvent, SourceFeed, TableEvent,
-    export, feed_channel,
+    Changes, Feed, FeedSender, FeedSource, FeedStream, Format, ListEvent, SourceFeed, TableControl,
+    TableEvent, export, feed_channel,
 };
 pub use runtime_ui::{QuitAsk, RuntimeUi};
 pub use select::{Matcher, Select, SelectValue};

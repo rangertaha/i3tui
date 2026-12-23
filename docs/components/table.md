@@ -174,10 +174,11 @@ Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w
 
 ## The menu
 
-`m`, or a right-click on the headings, opens the table's menu with three tabs. The arrows go from one to the next:
+`m`, or a right-click on the headings, opens the table's menu with four tabs. The arrows go from one to the next:
 
 - **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it. Each change goes out as a `columns` event.
 - **Sort**: each column, and the order the rows came in. `Enter` sorts by it, down, then up. Numbers sort by value, then text, case aside, with empty cells last either way, as [Numbers](index.md#numbers) says.
+- **Alerts**: the source's alerts, newest first, each with its time and level. `Enter` on one about a row closes the menu with the cursor on that row.
 - **Sources**: what's filling the table, how many lines came, and the last one skipped and why. Then the exports as csv, json and jsonl: `p` or `Tab` types the path, and `Enter` writes every row there, in sort order.
 
 ![table menu](../img/components/table-menu.svg)
@@ -199,7 +200,7 @@ Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w
 
 :::{admonition} Not built yet
 :class: planned
-An Alerts tab, the source's alerts newest first with `Enter` going to an alert's row, isn't built yet, and nor is keeping a table's column order, hidden columns and sort with the app's [persisted state](../kernel/persistence.md).
+Keeping a table's column order, hidden columns and sort with the app's [persisted state](../kernel/persistence.md).
 :::
 
 ## Finding
@@ -655,6 +656,34 @@ table.colours(Colours::BlueOrange)
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
+## Driving it from code
+
+A `TableControl` does by name what a person does with keys, so a host can drive a table: a pane's `:` commands, a view saved and put back, a context from somewhere else. Make one, give a clone to `.control(c)`, and send it commands from any thread. One sent before the table first draws waits for it.
+
+```rust
+# use i3tui::components::{Column, StreamTable, TableControl};
+# use serde_json::json;
+let control = TableControl::new();
+let table = StreamTable::new([Column::new("Ticker"), Column::number("Price")]).control(control.clone());
+control.send(json!({"sort": "price"}));
+control.send(json!({"inputs": [{"name": "quotes.py", "detail": "pid 4120", "live": true}]}));
+# let _ = table;
+```
+
+| command | does |
+|---------|------|
+| `{"sort": "price"}` | the next sort by the column: down, up, then off |
+| `{"hide": "price"}` | hides the column, or shows it again, with a `columns` event |
+| `{"menu": "alerts"}` | opens the menu on that tab: `columns`, `sort`, `alerts` or `sources` |
+| `{"go": context}` | the cursor to the row with that FDC3 context |
+| `{"view": {"order", "hidden", "sort"}}` | a view put back, as the `columns` and `sort` events gave it |
+| `{"notes": [["Feed", "imux stream -p 3 feed"]]}` | lines at the top of the Sources tab |
+| `{"inputs": [{"name", "detail", "live"}]}` | the programs feeding it, on the Sources tab, `●` before a live one |
+
+A column the table doesn't have is passed over. `Enter` on an input sends a `source` event with the input's place as `value`, and `e` sends the same with `state` `edit`, so the host can show that program or open its script.
+
+A pick and an action on a row carry the row's `cells` too, and an action its `name` and the `intent` it raised.
+
 ## Variants
 
 It takes no variant. Its colours are the colour code above, from the theme.
@@ -694,6 +723,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.keep_last(n)` | `usize` | every row | only the newest `n`, for a feed that runs on: the oldest go together once a sixteenth more have come |
 | `.multi(b)` | `bool` | `false` | rows can be chosen with `Space` |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
+| `.control(c)` | `TableControl` | none | commands from code, below |
 | `.channel(c)` | `Channel` | the app's | the FDC3 channel picked rows go out and contexts come in on |
 | `Column::new(name)` / `Column::number(name)` / `Column::time(name)` | `impl Into<String>` |  | text from the left; numbers right-aligned and sorted as numbers; times sorted by when |
 | `Column::key(k)` | `impl Into<String>` | the name in lower case | the field of each row it shows |

@@ -253,3 +253,230 @@ fn a_tables_search_finds_a_time_as_shown() {
     assert!(screen.contains("second"), "{screen}");
     assert!(!screen.contains("first"), "{screen}");
 }
+
+/// Three priced rows, driven by `control`, the headings always shown.
+fn controlled(control: &i3tui_components::TableControl) -> i3tui_kernel::testing::TestApp {
+    let rows = [
+        ("apple", 3, "AAPL"),
+        ("berry", 1, "BRY"),
+        ("cherry", 2, "CHR"),
+    ]
+    .map(|(name, price, ticker)| {
+        json!({"key": name, "name": name, "price": price,
+                   "context": {"type": "fdc3.instrument", "id": {"ticker": ticker}}})
+    });
+    let table = StreamTable::new([
+        i3tui_components::Column::new("Name"),
+        i3tui_components::Column::number("Price"),
+    ])
+    .rows(rows)
+    .headings(i3tui_components::Headings::Always)
+    .control(control.clone());
+    app(table, 60, 12)
+}
+
+const NAMES: [&str; 3] = ["apple", "berry", "cherry"];
+
+/// A sort sent by name goes down, then up, then back off.
+#[test]
+fn a_sort_sent_by_name_goes_down_up_then_off() {
+    let control = i3tui_components::TableControl::new();
+    let mut t = controlled(&control);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    control.send(json!({"sort": "price"}));
+    t.frame();
+    assert_eq!(names_in_order(&t, &NAMES), ["apple", "cherry", "berry"]);
+    control.send(json!({"sort": "price"}));
+    t.frame();
+    assert_eq!(names_in_order(&t, &NAMES), ["berry", "cherry", "apple"]);
+    control.send(json!({"sort": "price"}));
+    control.send(json!({"sort": "no such column"}));
+    t.frame();
+    assert_eq!(names_in_order(&t, &NAMES), ["apple", "berry", "cherry"]);
+}
+
+/// A column hidden by name goes, and comes back sent again; a view put
+/// back hides what it hid.
+#[test]
+fn a_column_hides_by_name_and_a_view_puts_it_back() {
+    let control = i3tui_components::TableControl::new();
+    control.send(json!({"view": {"order": ["price", "name"], "hidden": ["price"], "sort": {"column": "price", "up": true}}}));
+    let mut t = controlled(&control);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    assert!(!t.screen().contains("PRICE"), "{}", t.screen());
+    assert_eq!(names_in_order(&t, &NAMES), ["berry", "cherry", "apple"]);
+    control.send(json!({"hide": "price"}));
+    t.frame();
+    let screen = t.screen();
+    let heads = screen
+        .lines()
+        .find(|l| l.contains("NAME"))
+        .unwrap_or_default();
+    assert!(heads.find("PRICE") < heads.find("NAME"), "{screen}");
+}
+
+/// The menu opens on the tab named.
+#[test]
+fn the_menu_opens_on_the_tab_named() {
+    let control = i3tui_components::TableControl::new();
+    let mut t = controlled(&control);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    control.send(json!({"menu": "sources"}));
+    assert!(frames_until(&mut t, "Lines read"), "{}", t.screen());
+}
+
+/// A context sent moves the cursor to its row.
+#[test]
+fn a_context_sent_moves_the_cursor_to_its_row() {
+    let control = i3tui_components::TableControl::new();
+    let picked = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let seen = std::rc::Rc::clone(&picked);
+    let rows = [("apple", "AAPL"), ("berry", "BRY"), ("cherry", "CHR")].map(|(name, ticker)| {
+        json!({"key": name, "name": name, "context": {"type": "fdc3.instrument", "id": {"ticker": ticker}}})
+    });
+    let table = StreamTable::new([i3tui_components::Column::new("Name")])
+        .rows(rows)
+        .control(control.clone())
+        .on_select(move |key| seen.borrow_mut().push(key.to_owned()));
+    let mut t = app(table, 60, 12);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    control.send(json!({"go": {"type": "fdc3.instrument", "id": {"ticker": "CHR"}}}));
+    t.frame();
+    t.frame();
+    assert_eq!(picked.borrow().last().map(String::as_str), Some("cherry"));
+}
+
+/// The menu's Alerts tab lists the alerts newest first, and Enter on one
+/// goes to its row.
+#[test]
+fn the_alerts_tab_lists_alerts_and_goes_to_their_rows() {
+    let control = i3tui_components::TableControl::new();
+    let picked = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let seen = std::rc::Rc::clone(&picked);
+    let mut text = json!({"schema": {"columns": ["key", "name"]}}).to_string();
+    for name in NAMES {
+        text.push('\n');
+        text.push_str(&json!({"upsert": [{"key": name, "name": name}]}).to_string());
+    }
+    text.push('\n');
+    text.push_str(
+        &json!({"alert": {"level": "warn", "text": "cherry halted", "row": "cherry"}}).to_string(),
+    );
+    text.push('\n');
+    text.push_str(&json!({"alert": "feed slow"}).to_string());
+    text.push('\n');
+    let table = StreamTable::feed(Feed::json_lines(std::io::Cursor::new(text.into_bytes())))
+        .control(control.clone())
+        .on_select(move |key| seen.borrow_mut().push(key.to_owned()));
+    let mut t = app(table, 70, 14);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    control.send(json!({"menu": "alerts"}));
+    assert!(frames_until(&mut t, "cherry halted"), "{}", t.screen());
+    let screen = t.screen();
+    assert!(
+        screen.find("feed slow") < screen.find("cherry halted"),
+        "{screen}"
+    );
+    t.press(i3tui_kernel::KeyCode::Tab);
+    t.press(i3tui_kernel::KeyCode::Char('j'));
+    t.press(i3tui_kernel::KeyCode::Enter);
+    t.frame();
+    t.frame();
+    assert_eq!(
+        picked.borrow().last().map(String::as_str),
+        Some("cherry"),
+        "{}",
+        t.screen()
+    );
+}
+
+/// The Sources tab lists the host's notes and inputs; Enter on an input
+/// and `e` on it each send a `source` event.
+#[test]
+fn the_sources_tab_lists_inputs_and_tells_which_was_picked() {
+    let control = i3tui_components::TableControl::new();
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<serde_json::Value>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let table = StreamTable::new([i3tui_components::Column::new("Name")])
+        .rows(NAMES.map(|name| json!({"key": name, "name": name})))
+        .control(control.clone())
+        .on_event(move |e| {
+            seen.borrow_mut()
+                .push(serde_json::to_value(e).unwrap_or_default());
+        });
+    let mut t = app(table, 70, 22);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    control.send(json!({"notes": [["Feed", "imux stream -p 3 feed"]]}));
+    control.send(json!({"inputs": [{"name": "quotes.py", "detail": "pid 7", "live": true}, {"name": "news.sh", "detail": "pid 9"}]}));
+    control.send(json!({"menu": "sources"}));
+    assert!(frames_until(&mut t, "news.sh"), "{}", t.screen());
+    let screen = t.screen();
+    assert!(
+        screen.contains("imux stream -p 3 feed") && screen.contains("● quotes.py"),
+        "{screen}"
+    );
+    t.press(i3tui_kernel::KeyCode::Tab);
+    for _ in 0..8 {
+        t.press(i3tui_kernel::KeyCode::Char('j'));
+    }
+    t.press(i3tui_kernel::KeyCode::Char('e'));
+    t.press(i3tui_kernel::KeyCode::Enter);
+    t.frame();
+    let sources: Vec<_> = events
+        .borrow()
+        .iter()
+        .filter(|e| e["event"] == "source")
+        .cloned()
+        .collect();
+    assert_eq!(
+        sources,
+        [
+            json!({"event": "source", "value": 1, "state": "edit"}),
+            json!({"event": "source", "value": 1})
+        ],
+        "{}",
+        t.screen()
+    );
+}
+
+/// A pick and an action say the row's cells, and an action its name.
+#[test]
+fn picks_and_actions_say_the_rows_cells() {
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<serde_json::Value>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let table = StreamTable::new([i3tui_components::Column::new("Name")])
+        .rows([json!({"key": "a", "name": "apple"})])
+        .action(
+            'w',
+            i3tui_components::Action::new("Chart").intent("ViewChart"),
+        )
+        .on_event(move |e| {
+            seen.borrow_mut()
+                .push(serde_json::to_value(e).unwrap_or_default());
+        });
+    let mut t = app(table, 60, 12);
+    assert!(frames_until(&mut t, "apple"), "{}", t.screen());
+    t.press(i3tui_kernel::KeyCode::Tab);
+    t.press(i3tui_kernel::KeyCode::Enter);
+    t.press(i3tui_kernel::KeyCode::Char('a'));
+    t.press(i3tui_kernel::KeyCode::Char('w'));
+    t.frame();
+    let events = events.borrow();
+    let pick = events
+        .iter()
+        .find(|e| e["event"] == "pick")
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(pick["cells"]["name"], "apple", "{events:?}");
+    let action = events
+        .iter()
+        .find(|e| e["event"] == "action")
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(
+        (action["name"].clone(), action["intent"].clone()),
+        (json!("Chart"), json!("ViewChart")),
+        "{events:?}"
+    );
+    assert_eq!(action["cells"]["name"], "apple");
+}
