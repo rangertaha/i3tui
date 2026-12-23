@@ -1074,3 +1074,35 @@ fn a_layout_given_back_shows_the_table_as_it_was() {
     );
     assert!(lines[1].contains("row 2"), "sorted down by n:\n{screen}");
 }
+
+/// Vim motions: a count before `j`, `G` and `g g` to a row, a half page
+/// with `Ctrl-d`, and `H`, `L` to the top and bottom in view.
+#[test]
+fn a_count_and_vim_motions_move_the_cursor() {
+    let mut t = app(DataTable::new(columns(), numbers(50)), 50, 12);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for key in ['5', 'j'] {
+        t.press(KeyCode::Char(key));
+    }
+    t.frame();
+    assert!(t.screen().contains("row 6 of"), "{}", t.screen());
+    for key in ['2', '0', 'G'] {
+        t.press(KeyCode::Char(key));
+    }
+    t.frame();
+    assert!(t.screen().contains("row 20 of"), "{}", t.screen());
+    t.press(KeyCode::Char('g'));
+    t.press(KeyCode::Char('g'));
+    t.frame();
+    assert!(t.screen().contains("row 1 of"), "{}", t.screen());
+    t.press_with(KeyCode::Char('d'), i3tui_kernel::Mods::CTRL);
+    t.frame();
+    assert!(!t.screen().contains("row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Char('H'));
+    t.frame();
+    assert!(t.screen().contains("row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Char('L'));
+    t.frame();
+    assert!(!t.screen().contains("row 1 of"), "{}", t.screen());
+}

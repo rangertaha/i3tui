@@ -410,10 +410,21 @@ impl StreamTable {
         KeyAction::new("prev", &["k", "Up"], "the row above"),
         KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
         KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
-        KeyAction::new("page-down", &["PageDown"], "a page down"),
-        KeyAction::new("page-up", &["PageUp"], "a page up"),
-        KeyAction::new("first", &["Home", "g g"], "the first row"),
-        KeyAction::new("last", &["End", "G"], "the last row"),
+        KeyAction::new("page-down", &["PageDown", "Ctrl-f"], "a page down"),
+        KeyAction::new("page-up", &["PageUp", "Ctrl-b"], "a page up"),
+        KeyAction::new(
+            "first",
+            &["Home", "g g"],
+            "the first row, or row n after a count",
+        ),
+        KeyAction::new(
+            "last",
+            &["End", "G"],
+            "the last row, or row n after a count",
+        ),
+        KeyAction::new("top", &["H"], "the top row in view"),
+        KeyAction::new("middle", &["M"], "the middle row in view"),
+        KeyAction::new("bottom", &["L"], "the bottom row in view"),
         KeyAction::new("count", &["1-9"], "a count before a move"),
         KeyAction::new("search", &["/"], "search"),
         KeyAction::new("next-match", &["n"], "the next match, searching"),
@@ -421,8 +432,10 @@ impl StreamTable {
         KeyAction::new("clear", &["Esc"], "clear the search or the filter"),
         KeyAction::new("sort", &["s"], "the next sort"),
         KeyAction::new("resort", &["S"], "sort again now"),
-        KeyAction::new("left", &["h", "Left"], "the column before"),
-        KeyAction::new("right", &["l", "Right"], "the column after"),
+        KeyAction::new("left", &["h", "Left", "b"], "the column before"),
+        KeyAction::new("right", &["l", "Right", "w"], "the column after"),
+        KeyAction::new("first-col", &["0", "^"], "the first column"),
+        KeyAction::new("last-col", &["$"], "the last column"),
         KeyAction::new("copy", &["Ctrl-c"], "copy the cell"),
         KeyAction::new(
             "pick",
@@ -1817,8 +1830,19 @@ mod imp {
                     }
                     return own(&|own| own.step_col(false));
                 }
-                KeyCode::Char('l') | KeyCode::Right if none => {
+                KeyCode::Char('l' | 'w') | KeyCode::Right if none => {
                     return own(&|own| own.step_col(true));
+                }
+                KeyCode::Char('b') if none => return own(&|own| own.step_col(false)),
+                // A `0` after a count is part of it.
+                KeyCode::Char('0') if none && !counting => {
+                    return own(&|own| own.col = own.cols.first().cloned());
+                }
+                KeyCode::Char('^') if plain => {
+                    return own(&|own| own.col = own.cols.first().cloned());
+                }
+                KeyCode::Char('$') if plain => {
+                    return own(&|own| own.col = own.cols.last().cloned());
                 }
                 KeyCode::Char('S') if plain => return own(&|own| own.resort_now = true),
                 KeyCode::Char('m') if none && !menu => return Some(Handled::No),

@@ -64,6 +64,11 @@ impl Window {
         self.at
     }
 
+    /// The row on the first line, as last kept.
+    pub(crate) fn first_line(&self) -> usize {
+        usize::try_from(self.top.max(0)).unwrap_or(0)
+    }
+
     /// Moves the cursor to `place`. Gives the row's key if that's a
     /// different row.
     pub(crate) fn go(&mut self, order: &(impl Order + ?Sized), place: usize) -> Option<String> {

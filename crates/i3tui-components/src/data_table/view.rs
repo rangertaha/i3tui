@@ -64,7 +64,14 @@ pub(crate) struct View {
     pub(crate) order: Vec<String>,
     /// A heading held down: the column it's at now, and whether it moved.
     pub(crate) drag: Option<(usize, bool)>,
+    /// A count typed before a move, as in `5j`.
+    pub(crate) count: Option<usize>,
+    /// The first `g` of `g g` came.
+    pub(crate) g: bool,
 }
+
+/// The most a count before a move goes to.
+const MOST_COUNT: usize = 99_999;
 
 /// The cells from the top left to the bottom right, as rows and columns.
 pub(crate) type Range = ((usize, usize), (usize, usize));
@@ -260,13 +267,7 @@ impl View {
             return did;
         }
         if key.mods == Mods::CTRL {
-            return match key.code {
-                KeyCode::Char('c') => Did::Copy(Take::Cell),
-                KeyCode::Char('d') if facts.editable => Did::FillDown,
-                KeyCode::Char('z') => Did::Undo,
-                KeyCode::Char('y') => Did::Redo,
-                _ => Did::No,
-            };
+            return self.ctrl_key(key, facts);
         }
         if key.mods == Mods::CTRL | Mods::SHIFT && key.code == KeyCode::Char('Z') {
             return Did::Redo;
@@ -274,21 +275,56 @@ impl View {
         if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
             return Did::No;
         }
+        // A count before a move, `5j`; a lone `0` is the first column.
+        if let KeyCode::Char(d @ '0'..='9') = key.code
+            && key.mods.is_empty()
+            && (d != '0' || self.count.is_some())
+        {
+            let digit = usize::from(d as u8 - b'0');
+            self.count = Some((self.count.unwrap_or(0) * 10 + digit).min(MOST_COUNT));
+            return Did::Changed;
+        }
+        let count = self.count.take();
+        let g = key.code == KeyCode::Char('g') && key.mods.is_empty();
+        let gg = g && self.g;
+        self.g = g && !gg;
+        if self.g {
+            // The count waits for the second `g`.
+            self.count = count;
+            return Did::Changed;
+        }
         self.select(key);
         let row = self.row;
+        let times = count.unwrap_or(1);
         let cols = facts.columns.len();
         let clamp = |to: usize| facts.last.map_or(to, |last| to.min(last));
+        let top = self.scroll.top();
+        let page = facts.page.max(1);
         match key.code {
-            KeyCode::Down | KeyCode::Char('j') => self.row = clamp(row + 1),
-            KeyCode::Up | KeyCode::Char('k') => self.row = row.saturating_sub(1),
-            KeyCode::PageDown => self.row = clamp(row + facts.page),
-            KeyCode::PageUp => self.row = row.saturating_sub(facts.page),
-            KeyCode::Home | KeyCode::Char('g') => self.row = 0,
-            KeyCode::End | KeyCode::Char('G') => self.row = facts.last.unwrap_or(row),
-            KeyCode::Left | KeyCode::Char('h') => self.col = self.col.saturating_sub(1),
-            KeyCode::Right | KeyCode::Char('l') => {
-                self.col = (self.col + 1).min(cols.saturating_sub(1));
+            _ if gg => self.row = clamp(count.map_or(0, |c| c.saturating_sub(1))),
+            KeyCode::Down | KeyCode::Char('j') => self.row = clamp(row + times),
+            KeyCode::Up | KeyCode::Char('k') => self.row = row.saturating_sub(times),
+            KeyCode::PageDown => self.row = clamp(row + page * times),
+            KeyCode::PageUp => self.row = row.saturating_sub(page * times),
+            KeyCode::Home => self.row = 0,
+            KeyCode::End => self.row = facts.last.unwrap_or(row),
+            KeyCode::Char('G') => {
+                self.row = match count {
+                    Some(c) => clamp(c.saturating_sub(1)),
+                    None => facts.last.unwrap_or(row),
+                };
             }
+            KeyCode::Char('H') => self.row = clamp(top),
+            KeyCode::Char('M') => self.row = clamp(top + page / 2),
+            KeyCode::Char('L') => self.row = clamp(top + page - 1),
+            KeyCode::Left | KeyCode::Char('h' | 'b') => {
+                self.col = self.col.saturating_sub(times);
+            }
+            KeyCode::Right | KeyCode::Char('l' | 'w') => {
+                self.col = (self.col + times).min(cols.saturating_sub(1));
+            }
+            KeyCode::Char('0' | '^') => self.col = 0,
+            KeyCode::Char('$') => self.col = cols.saturating_sub(1),
             KeyCode::Char('s') => {
                 let Some(column) = facts.columns.get(self.col) else {
                     return Did::No;
@@ -312,6 +348,29 @@ impl View {
             KeyCode::Char('y') => return Did::Copy(Take::Cell),
             KeyCode::Char('Y') => return Did::Copy(Take::Row),
             KeyCode::Enter => return Did::Pick,
+            _ => return Did::No,
+        }
+        Did::Changed
+    }
+
+    /// A key with Ctrl: a copy, undo and redo, a fill down when it's
+    /// editable, and half and whole pages, `Ctrl-d`, `Ctrl-u`, `Ctrl-f`
+    /// and `Ctrl-b`, as many as a count says.
+    fn ctrl_key(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
+        let times = self.count.take().unwrap_or(1);
+        let half = (facts.page / 2).max(1) * times;
+        let page = facts.page.max(1) * times;
+        let clamp = |to: usize| facts.last.map_or(to, |last| to.min(last));
+        let row = self.row;
+        match key.code {
+            KeyCode::Char('c') => return Did::Copy(Take::Cell),
+            KeyCode::Char('d') if facts.editable => return Did::FillDown,
+            KeyCode::Char('z') => return Did::Undo,
+            KeyCode::Char('y') => return Did::Redo,
+            KeyCode::Char('d') => self.row = clamp(row + half),
+            KeyCode::Char('u') => self.row = row.saturating_sub(half),
+            KeyCode::Char('f') => self.row = clamp(row + page),
+            KeyCode::Char('b') => self.row = row.saturating_sub(page),
             _ => return Did::No,
         }
         Did::Changed

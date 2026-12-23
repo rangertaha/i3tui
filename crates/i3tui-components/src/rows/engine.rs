@@ -968,7 +968,10 @@ impl<H: Host> Ctl<H> {
         let (n, at) = self.here();
         let last = n.saturating_sub(1);
         let times = count.unwrap_or(1);
-        let page = self.kept.borrow().win.lines.max(1);
+        let (page, top) = {
+            let kept = self.kept.borrow();
+            (kept.win.lines.max(1), kept.win.first_line())
+        };
         let half = (page / 2).max(1);
         let to = match key.code {
             _ if gg => Some(count.map_or(0, |c| c.saturating_sub(1))),
@@ -977,6 +980,11 @@ impl<H: Host> Ctl<H> {
             KeyCode::Char('k') | KeyCode::Up if none => Some(at.saturating_sub(times)),
             KeyCode::Char('d') if ctrl => Some(at.saturating_add(half * times)),
             KeyCode::Char('u') if ctrl => Some(at.saturating_sub(half * times)),
+            KeyCode::Char('f') if ctrl => Some(at.saturating_add(page * times)),
+            KeyCode::Char('b') if ctrl => Some(at.saturating_sub(page * times)),
+            KeyCode::Char('H') if plain => Some(top),
+            KeyCode::Char('M') if plain => Some(top + page / 2),
+            KeyCode::Char('L') if plain => Some(top + page - 1),
             KeyCode::PageDown if none => Some(at.saturating_add(page * times)),
             KeyCode::PageUp if none => Some(at.saturating_sub(page * times)),
             KeyCode::Home if none => Some(0),

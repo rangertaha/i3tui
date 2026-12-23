@@ -241,12 +241,20 @@ The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the l
 |---|---|---|
 | `next` | `j`, `Down` | the row below |
 | `prev` | `k`, `Up` | the row above |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
-| `first` | `Home`, `g` | the first row |
-| `last` | `End`, `G` | the last row |
-| `left` | `h`, `Left` | the column before |
-| `right` | `l`, `Right` | the column after |
+| `half-down` | `Ctrl-d` | half a page down |
+| `half-up` | `Ctrl-u` | half a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
+| `first` | `Home`, `g g` | the first row, or row n after a count |
+| `last` | `End`, `G` | the last row, or row n after a count |
+| `top` | `H` | the top row in view |
+| `middle` | `M` | the middle row in view |
+| `bottom` | `L` | the bottom row in view |
+| `count` | `1-9` | a count before a move |
+| `left` | `h`, `Left`, `b` | the column before |
+| `right` | `l`, `Right`, `w` | the column after |
+| `first-col` | `0`, `^` | the first column |
+| `last-col` | `$` | the last column |
 | `sort` | `s` | sort by the column |
 | `search` | `/` | search |
 | `filter` | `f` | filter the column |

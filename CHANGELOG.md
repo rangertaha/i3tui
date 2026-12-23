@@ -103,6 +103,7 @@
 - `DataTable::on_cursor`: told the key of the row the cursor comes to, the first included.
 - `DataTable::on_position` and `StreamTable::on_position`: told the cursor's row, from 1, and how many rows there are, as either changes.
 - `StreamTable::nest_by` and `nest_count`: rows nest under the row their field names, folding with `Right` and `Left` on the first column, and a column shows how many are under each as a bar.
+- DataTable and StreamTable move as vim does: a count before a move (`5j`), `g g` and `G` to row n, `Ctrl-d`, `Ctrl-u`, `Ctrl-f`, `Ctrl-b` for half and whole pages, `H`, `M`, `L` to the top, middle and bottom in view, `w`, `b` a column on or back, `0` or `^` and `$` to the first and last columns.
 - `Drawer::outline(false)`: no outline and no space inside it, what's in it filling the panel to its edge.
 - StreamTable sends `edge`, state `left`, for Left on its first column.
 - StreamTable: a `TableControl` drives it from code (sort, hide a column, open the menu on a tab, go to a context, put a view back, list the programs feeding it on the Sources tab). The menu has an Alerts tab: the source's alerts newest first, Enter going to an alert's row. Picks and actions carry the row's `cells`, and actions their `name` and `intent`.

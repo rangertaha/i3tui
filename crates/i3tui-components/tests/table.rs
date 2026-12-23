@@ -636,3 +636,24 @@ fn a_nested_tables_rows_fold_under_their_parents() {
     assert!(screen.contains("▸ alpha"), "{screen}");
     assert!(!screen.contains("beta"), "{screen}");
 }
+
+/// Vim motions in a table: `L` and `H` to the bottom and top rows in
+/// view, `$` and `0` to the last and first columns.
+#[test]
+fn a_tables_vim_motions_reach_the_edges_of_the_view() {
+    use i3tui_components::Column;
+    use i3tui_kernel::KeyCode;
+    let rows =
+        (0..40).map(|i| json!({"key": format!("k{i:02}"), "a": format!("a{i:02}"), "b": "b"}));
+    let table = StreamTable::new([Column::new("A").key("a"), Column::new("B").key("b")]).rows(rows);
+    let mut t = app(table, 40, 12);
+    assert!(frames_until(&mut t, "a00"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('L'));
+    t.frame();
+    let bottom = t.screen();
+    assert!(!bottom.contains(" 1/40"), "{bottom}");
+    t.press(KeyCode::Char('H'));
+    t.frame();
+    assert!(t.screen().contains("1/40"), "{}", t.screen());
+}

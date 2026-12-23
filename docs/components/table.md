@@ -896,10 +896,13 @@ These keys aren't built yet:
 | `prev` | `k`, `Up` | the row above |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
-| `first` | `Home`, `g g` | the first row |
-| `last` | `End`, `G` | the last row |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
+| `first` | `Home`, `g g` | the first row, or row n after a count |
+| `last` | `End`, `G` | the last row, or row n after a count |
+| `top` | `H` | the top row in view |
+| `middle` | `M` | the middle row in view |
+| `bottom` | `L` | the bottom row in view |
 | `count` | `1-9` | a count before a move |
 | `search` | `/` | search |
 | `next-match` | `n` | the next match, searching |
@@ -907,8 +910,10 @@ These keys aren't built yet:
 | `clear` | `Esc` | clear the search or the filter |
 | `sort` | `s` | the next sort |
 | `resort` | `S` | sort again now |
-| `left` | `h`, `Left` | the column before |
-| `right` | `l`, `Right` | the column after |
+| `left` | `h`, `Left`, `b` | the column before |
+| `right` | `l`, `Right`, `w` | the column after |
+| `first-col` | `0`, `^` | the first column |
+| `last-col` | `$` | the last column |
 | `copy` | `Ctrl-c` | copy the cell |
 | `pick` | `Enter` | pick the row, fold a group, or sort by a heading |
 | `choose` | `Space` | tick the row, when several can be |
