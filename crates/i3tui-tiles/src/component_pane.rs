@@ -77,6 +77,8 @@ pub struct ComponentPane {
     clipboard: i3tui_kernel::Clipboard,
     /// The URLs its components follow, handed on as [`Outcome::Browse`].
     browser: i3tui_kernel::Browser,
+    /// Keys no component took, for the host to hand on.
+    unheard: Rc<RefCell<Vec<KeyEvent>>>,
 }
 
 impl ComponentPane {
@@ -89,6 +91,7 @@ impl ComponentPane {
         let notes = i3tui_components::PaneNotes::default();
         let clipboard = i3tui_kernel::Clipboard::new();
         let browser = i3tui_kernel::Browser::new();
+        let unheard = Rc::new(RefCell::new(Vec::new()));
         let root = component(
             themed,
             Themed {
@@ -97,6 +100,7 @@ impl ComponentPane {
                 notes: notes.clone(),
                 clipboard: clipboard.clone(),
                 browser: browser.clone(),
+                unheard: Rc::clone(&unheard),
             },
         );
         let viewport = Viewport::new(1, 1);
@@ -118,7 +122,16 @@ impl ComponentPane {
             notes,
             clipboard,
             browser,
+            unheard,
         }
+    }
+
+    /// The keys sent since last asked that no component took, Tab aside,
+    /// oldest first: a host hands them on, to the program behind the
+    /// pane say.
+    #[must_use]
+    pub fn take_unheard(&self) -> Vec<KeyEvent> {
+        std::mem::take(&mut *self.unheard.borrow_mut())
     }
 
     /// What a key or a click did: a copy its components asked for, a
@@ -420,6 +433,7 @@ struct Themed {
     notes: i3tui_components::PaneNotes,
     clipboard: i3tui_kernel::Clipboard,
     browser: i3tui_kernel::Browser,
+    unheard: Rc<RefCell<Vec<KeyEvent>>>,
 }
 
 impl PartialEq for Themed {
@@ -444,7 +458,18 @@ fn themed(cx: &mut Cx, props: &Themed) -> Element {
     let keys = Provider::new(HandedKeys).child(told);
     // The config's `timezone`, for every time the tree shows.
     let zoned = Provider::new(props.slot.zone.get()).child(keys);
-    Element::from(ThemeProvider::new(theme).child(zoned)).transparent()
+    // A key that gets up here no component took: kept for the host, and
+    // still not taken, so Tab moves the focus as ever.
+    let unheard = Rc::clone(&props.unheard);
+    Element::from(ThemeProvider::new(theme).child(zoned))
+        .transparent()
+        .on_key(move |key: &KeyEvent| {
+            let tab = matches!(key.code, KeyCode::Tab | KeyCode::BackTab);
+            if !tab {
+                unheard.borrow_mut().push(*key);
+            }
+            i3tui_kernel::Handled::No
+        })
 }
 
 /// The tiling theme as the kernel's: each role in the colour tiling draws
@@ -569,4 +594,37 @@ pub(crate) fn mouse_event(mouse: term::MouseEvent) -> Option<MouseEvent> {
         }
     }
     Some(event)
+}
+
+#[cfg(test)]
+mod tests {
+    use i3tui_kernel::{Event, KeyCode, KeyEvent, Mods};
+
+    use super::ComponentPane;
+
+    /// A key no component takes is kept for the host; one a component
+    /// takes, and Tab, are not.
+    #[test]
+    fn keys_no_component_takes_are_kept_for_the_host() {
+        let pressed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let seen = std::rc::Rc::clone(&pressed);
+        let button = i3tui_components::Button::new("Go")
+            .autofocus(true)
+            .on_press(move || seen.set(true));
+        let pane = ComponentPane::new("t", button);
+        let (view, mut screen) = (pane.view, pane.screen.borrow().clone());
+        pane.with_kernel(|kernel| {
+            kernel.resize(view, i3tui_kernel::Viewport::new(20, 3));
+            screen = ratatui::buffer::Buffer::empty(ratatui::layout::Rect::new(0, 0, 20, 3));
+            kernel.frame(view, &mut screen);
+            kernel.frame(view, &mut screen);
+        });
+        for code in [KeyCode::Char('z'), KeyCode::Enter, KeyCode::Tab] {
+            pane.send(Event::Key(KeyEvent::new(code, Mods::NONE)));
+        }
+        assert!(pressed.get(), "Enter pressed the button");
+        let codes: Vec<KeyCode> = pane.take_unheard().iter().map(|k| k.code).collect();
+        assert_eq!(codes, [KeyCode::Char('z')]);
+        assert_eq!(pane.take_unheard(), Vec::<KeyEvent>::new());
+    }
 }

@@ -61,6 +61,7 @@ Without `.volume(true)` the strip under the chart is gone and the price gets tha
 | `.title(s)` | `impl Into<String>` | none | its name, in its top line |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 | `.on_cursor(f)` | `Fn(Option<&Ohlc>)` | none | called as the cursor moves |
+| `.on_submit(f)` | `Fn(Ohlc)` | none | called with the candle `Enter` picks |
 | `Ohlc::new(time, open, high, low, close)` | `DateTime`, `f64` × 4 |  | one period, held as `Finite`; a `NaN` open or close is 0, a `NaN` high or low the higher or lower of the two |
 | `Ohlc::volume(v)` | `f64` | `0` | what traded in it; a `NaN` is none |
 
@@ -265,6 +266,9 @@ It shows as many of the newest candles as fit, one per two cells, so a wider scr
 | keys | does |
 |---|---|
 | `h`, `l` | the cursor to the candle before, after |
+| `g`, `Home` | the oldest candle |
+| `G`, `End`, `Esc` | the newest, following it again |
+| `Enter` | pick the candle under the cursor, or the newest |
 | `+`, `-` | zoom in, out |
 
 The cursor is held by its candle's time, so it stays on its candle as new ones come and the oldest drop off. If its candle goes, the cursor follows the newest again.
@@ -283,6 +287,9 @@ The cursor is held by its candle's time, so it stays on its candle as new ones c
 | `next` | `l`, `Right` | the bar after, or the newest |
 | `zoom-in` | `+`, `=` | wider bars |
 | `zoom-out` | `-` | narrower bars |
+| `first` | `g`, `Home` | the oldest bar |
+| `newest` | `G`, `End`, `Esc` | the newest bar, following it again |
+| `pick` | `Enter` | pick the bar under the cursor |
 <!-- /actions -->
 
 ## Events
@@ -290,6 +297,7 @@ The cursor is held by its candle's time, so it stays on its candle as new ones c
 | callback | gets | when |
 |---|---|---|
 | `on_cursor` | `Option<&Ohlc>` | the cursor moved |
+| `on_submit` | `Ohlc` | `Enter` picked a candle; `on_event` hears `submit` with its `time`, `open`, `high`, `low`, `close` and `volume` |
 
 ## FDC3
 

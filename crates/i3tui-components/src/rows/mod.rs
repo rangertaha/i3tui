@@ -10,6 +10,7 @@ mod levels;
 pub(crate) mod marks;
 mod menu;
 mod out;
+mod pushed;
 mod window;
 
 pub(crate) use actions::{Actions, Does};
@@ -27,4 +28,5 @@ pub(crate) use marks::{
 pub(crate) use menu::{Tab, fields, name_of, next_new_for, next_numbers, numbers_word};
 pub use out::{Changes, Format, ListEvent, TableEvent, export};
 pub(crate) use out::{Taps, Writer};
+pub use pushed::{FeedSender, FeedStream, feed_channel};
 pub(crate) use window::{Order, Window};

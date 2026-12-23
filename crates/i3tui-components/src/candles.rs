@@ -7,7 +7,7 @@ use chrono::NaiveDateTime;
 use i3tui_kernel::{Callback, Cx, Element, KeyAction, component, element};
 use i3tui_rows::num::Finite;
 
-use crate::base::{Common, common_options};
+use crate::base::{Common, Reporter, common_options};
 use crate::card::Border;
 use crate::rows::Feed;
 use crate::sourced::{Sourcing, number, time, use_fed_rows, with_badge};
@@ -85,6 +85,8 @@ struct Props {
     title: Option<String>,
     border: Border,
     on_cursor: Option<Callback<Option<Ohlc>>>,
+    on_submit: Option<Callback<Ohlc>>,
+    report: Reporter,
     /// Fed by a source, so its badge needs room.
     fed: bool,
 }
@@ -96,6 +98,13 @@ impl Candles {
         KeyAction::new("next", &["l", "Right"], "the bar after, or the newest"),
         KeyAction::new("zoom-in", &["+", "="], "wider bars"),
         KeyAction::new("zoom-out", &["-"], "narrower bars"),
+        KeyAction::new("first", &["g", "Home"], "the oldest bar"),
+        KeyAction::new(
+            "newest",
+            &["G", "End", "Esc"],
+            "the newest bar, following it again",
+        ),
+        KeyAction::new("pick", &["Enter"], "pick the bar under the cursor"),
     ];
 
     /// `bars`, oldest first. Only the newest 20,000 are kept.
@@ -109,6 +118,8 @@ impl Candles {
                 title: None,
                 border: Border::Auto,
                 on_cursor: None,
+                on_submit: None,
+                report: Reporter::default(),
                 fed: false,
             },
             fed: Fed::default(),
@@ -173,11 +184,20 @@ impl Candles {
         self
     }
 
+    /// Called with the bar under the cursor, or the newest, when Enter
+    /// picks it; `on_event` hears `submit` with it.
+    #[must_use]
+    pub fn on_submit(mut self, f: impl Fn(Ohlc) + 'static) -> Self {
+        self.props.on_submit = Some(Callback::new(f));
+        self
+    }
+
     common_options!();
 }
 
 impl From<Candles> for Element {
     fn from(mut candles: Candles) -> Self {
+        candles.props.report = candles.common.reporter();
         // Its id is the contract's, given with the other shared options.
         candles.fed.sourcing.id.clone_from(&candles.common.id);
         let el = if candles.fed.sourcing.on() {
@@ -416,6 +436,8 @@ mod imp {
 
             let bars = p.bars.clone();
             let on_cursor = p.on_cursor.clone();
+            let on_submit = p.on_submit.clone();
+            let sender = p.report.sender(cx);
             let on_key = move |key: &KeyEvent| {
                 if !key.mods.is_empty() {
                     return Handled::No;
@@ -442,6 +464,22 @@ mod imp {
                             fire(on_cursor.as_ref(), bars.get(to).copied());
                         }
                     }
+                    KeyCode::Char('g') | KeyCode::Home if !bars.is_empty() => {
+                        look.cursor = bars.first().map(|b| b.time);
+                        fire(on_cursor.as_ref(), bars.first().copied());
+                    }
+                    KeyCode::Char('G') | KeyCode::End | KeyCode::Esc if look.cursor.is_some() => {
+                        look.cursor = None;
+                        fire(on_cursor.as_ref(), None);
+                    }
+                    KeyCode::Enter => {
+                        let Some(bar) = at.and_then(|i| bars.get(i)).or_else(|| bars.last()) else {
+                            return Handled::No;
+                        };
+                        fire(on_submit.as_ref(), *bar);
+                        sender.send("submit", super::bar_json(bar));
+                        return Handled::Yes;
+                    }
                     KeyCode::Char('+' | '=') => look.step = (look.step + 1).min(4),
                     KeyCode::Char('-') => look.step = look.step.saturating_sub(1).max(1),
                     _ => return Handled::No,
@@ -452,4 +490,16 @@ mod imp {
             leaf(painted).focusable(true).on_key(on_key)
         }
     }
+}
+
+/// A bar as its `submit` event says it.
+fn bar_json(bar: &Ohlc) -> serde_json::Value {
+    serde_json::json!({
+        "time": bar.time.format("%Y-%m-%dT%H:%M:%S").to_string(),
+        "open": bar.open.get(),
+        "high": bar.high.get(),
+        "low": bar.low.get(),
+        "close": bar.close.get(),
+        "volume": bar.volume.get(),
+    })
 }

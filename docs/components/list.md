@@ -323,6 +323,16 @@ Make a `Feed` once and keep it, in state or a struct, and pass clones of it. Clo
 - The cursor stays on its row by key, wherever the row moves.
 - A line that doesn't read is skipped and counted in the menu's Sources tab, and the lines after it still count.
 
+To push changes from your own code, on any thread, `feed_channel()` gives a sender and the stream to feed: `send.send(json!({"upsert": [...]}))` never blocks, and the stream ends when the last sender is dropped.
+
+```rust
+# use i3tui::components::{Feed, List, feed_channel};
+# use serde_json::json;
+let (send, changes) = feed_channel();
+let list = List::feed(Feed::stream(changes));
+std::thread::spawn(move || send.send(json!({"rows": [{"key": "1", "title": "hello"}]})));
+```
+
 ### Out
 
 `.events_to(writer)` writes every event as a JSON line, the same as a Table's. `.on_event(f)` gets every event in the program, and the other [callbacks](#events) get the ones they're for. The menu exports every row, in sort order.

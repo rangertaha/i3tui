@@ -219,7 +219,6 @@ pub(crate) const NOT_YET: &[(&str, &[&str])] = &[
     (
         "events",
         &[
-            "candles.rs",
             "card.rs",
             "chart.rs",
             "check.rs",

@@ -189,7 +189,10 @@ pub use plot::Broadcast;
 pub use progress::{Gauge, Progress, State as GaugeState};
 pub use qr::Qr;
 pub use range::Range;
-pub use rows::{Changes, Feed, FeedSource, Format, ListEvent, SourceFeed, TableEvent, export};
+pub use rows::{
+    Changes, Feed, FeedSender, FeedSource, FeedStream, Format, ListEvent, SourceFeed, TableEvent,
+    export, feed_channel,
+};
 pub use runtime_ui::{QuitAsk, RuntimeUi};
 pub use select::{Matcher, Select, SelectValue};
 pub use sparks::Sparks;
