@@ -14,6 +14,9 @@ use super::source::{Page, Query};
 enum Slot {
     Loading,
     Loaded(Vec<Value>),
+    /// Rows the source has since changed: shown as they were, not
+    /// dimmed, until the page comes again. `true` once asked for.
+    Old(Vec<Value>, bool),
     Failed(String),
 }
 
@@ -112,6 +115,20 @@ impl Cache {
         };
     }
 
+    /// Fetches the pages held again, after the source said its rows
+    /// changed by themselves: each page stays as it was, not dimmed,
+    /// until its new rows are in, so a live feed doesn't flicker.
+    pub(crate) fn renew(&mut self) {
+        self.generation += 1;
+        self.pages
+            .retain(|_, slot| matches!(slot, Slot::Loaded(_) | Slot::Old(..)));
+        for slot in self.pages.values_mut() {
+            if let Slot::Loaded(rows) | Slot::Old(rows, _) = slot {
+                *slot = Slot::Old(std::mem::take(rows), false);
+            }
+        }
+    }
+
     /// Drops every page, to fetch them again: after the rows changed in
     /// the source.
     pub(crate) fn forget(&mut self) {
@@ -135,9 +152,17 @@ impl Cache {
         }
         let mut fetch = Vec::new();
         for index in from..=last {
-            if let std::collections::btree_map::Entry::Vacant(slot) = self.pages.entry(index) {
-                slot.insert(Slot::Loading);
-                fetch.push(index);
+            match self.pages.entry(index) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(Slot::Loading);
+                    fetch.push(index);
+                }
+                std::collections::btree_map::Entry::Occupied(mut slot) => {
+                    if let Slot::Old(_, asked @ false) = slot.get_mut() {
+                        *asked = true;
+                        fetch.push(index);
+                    }
+                }
             }
         }
         self.evict(from, last);
@@ -204,14 +229,17 @@ impl Cache {
         match self.pages.get(&(i / self.page)) {
             None | Some(Slot::Loading) => Row::Loading,
             Some(Slot::Failed(why)) => Row::Failed(why),
-            Some(Slot::Loaded(rows)) => rows.get(i % self.page).map_or(Row::Past, Row::Loaded),
+            Some(Slot::Loaded(rows) | Slot::Old(rows, _)) => {
+                rows.get(i % self.page).map_or(Row::Past, Row::Loaded)
+            }
         }
     }
 
     /// Puts `row` in place of row `i` while it's here, a change saved or
     /// taken back: whether it was.
     pub(crate) fn set_row(&mut self, i: usize, row: Value) -> bool {
-        let Some(Slot::Loaded(rows)) = self.pages.get_mut(&(i / self.page)) else {
+        let Some(Slot::Loaded(rows) | Slot::Old(rows, _)) = self.pages.get_mut(&(i / self.page))
+        else {
             return false;
         };
         let Some(at) = rows.get_mut(i % self.page) else {

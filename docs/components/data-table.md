@@ -61,6 +61,46 @@ An error is a short message: the table shows it in place of the rows that page w
 
 `RestSource` asks a REST service for them: see [Over HTTP](#over-http).
 
+## Live rows
+
+Rows that change by themselves, a feed's new prices or another table's edit, show without a key pressed. A source says its rows changed through `watch`: it calls what it's given, from any thread, until the `Watch` it gave back is dropped. The table then fetches the pages it holds again, at most once a frame however often it's told, and shows the old rows, not dimmed, until the new ones are in. A source of your own keeps its watchers in a `Watchers`:
+
+```rust
+# use i3tui::components::{Changed, DataSource, Page, Query, Watch, Watchers};
+# use serde_json::{Map, Value};
+struct Orders {
+    watchers: Watchers,
+}
+
+impl DataSource for Orders {
+    # fn query(&self, _: &Query) -> Result<Page, String> { Ok(Page::default()) }
+    # fn update(&self, _: &str, _: &Map<String, Value>) -> Result<Value, String> { Err("no".into()) }
+    # fn insert(&self, _: &Value) -> Result<Value, String> { Err("no".into()) }
+    # fn delete(&self, _: &str) -> Result<(), String> { Err("no".into()) }
+    // ...query, update, insert, delete...
+    fn watch(&self, changed: Changed) -> Option<Watch> {
+        Some(self.watchers.add(changed))
+    }
+}
+// and after each change: self.watchers.changed()
+```
+
+`MemorySource` does this, so two tables over one `MemorySource` each see the other's edits. Each keeps its own sort, filter and search: a source keeps the last eight orders asked for, so tables showing it different ways don't sort it again for each other.
+
+`LiveSource` holds rows fed as a [List](list.md) is fed, by the same messages: a `{"schema": ...}`, then `{"rows": [...]}`, `{"upsert": [...]}` and `{"remove": [...]}`, each given to `apply`. Its rows are the feed's, so editing, adding and deleting in the table are refused.
+
+```rust
+# use i3tui::components::{Column, DataTable, LiveSource};
+# use serde_json::json;
+let prices = LiveSource::new();
+prices.apply(&json!({"schema": {"columns": ["symbol", {"key": "last", "type": "number"}]}}))?;
+prices.apply(&json!({"upsert": [{"key": "AAPL", "symbol": "AAPL", "last": 188.77}]}))?;
+let table = DataTable::new([Column::new("Symbol"), Column::number("Last")], prices.clone());
+# Ok::<(), String>(())
+```
+
+`LiveSource::of(&runtime, "market")` gives the rows of a source of the runtime, a script, service or plug-in, shared: the first asked for reads its lines on a thread of its own, and every other component asking for the same name gets the same rows, so a feed shown in five places is read once. Sorting is done on each table's own thread, never the screen's. Once the last is dropped it reads on for five seconds, or what `.grace(...)` says, so a view closed and opened again finds its rows still there; after that it stops, and the next asked for starts again from the feed.
+
 ## Over HTTP
 
 `RestSource` is a source that asks a REST service, a request each call, on the table's own thread. It's behind the `rest` feature of `i3tui-components` (and of `i3tui`); `rest-tls` adds HTTPS.
@@ -135,6 +175,12 @@ i3tui_serve::serve("127.0.0.1:8080", rows)?;
 `DataTable` over a slow service: each answer takes 400 ms, as over a bad network. Rows show as `…` until their page is in; hold `j` or `PgDn` to run ahead of it. Sort with `s` and the rows you had stay, dimmed, until the new order comes.
 
 `make preview C=data_table E=slow`, or `make slow` in `crates/i3tui-components/examples/data_table/`.
+
+### live
+
+Two `DataTable`s over one `LiveSource`: forty prices, a few ticking every tenth of a second. The left shows them by symbol, the right by change, and both follow the feed by themselves; each keeps its own sort, search and filter. Tab moves between them.
+
+`make preview C=data_table E=live`, or `make live` in `crates/i3tui-components/examples/data_table/`.
 
 ### rest
 

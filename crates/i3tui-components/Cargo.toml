@@ -146,6 +146,10 @@ name = "data_table-slow"
 path = "examples/data_table/slow.rs"
 
 [[example]]
+name = "data_table-live"
+path = "examples/data_table/live.rs"
+
+[[example]]
 name = "data_table-rest"
 path = "examples/data_table/rest.rs"
 required-features = ["rest"]

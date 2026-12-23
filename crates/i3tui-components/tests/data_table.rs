@@ -930,3 +930,29 @@ fn a_date_cell_takes_only_a_date() {
         t.screen()
     );
 }
+
+/// A change made to the source elsewhere, by another table or by code,
+/// shows without a key pressed: the source says its rows changed.
+#[test]
+fn a_change_made_elsewhere_shows_by_itself() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    let mut changes = Map::new();
+    changes.insert("name".into(), json!("changed elsewhere"));
+    assert!(source.update("k2", &changes).is_ok());
+    assert!(frames_until(&mut t, "changed elsewhere"), "{}", t.screen());
+    // Shown as it came, not dimmed as a new order is.
+    assert!(t.screen().contains("row 1 of 20"), "{}", t.screen());
+}
+
+/// Rows added elsewhere count in the total by themselves.
+#[test]
+fn rows_added_elsewhere_count_by_themselves() {
+    let source = Arc::new(numbers(3));
+    let mut t = app(editable(&source), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of 3"), "{}", t.screen());
+    assert!(source.insert(&json!({"name": "a new one", "n": 9})).is_ok());
+    assert!(frames_until(&mut t, "row 1 of 4"), "{}", t.screen());
+    assert!(t.screen().contains("a new one"), "{}", t.screen());
+}

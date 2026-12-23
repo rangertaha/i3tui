@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::Finite;
 
@@ -166,7 +166,7 @@ impl From<u64> for Number {
 /// Text, with the number it reads as worked out once.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Text {
-    text: Rc<str>,
+    text: Arc<str>,
     number: Option<Number>,
 }
 
@@ -217,7 +217,7 @@ pub enum Value {
     /// A value that should have been a number and wasn't one (`NaN`, an
     /// infinity), kept as what it was for a message. Shown as
     /// [`crate::GAP`].
-    Bad(Rc<str>),
+    Bad(Arc<str>),
     /// Nothing.
     Empty,
 }

@@ -5,7 +5,8 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
-use std::sync::{Mutex, PoisonError};
+use std::fmt;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use serde_json::{Map, Value};
 
@@ -92,7 +93,122 @@ pub trait DataSource: Send + Sync + 'static {
     ///
     /// Why it can't be removed.
     fn delete(&self, key: &str) -> Result<(), String>;
+
+    /// Calls `changed`, from any thread, each time the rows change by
+    /// themselves: a feed's new rows, another table's edit. The calls
+    /// stop when the [`Watch`] given is dropped. A source whose rows
+    /// change only through the table gives `None`, as this does.
+    fn watch(&self, changed: Changed) -> Option<Watch> {
+        drop(changed);
+        None
+    }
 }
+
+/// What a source calls when its rows changed, from any thread.
+pub type Changed = Arc<dyn Fn() + Send + Sync>;
+
+/// A watch on a source's rows, from [`DataSource::watch`]: the calls
+/// stop when it's dropped.
+#[must_use = "the calls stop when it's dropped"]
+pub struct Watch(Option<Box<dyn FnOnce() + Send>>);
+
+impl Watch {
+    /// A watch that runs `stop` when it's dropped.
+    pub fn new(stop: impl FnOnce() + Send + 'static) -> Self {
+        Self(Some(Box::new(stop)))
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Some(stop) = self.0.take() {
+            stop();
+        }
+    }
+}
+
+impl fmt::Debug for Watch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Watch")
+    }
+}
+
+/// Who watches a source, for a source of your own: [`Watchers::add`]
+/// in its `watch`, [`Watchers::changed`] after each change.
+#[derive(Clone, Default)]
+pub struct Watchers(Arc<Mutex<Watching>>);
+
+#[derive(Default)]
+struct Watching {
+    next: u64,
+    all: Vec<(u64, Changed)>,
+}
+
+impl Watchers {
+    /// No one yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Calls `changed` on each change until the watch is dropped.
+    pub fn add(&self, changed: Changed) -> Watch {
+        let mut watching = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        watching.next += 1;
+        let id = watching.next;
+        watching.all.push((id, changed));
+        drop(watching);
+        let list: Weak<Mutex<Watching>> = Arc::downgrade(&self.0);
+        Watch::new(move || {
+            if let Some(list) = list.upgrade() {
+                let mut watching = list.lock().unwrap_or_else(PoisonError::into_inner);
+                watching.all.retain(|(at, _)| *at != id);
+            }
+        })
+    }
+
+    /// Says the rows changed, to each watcher.
+    pub fn changed(&self) {
+        // Called outside the lock, so a watcher may watch or stop.
+        let all: Vec<Changed> = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .all
+            .iter()
+            .map(|(_, changed)| Arc::clone(changed))
+            .collect();
+        for changed in all {
+            changed();
+        }
+    }
+
+    /// How many watch.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .all
+            .len()
+    }
+
+    /// Whether no one watches.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl fmt::Debug for Watchers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Watchers({})", self.len())
+    }
+}
+
+/// How many orders a source keeps at once: one for each table showing
+/// it its own way, the least lately asked for going first.
+const ORDERS: usize = 8;
 
 /// Rows kept in memory, sorted, filtered and searched as a service
 /// would: for tests, examples, and sets small enough to hold.
@@ -101,9 +217,10 @@ pub struct MemorySource {
     key: String,
     rows: Mutex<Vec<Value>>,
     next: Mutex<u64>,
-    /// The rows the last query found, ordered only as far as the pages
-    /// asked for so far. Dropped when the rows change.
-    found: Mutex<Option<Found>>,
+    /// The rows the last few queries found, each ordered only as far as
+    /// the pages asked for so far. Dropped when the rows change.
+    found: Mutex<Vec<Found>>,
+    watchers: Watchers,
 }
 
 impl MemorySource {
@@ -123,13 +240,19 @@ impl MemorySource {
             key: key.into(),
             rows: Mutex::new(rows),
             next: Mutex::new(next),
-            found: Mutex::new(None),
+            found: Mutex::new(Vec::new()),
+            watchers: Watchers::new(),
         }
     }
 
-    /// Forgets the last query's rows, after a change.
+    /// Forgets the queries' rows, after a change, and tells whoever
+    /// watches: another table showing the same rows.
     fn changed(&self) {
-        *self.found.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.found
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        self.watchers.changed();
     }
 
     fn key_of(&self, row: &Value) -> Option<String> {
@@ -152,7 +275,7 @@ fn text(value: &Value) -> String {
 /// A value as it sorts: numbers as numbers, the rest as text in lower
 /// case, worked out once a row rather than once a comparison.
 #[derive(Clone, Debug, PartialEq)]
-enum SortKey {
+pub(crate) enum SortKey {
     Number(f64),
     Text(String),
     Missing,
@@ -207,7 +330,7 @@ pub(crate) fn matches(row: &Value, query: &Query) -> bool {
 /// starts in `sorted`. A page then costs a partition or two, about one
 /// pass over the rows, not a sort of them all.
 #[derive(Debug)]
-struct Found {
+pub(crate) struct Found {
     query: Query,
     rows: Vec<(SortKey, usize)>,
     bounds: BTreeSet<usize>,
@@ -282,36 +405,47 @@ impl Found {
     }
 }
 
+/// The page of `rows` `query` asks for, from the orders `kept`: the
+/// query's own if it's there, made and put first if not.
+pub(crate) fn answer(rows: &[Value], kept: &mut Vec<Found>, query: &Query) -> Page {
+    let at = kept.iter().position(|f| f.query.same_rows(query));
+    let found = if let Some(at) = at {
+        kept.remove(at)
+    } else {
+        let found: Vec<(SortKey, usize)> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| matches(row, query))
+            .map(|(i, row)| {
+                let key = query
+                    .sort
+                    .as_ref()
+                    .map_or(SortKey::Missing, |(k, _)| SortKey::of(row.get(k)));
+                (key, i)
+            })
+            .collect();
+        Found::new(query.window(0, 0), found)
+    };
+    kept.insert(0, found);
+    kept.truncate(ORDERS);
+    let Some(found) = kept.first_mut() else {
+        return Page::default();
+    };
+    let total = found.rows.len();
+    let end = query.offset.saturating_add(query.limit);
+    let page = found
+        .window(query.offset, end)
+        .iter()
+        .filter_map(|(_, i)| rows.get(*i).cloned())
+        .collect();
+    Page { rows: page, total }
+}
+
 impl DataSource for MemorySource {
     fn query(&self, query: &Query) -> Result<Page, String> {
         let rows = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
         let mut kept = self.found.lock().unwrap_or_else(PoisonError::into_inner);
-        if !kept.as_ref().is_some_and(|f| f.query.same_rows(query)) {
-            let found: Vec<(SortKey, usize)> = rows
-                .iter()
-                .enumerate()
-                .filter(|(_, row)| matches(row, query))
-                .map(|(i, row)| {
-                    let key = query
-                        .sort
-                        .as_ref()
-                        .map_or(SortKey::Missing, |(k, _)| SortKey::of(row.get(k)));
-                    (key, i)
-                })
-                .collect();
-            *kept = Some(Found::new(query.window(0, 0), found));
-        }
-        let Some(found) = kept.as_mut() else {
-            return Ok(Page::default());
-        };
-        let total = found.rows.len();
-        let end = query.offset.saturating_add(query.limit);
-        let page = found
-            .window(query.offset, end)
-            .iter()
-            .filter_map(|(_, i)| rows.get(*i).cloned())
-            .collect();
-        Ok(Page { rows: page, total })
+        Ok(answer(&rows, &mut kept, query))
     }
 
     fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
@@ -368,6 +502,10 @@ impl DataSource for MemorySource {
         } else {
             Err(format!("no row {key}"))
         }
+    }
+
+    fn watch(&self, changed: Changed) -> Option<Watch> {
+        Some(self.watchers.add(changed))
     }
 }
 

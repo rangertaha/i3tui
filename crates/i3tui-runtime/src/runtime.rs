@@ -296,6 +296,14 @@ impl Runtime {
         }))
     }
 
+    /// A number for this runtime, the same for each of its clones and
+    /// for no other runtime while it lives: to key what's kept per
+    /// runtime.
+    #[must_use]
+    pub fn id(&self) -> usize {
+        Arc::as_ptr(&self.0) as usize
+    }
+
     /// The wire of the unit `name`, made the first time it's asked for.
     pub(crate) fn wire(&self, name: &str) -> Arc<Wire> {
         let mut wires = self.0.wires.lock().unwrap_or_else(PoisonError::into_inner);

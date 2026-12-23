@@ -5,6 +5,7 @@
 
 mod cache;
 mod edit;
+mod live;
 pub mod rest;
 #[cfg(feature = "rest")]
 mod rest_source;
@@ -12,10 +13,11 @@ mod source;
 mod view;
 mod worker;
 
+pub use live::LiveSource;
 pub use rest::RestApi;
 #[cfg(feature = "rest")]
 pub use rest_source::RestSource;
-pub use source::{DataSource, MemorySource, Page, Query};
+pub use source::{Changed, DataSource, MemorySource, Page, Query, Watch, Watchers};
 
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -720,6 +722,15 @@ mod imp {
             }
             let mut v = view.get();
             cache.borrow_mut().set_query(v.query());
+            // A source whose rows change by themselves says so, at most
+            // once a frame however often: the pages held come again.
+            let (said, changes) = cx.use_stream::<()>(i3tui_kernel::Stream::new());
+            cx.use_effect(p.source.clone(), move |source| {
+                let watch = source.0.watch(std::sync::Arc::new(move || {
+                    let _ = said.send(());
+                }));
+                move || drop(watch)
+            });
             let _: Option<Arrived> = cx.use_posted();
             let (pages, answers) = worker.borrow().take();
             for done in pages {
@@ -736,6 +747,9 @@ mod imp {
             };
             for answer in answers {
                 saving.settle(answer, &mut v);
+            }
+            if !changes.is_empty() {
+                cache.borrow_mut().renew();
             }
 
             let area = cx.use_area();
