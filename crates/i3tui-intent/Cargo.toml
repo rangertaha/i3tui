@@ -1,0 +1,25 @@
+[package]
+name = "i3tui-intent"
+description = "Which component a person will go to next in an i3tui app: transition matrices over component types, ids and keys, and a hidden Markov model of intent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/i3tui-intent"
+keywords = ["tui", "prediction", "markov", "hmm", "terminal"]
+categories = ["command-line-interface"]
+
+[dependencies]
+# The model and the focus records, as JSON.
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

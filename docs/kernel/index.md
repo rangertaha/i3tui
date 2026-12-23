@@ -18,5 +18,6 @@ views
 persistence
 large-data
 instrumentation
+intent
 testing
 ```

@@ -1,0 +1,18 @@
+{
+  "kind": {
+    "Navbar": { "DataTable": 6, "Table": 4, "Tree": 3, "Tabs": 2, "Input": 1 },
+    "Tabs": { "DataTable": 5, "Table": 4, "Form": 2, "Tree": 1 },
+    "DataTable": { "Drawer": 6, "Input": 2, "Navbar": 2, "Tabs": 1, "Menu": 1 },
+    "Table": { "Drawer": 5, "Input": 2, "Navbar": 2, "Tabs": 1, "Menu": 1 },
+    "Tree": { "DataTable": 4, "Table": 3, "Drawer": 2, "Navbar": 1 },
+    "Drawer": { "DataTable": 5, "Table": 4, "Form": 2, "Tabs": 2, "Textarea": 1 },
+    "Form": { "Input": 5, "Select": 2, "Textarea": 2, "Button": 2, "Drawer": 1 },
+    "Input": { "DataTable": 3, "Table": 3, "Input": 2, "Button": 2, "Select": 1 },
+    "Textarea": { "Button": 3, "Input": 2, "Textarea": 1, "Drawer": 1 },
+    "Select": { "Input": 3, "Button": 2, "Form": 1 },
+    "Button": { "DataTable": 3, "Table": 2, "Drawer": 2, "Form": 1 },
+    "Menu": { "DataTable": 3, "Table": 2, "Drawer": 2, "Modal": 1 },
+    "Modal": { "Button": 3, "Input": 2, "DataTable": 1 },
+    "Footer": { "DataTable": 3, "Table": 3, "Input": 2 }
+  }
+}

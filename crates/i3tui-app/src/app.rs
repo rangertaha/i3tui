@@ -50,6 +50,7 @@ pub struct Builder {
     modules: Vec<AddModule>,
     instrument: Option<Level>,
     metrics_file: Option<PathBuf>,
+    intent: Option<crate::Intent>,
     provides: Providers,
     config: Option<Lookup>,
     runtime: Runtime,
@@ -67,6 +68,7 @@ impl fmt::Debug for Builder {
             .field("modules", &self.modules.len())
             .field("instrument", &self.instrument)
             .field("metrics_file", &self.metrics_file)
+            .field("intent", &self.intent.is_some())
             .field("provides", &self.provides)
             .field("config", &self.config)
             .field("runtime", &self.runtime)
@@ -215,6 +217,14 @@ impl Builder {
         self
     }
 
+    /// Learns where the focus goes, component by component, and guesses
+    /// where it'll go next: see [`crate::Intent`].
+    #[must_use]
+    pub fn intent(mut self, intent: crate::Intent) -> Self {
+        self.intent = Some(intent);
+        self
+    }
+
     /// Runs the app until `q` or `Ctrl+C` that nothing focused takes, or a
     /// signal to end. The terminal is put back however it ends, a panic
     /// included.
@@ -328,6 +338,7 @@ impl Builder {
             .clipboard(clipboard)
             .browser(browser)
             .hand_over(hand_over)
+            .intent(self.intent)
             .export(self.metrics_file.as_deref())
             .map_err(Error::MetricsFile)
     }

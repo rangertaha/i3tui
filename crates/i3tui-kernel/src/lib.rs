@@ -75,7 +75,7 @@ pub use emit::{Coalesce, Emitter};
 pub use event::{
     Event, HandedKeys, Handled, KeyCode, KeyEvent, Mods, MouseButton, MouseEvent, MouseKind,
 };
-pub use focus::Focus;
+pub use focus::{Focus, FocusedComponent};
 pub use hand_over::{Asked, HandOver};
 pub use height_index::HeightIndex;
 pub use hooks::{Dispatch, Ref, State};

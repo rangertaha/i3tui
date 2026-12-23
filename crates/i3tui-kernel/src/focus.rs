@@ -664,7 +664,107 @@ impl Tree {
     }
 }
 
+/// A component as focus sees it: what type it is, the id the app gave
+/// it, its key, and its path in the tree.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FocusedComponent {
+    /// Its type, as its path names it: `DataTable`, `Tree`, `Input`.
+    pub kind: String,
+    /// The id given it with `.id(..)`, or the nearest one above it.
+    pub id: Option<String>,
+    /// Its key, or the nearest one above it.
+    pub key: Option<String>,
+    /// `root/Stack/DataTable#list`.
+    pub path: String,
+}
+
 impl Kernel {
+    /// The component the focus is on in `view`: the nearest one up from
+    /// the focus that names its keys (a table, not the rows it draws), or
+    /// with none, the nearest component; then the id and key nearest it
+    /// on the way up. `None` when nothing has focus.
+    #[must_use]
+    pub fn focused_component(&self, view: ViewId) -> Option<FocusedComponent> {
+        let focus = self.views.get(view)?.focus.node?;
+        let up = |from: NodeId| {
+            std::iter::successors(Some(from), |n| self.tree.get(*n).and_then(|n| n.parent))
+        };
+        let named = |n: &NodeId| {
+            let node = self.tree.get(*n)?;
+            match &node.kind {
+                crate::tree::NodeKind::Component { component, .. } => Some((
+                    *n,
+                    component.name().to_owned(),
+                    !component.keys().is_empty(),
+                )),
+                _ => None,
+            }
+        };
+        let (at, kind) = up(focus)
+            .filter_map(|n| named(&n))
+            .find(|(_, _, keys)| *keys)
+            .or_else(|| up(focus).find_map(|n| named(&n)))
+            .map(|(n, kind, _)| (n, kind))
+            .or_else(|| {
+                let segment = &*self.tree.get(focus)?.segment;
+                let kind = segment.split(['#', '[']).next().unwrap_or(segment);
+                Some((focus, kind.to_owned()))
+            })?;
+        let (mut id, mut key) = (None, None);
+        for n in up(at) {
+            let Some(node) = self.tree.get(n) else { break };
+            if id.is_none() {
+                id = node.keys_id.as_deref().map(str::to_owned);
+            }
+            if key.is_none() {
+                key = node.key.as_ref().map(ToString::to_string);
+            }
+            if id.is_some() && key.is_some() {
+                break;
+            }
+        }
+        Some(FocusedComponent {
+            kind,
+            id,
+            key,
+            path: self.tree.get(at)?.path.to_string(),
+        })
+    }
+
+    /// Moves the focus in `view` to the container at `path`, or the first
+    /// thing under it that takes focus. Whether it moved: nothing there
+    /// can take it, or it isn't shown.
+    pub fn focus_path(&mut self, view: ViewId, path: &str) -> bool {
+        let Some(root) = self.views.get(view).map(|v| v.root) else {
+            return false;
+        };
+        let Some(node) = self.tree.find(path) else {
+            return false;
+        };
+        let target = if self.tree.can_focus(root, node) {
+            Some(node)
+        } else {
+            self.tree
+                .focusables(root, node)
+                .into_iter()
+                .map(|(n, _)| n)
+                .find(|n| self.tree.can_focus(root, *n))
+        };
+        let Some(target) = target else {
+            return false;
+        };
+        self.set_focus(view, Some(target), true);
+        true
+    }
+
+    /// Where the container at `path` was last laid out, on the screen.
+    #[must_use]
+    pub fn rect_of(&self, path: &str) -> Option<ratatui_core::layout::Rect> {
+        let node = self.tree.find(path)?;
+        let rect = self.tree.get(node)?.rect;
+        (!rect.is_empty()).then_some(rect)
+    }
+
     /// The focused container's path in `view`, `None` when nothing has
     /// focus.
     #[must_use]

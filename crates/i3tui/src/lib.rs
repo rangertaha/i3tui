@@ -15,6 +15,7 @@
 pub use i3tui_app as app;
 pub use i3tui_app::{App, Error};
 pub use i3tui_config as config;
+pub use i3tui_intent as intent;
 pub use i3tui_kernel as kernel;
 pub use i3tui_link as link;
 pub use i3tui_num as num;

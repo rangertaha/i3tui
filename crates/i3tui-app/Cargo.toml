@@ -46,6 +46,10 @@ i3tui-link.workspace = true
 i3tui-components.workspace = true
 # What the kernel records, written as JSON lines to `metrics_file`.
 serde_json.workspace = true
+# Where the focus will go next, learnt as the app runs.
+i3tui-intent.workspace = true
+# The frame the guess is painted on.
+ratatui-core.workspace = true
 
 [dev-dependencies]
 # The checks every layer's tests share, run together by the stack's

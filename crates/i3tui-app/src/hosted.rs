@@ -42,6 +42,8 @@ pub(crate) struct Hosted {
     hand_over: i3tui_kernel::HandOver,
     /// Where what the kernel records is written, if anywhere.
     export: Option<crate::export::Export>,
+    /// Told where the focus is after each frame, and paints its guess.
+    intent: Option<crate::Intent>,
 }
 
 impl Hosted {
@@ -70,7 +72,14 @@ impl Hosted {
             browser: i3tui_kernel::Browser::new(),
             hand_over: i3tui_kernel::HandOver::new(),
             export: None,
+            intent: None,
         }
+    }
+
+    /// Telling `intent` where the focus is after each frame.
+    pub(crate) fn intent(mut self, intent: Option<crate::Intent>) -> Self {
+        self.intent = intent;
+        self
     }
 
     /// Writing what the kernel records to the file at `path`.
@@ -189,6 +198,29 @@ impl Turned for Hosted {
         if let Some(focus_to) = &self.focus_to {
             focus_to.focused(&self.kernel.focused_keys(self.view));
         }
+        if let Some(intent) = &self.intent {
+            if let Some(c) = self.kernel.focused_component(self.view) {
+                intent.focus(i3tui_intent::Component {
+                    kind: c.kind,
+                    id: c.id,
+                    key: c.key,
+                    path: c.path,
+                });
+            }
+            let kernel = &self.kernel;
+            let go = intent.after_frame(|path| {
+                kernel
+                    .keys_at(path)
+                    .into_iter()
+                    .map(|k| (k.keys.join(", "), k.does.to_owned()))
+                    .collect()
+            });
+            intent.paint(frame.buffer_mut(), |path| kernel.rect_of(path));
+            if let Some(path) = go {
+                // Drawn on the next frame, which this asks for.
+                self.kernel.focus_path(self.view, &path);
+            }
+        }
     }
 
     fn take_clipboard(&mut self) -> Option<String> {
@@ -239,6 +271,9 @@ impl Turned for Hosted {
     /// The one way out for units: a quit, a signal, the terminal gone or
     /// a panic all come here, and nobody is asked.
     fn save(&mut self) {
+        if let Some(intent) = &self.intent {
+            intent.save();
+        }
         self.export_now(Instant::now(), true);
         self.runtime.stop_all();
     }

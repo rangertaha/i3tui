@@ -171,10 +171,34 @@ impl From<Menu> for Element {
     }
 }
 
+impl MenuItem {
+    /// It opens another menu.
+    pub(crate) const fn opens_more(&self) -> bool {
+        self.more
+    }
+
+    /// The cells it takes in a menu: label, key and room.
+    pub(crate) fn width(&self) -> usize {
+        let more = if self.more {
+            1
+        } else {
+            usize::from(i3tui_text::cells::width(&self.hint).get())
+        };
+        usize::from(i3tui_text::cells::width(&self.label).get()) + more + 3
+    }
+
+    /// It can be picked: it isn't dimmed.
+    pub(crate) fn pickable(&self) -> bool {
+        self.state != State::Dimmed
+    }
+}
+
+pub(crate) use imp::{Looks, Rows};
+
 /// Each item's underlined letter: its first not taken by one before it,
 /// nor one of the keys that move (`h` `j` `k` `l`), by its place among
 /// the label's characters.
-fn letters(items: &[MenuItem]) -> Vec<Option<(usize, char)>> {
+pub(crate) fn letters(items: &[MenuItem]) -> Vec<Option<(usize, char)>> {
     let mut taken: Vec<char> = Vec::new();
     items
         .iter()
@@ -208,7 +232,7 @@ mod imp {
 
     /// What it draws: the items in view, from `top`, the one on marked.
     #[derive(Clone, PartialEq)]
-    struct Rows {
+    pub(crate) struct Rows {
         items: Vec<MenuItem>,
         letters: Vec<Option<(usize, char)>>,
         on: usize,
@@ -216,14 +240,45 @@ mod imp {
         looks: Looks,
     }
 
+    impl Rows {
+        /// `items` from `top`, the cursor on `on`.
+        pub(crate) fn new(items: Vec<MenuItem>, on: usize, top: usize, looks: Looks) -> Self {
+            let letters = letters(&items);
+            Self {
+                items,
+                letters,
+                on,
+                top,
+                looks,
+            }
+        }
+    }
+
+    /// How a menu's rows look.
     #[derive(Clone, Copy, PartialEq)]
-    struct Looks {
-        ground: Style,
-        text: Style,
-        key: Style,
-        on: Style,
-        dimmed: Style,
-        current: Style,
+    pub(crate) struct Looks {
+        pub(crate) ground: Style,
+        pub(crate) text: Style,
+        pub(crate) key: Style,
+        pub(crate) on: Style,
+        pub(crate) dimmed: Style,
+        pub(crate) current: Style,
+    }
+
+    impl Looks {
+        /// A menu's look in `skin`: on the tabs' ground, keys in the focus
+        /// colour, the cursor as a block.
+        pub(crate) fn of(skin: &Skin) -> Self {
+            let ground = skin.ground(skin.role(Role::Tabs));
+            Self {
+                ground,
+                text: ground.patch(skin.text()),
+                key: ground.patch(skin.ink(skin.role(Role::Focused))),
+                on: skin.cursor(),
+                dimmed: ground.patch(skin.muted()).add_modifier(Modifier::DIM),
+                current: ground.patch(skin.text()).add_modifier(Modifier::BOLD),
+            }
+        }
     }
 
     impl Draw for Rows {
@@ -352,15 +407,7 @@ mod imp {
             let room = usize::from(cx.use_area().height).max(1);
             let scroll = cx.use_ref(crate::reading::Scroll::default);
             let first = scroll.borrow_mut().view(at, room, len);
-            let ground = skin.ground(skin.role(Role::Tabs));
-            let looks = Looks {
-                ground,
-                text: ground.patch(skin.text()),
-                key: ground.patch(skin.ink(skin.role(Role::Focused))),
-                on: skin.cursor(),
-                dimmed: ground.patch(skin.muted()).add_modifier(Modifier::DIM),
-                current: ground.patch(skin.text()).add_modifier(Modifier::BOLD),
-            };
+            let looks = Looks::of(&skin);
             let marks = letters(&p.items);
             let sender = p.report.sender(cx);
             let pickable = {

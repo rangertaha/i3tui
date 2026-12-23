@@ -318,6 +318,28 @@ impl crate::Kernel {
             .unwrap_or_default()
     }
 
+    /// The keys the component at `path` takes, after any remap: it or
+    /// the nearest one up from it that names its keys. What a hint shows
+    /// for a component that doesn't have focus yet.
+    #[must_use]
+    pub fn keys_at(&self, path: &str) -> Vec<KeyHint> {
+        let Some(mut at) = self.tree.find(path) else {
+            return Vec::new();
+        };
+        loop {
+            let Some(node) = self.tree.get(at) else {
+                return Vec::new();
+            };
+            if let Some((name, keys)) = component_keys(node) {
+                return self.keymap.hints(name, node.keys_id.as_deref(), keys);
+            }
+            match node.parent {
+                Some(parent) => at = parent,
+                None => return Vec::new(),
+            }
+        }
+    }
+
     /// The key each node of `trail` (deepest first) hears for `key`: as
     /// the nearest component up from it that names its keys translates
     /// it, `None` where a remap took it away. `None` with nothing

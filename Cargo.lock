@@ -1039,6 +1039,7 @@ dependencies = [
  "i3tui-core",
  "i3tui-data",
  "i3tui-fdc3",
+ "i3tui-intent",
  "i3tui-kernel",
  "i3tui-layout",
  "i3tui-link",
@@ -1067,6 +1068,7 @@ dependencies = [
  "i3tui-content",
  "i3tui-data",
  "i3tui-fdc3",
+ "i3tui-intent",
  "i3tui-kernel",
  "i3tui-layout",
  "i3tui-link",
@@ -1081,6 +1083,7 @@ dependencies = [
  "portable-pty",
  "proptest",
  "ratatui",
+ "ratatui-core",
  "serde",
  "serde_json",
  "signal-hook 0.4.6",
@@ -1206,6 +1209,15 @@ dependencies = [
  "i3tui-fdc3",
  "i3tui-runtime",
  "i3tui-text",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "i3tui-intent"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "serde_json",
  "tempfile",
 ]

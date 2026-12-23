@@ -27,10 +27,12 @@
 mod app;
 mod export;
 mod hosted;
+mod intent;
 mod linked;
 mod run;
 pub mod testing;
 mod turn;
 
 pub use app::{App, Builder, Error};
+pub use intent::Intent;
 pub use run::{Application, Flow, RunError, browsable, clipboard_sequence, run};
