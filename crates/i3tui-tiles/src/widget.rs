@@ -28,6 +28,7 @@
 
 use std::borrow::Cow;
 
+pub mod blocks;
 mod timer;
 pub use timer::Timer;
 

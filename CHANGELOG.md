@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- i3tui-tiles: `widget::blocks`, the parts of a terminal that shows its commands in blocks: `BlockHead`, `LabelledRule`, `PromptBox` and `Completions`, drawn with the theme and no component tree, as `Timer` is.
 - DataTable: visual mode, as a StreamTable's. `v` chooses rows as you move, `y` copies them, `Enter` picks them with their keys in `values.chosen` and cells in `values.cells`, `Esc` lets them go. Chosen rows on pages not here are said and fetched, never left out. `v` selected a block of cells before: that's `Ctrl+V` now, still `select-cells`, and `y` is remapped as `yank`, no longer as `copy`. `on_event` and `events_to`, which never sent anything, now give a StreamTable's `TableEvent`s: `pick`, `copy` and `mode`.
 - StreamTable: says `KeyMode::Visual` while visual mode is on, for `cx.use_key_mode()`.
 - Footer: a line to type in, as nvim's command line. `:` opens it from anywhere in the app (`open_on` picks other keys, `/` for a search say), typed in as its first character; `Enter` sends it to `on_submit`, `Esc` or rubbing it all out closes it (`on_cancel`), and focus goes back where it was. It takes the row up to the next side, shows `placeholder` while empty, and `value` sets it from outside; `on_change` hears each edit.
