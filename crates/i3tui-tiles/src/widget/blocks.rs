@@ -438,7 +438,7 @@ mod tests {
 
     fn head(width: u16, head: &BlockHead<'_>) -> String {
         drawn(width, 1, |area, buf| {
-            head.draw(area, buf, &Theme::default())
+            head.draw(area, buf, &Theme::default());
         })
         .0
         .remove(0)
@@ -528,7 +528,7 @@ mod tests {
         let rule = |width| {
             let rule = LabelledRule::new("~/src/i3tui", "Enter runs");
             drawn(width, 1, |area, buf| {
-                rule.draw(area, buf, &Theme::default())
+                rule.draw(area, buf, &Theme::default());
             })
             .0
             .remove(0)
