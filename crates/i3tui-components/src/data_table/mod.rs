@@ -11,6 +11,7 @@ pub mod rest;
 mod rest_source;
 mod source;
 mod view;
+mod visual;
 mod worker;
 
 pub use live::LiveSource;
@@ -64,22 +65,24 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use i3tui_kernel::{
-    Callback, Canvas, Draw, DrawCx, Element, Handled, KeyEvent, MouseEvent, MouseKind, element,
-    leaf,
+    Callback, Canvas, Draw, DrawCx, Element, Handled, KeyEvent, KeyMode, MouseEvent, MouseKind,
+    element, leaf,
 };
 use i3tui_text::Editor;
 use i3tui_theme::{Zone, use_zone};
 use ratatui_core::style::{Modifier, Style};
 use serde_json::Value;
 
-use crate::base::{Common, Shrink, Skin, bold, common_options, fire, write, write_fit};
+use crate::base::{Common, Shrink, Skin, bold, common_options, write, write_fit};
 use crate::list::Dir;
 use crate::rows::marks::time_text;
+use crate::rows::{TableEvent, Writer};
 use crate::table::Column;
 use cache::{Cache, Row};
-use edit::{CHECKED, Editing, History, Saving, UNCHECKED, copied, editable_cell, mark_edits};
+use edit::{CHECKED, Editing, History, Saving, UNCHECKED, editable_cell, mark_edits};
 use i3tui_kernel::KeyAction;
-use view::{Did, Facts, Prompt, Take, View};
+use view::{Did, Facts, Prompt, View};
+use visual::{Out, waits};
 use worker::{Arrived, Worker};
 
 /// Rows of a [`DataSource`], a page at a time: the rows in view and
@@ -117,6 +120,8 @@ struct Props {
     on_cursor: Option<Callback<String>>,
     on_position: Option<Callback<(usize, usize)>>,
     on_copy: Option<Callback<String>>,
+    on_event: Option<Callback<TableEvent>>,
+    events_to: Option<Writer>,
     on_error: Option<Callback<Option<String>>>,
     layout: Option<TableLayout>,
     on_layout: Option<Callback<TableLayout>>,
@@ -162,7 +167,21 @@ impl DataTable {
             &["Enter"],
             "pick the row, or edit the cell when editable",
         ),
-        KeyAction::new("select-cells", &["v"], "select cells from here, till Esc"),
+        KeyAction::new(
+            "visual",
+            &["v"],
+            "visual mode: choose the rows from here as you move",
+        ),
+        KeyAction::new(
+            "yank",
+            &["y"],
+            "in visual mode, copy the rows chosen; else the cell or the selection",
+        ),
+        KeyAction::new(
+            "select-cells",
+            &["Ctrl-v"],
+            "select cells from here, till Esc",
+        ),
         KeyAction::new(
             "select-rows",
             &["V", "Shift-Space"],
@@ -174,7 +193,7 @@ impl DataTable {
             "select whole columns from here, till Esc",
         ),
         KeyAction::new("edit", &["F2", "i"], "edit the cell, when editable"),
-        KeyAction::new("copy", &["y", "Ctrl-c"], "copy the cell"),
+        KeyAction::new("copy", &["Ctrl-c"], "copy the cell or the selection"),
         KeyAction::new("copy-row", &["Y"], "copy the row, tabs between its cells"),
         KeyAction::new("undo", &["Ctrl-z"], "take back the last change"),
         KeyAction::new(
@@ -219,6 +238,8 @@ impl DataTable {
                 on_cursor: None,
                 on_position: None,
                 on_copy: None,
+                on_event: None,
+                events_to: None,
                 on_error: None,
                 layout: None,
                 on_layout: None,
@@ -308,6 +329,25 @@ impl DataTable {
         self
     }
 
+    /// Called with each `pick`, `copy` and `mode`, the same events a
+    /// [`StreamTable`](crate::StreamTable) sends: a pick in visual mode
+    /// has the chosen rows' keys in `values.chosen` and their cells in
+    /// `values.cells`.
+    #[must_use]
+    pub fn on_event(mut self, f: impl Fn(&TableEvent) + 'static) -> Self {
+        self.props.on_event = Some(Callback::new(move |e: TableEvent| f(&e)));
+        self
+    }
+
+    /// Writes every event to `w`, one line of JSON each, the same ones
+    /// [`DataTable::on_event`] is called with. It stops when a write
+    /// fails.
+    #[must_use]
+    pub fn events_to(mut self, w: impl std::io::Write + Send + 'static) -> Self {
+        self.props.events_to = Some(Writer::new(w));
+        self
+    }
+
     /// Called when the source fails to give rows, with why, and with
     /// none once it gives them again: once each time, however many pages
     /// failed, so an app can say it in one place. With it, the table
@@ -365,14 +405,15 @@ impl DataTable {
 
     /// The status line under the rows: where the cursor is, the search,
     /// the filters. On by default; off, it still shows while a search or
-    /// a filter is typed, a delete is asked about or a change refused.
+    /// a filter is typed, a delete is asked about, a change refused or
+    /// chosen rows are waited for.
     #[must_use]
     pub fn bar(mut self, on: bool) -> Self {
         self.props.bar = on;
         self
     }
 
-    common_options!();
+    common_options!(own events);
 }
 
 impl From<DataTable> for Element {
@@ -729,6 +770,9 @@ fn status(
         Some(0) => "no rows".to_owned(),
         Some(total) => format!("row {} of {}", grouped(at + 1), grouped(total)),
     };
+    if let Some((first, last)) = view.chosen() {
+        let _ = write!(status, "  {} chosen", grouped(last - first + 1));
+    }
     if !view.search.is_empty() {
         let _ = write!(status, "  /{}", view.search);
     }
@@ -853,9 +897,11 @@ fn on_mouse(
     area: Rect,
     widths: Vec<u16>,
     keys: Vec<String>,
+    out: Out,
 ) -> impl Fn(&MouseEvent) -> Handled + 'static {
     move |mouse: &MouseEvent| {
         let mut now = view.get();
+        let was = now.visual();
         let clamp = |to: usize| last.map_or(to, |last| to.min(last));
         match mouse.kind {
             MouseKind::ScrollDown => now.row = clamp(now.row + 3),
@@ -931,15 +977,20 @@ fn on_mouse(
             }
             MouseKind::Move => return Handled::No,
         }
+        out.mode(was, &now);
         view.set(now);
         Handled::Yes
     }
 }
 
-/// Text pasted into the line or the cell being typed.
 /// Text pasted into the line or the cell being typed, else, when the
-/// table is editable, on the cursor's cell and those after it.
-fn on_paste(view: State<View>, saving: Option<Saving>) -> impl Fn(&str) -> Handled + 'static {
+/// table is editable, on the cursor's cell and those after it, out of
+/// visual mode.
+fn on_paste(
+    view: State<View>,
+    saving: Option<Saving>,
+    out: Out,
+) -> impl Fn(&str) -> Handled + 'static {
     move |text: &str| {
         let mut now = view.get();
         if !now.paste(text) {
@@ -947,6 +998,9 @@ fn on_paste(view: State<View>, saving: Option<Saving>) -> impl Fn(&str) -> Handl
                 return Handled::No;
             };
             now.refused = None;
+            let was = now.visual();
+            now.end_visual();
+            out.mode(was, &now);
             saving.paste(text, &mut now);
         }
         view.set(now);
@@ -963,13 +1017,10 @@ struct Keys {
     editable: Option<(String, String, Editing)>,
     rows: bool,
     selected: Option<String>,
-    pick: Option<Callback<String>>,
-    /// Told of the row and the cursor's column on a pick.
-    pick_cell: Option<(Callback<(String, String)>, String)>,
-    on_copy: Option<Callback<String>>,
+    /// There are rows.
+    any: bool,
     saving: Saving,
-    clipboard: Option<i3tui_kernel::Clipboard>,
-    zone: Zone,
+    out: Out,
 }
 
 /// What the keys do: the view's keys, then what they ask for: a pick, a
@@ -984,46 +1035,21 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
             cell: k.editable.clone(),
             row: k.selected.clone(),
             editable: k.rows,
+            any: k.any,
         };
-        match now.key(key, &facts) {
+        let was = now.visual();
+        let did = now.key(key, &facts);
+        k.out.mode(was, &now);
+        match did {
             Did::No => return Handled::No,
-            Did::Pick => {
-                if let Some(key) = &k.selected {
-                    fire(k.pick.as_ref(), key.clone());
-                    if let Some((cell, col)) = &k.pick_cell {
-                        cell.call((key.clone(), col.clone()));
-                    }
-                }
+            Did::Pick => k.out.pick(&mut now, true),
+            Did::Yank => k.out.yank(&mut now),
+            Did::Copy(take) => {
+                k.out.copy(take, &mut now);
             }
             Did::Save(save) => {
                 now.saves = now.saves.wrapping_add(1);
                 k.saving.save(&save, &mut now);
-            }
-            Did::Copy(take) => {
-                let cache = k.saving.cache.borrow();
-                let here = (now.row, now.col);
-                let last = k.saving.columns.len().saturating_sub(1);
-                let range = match (take, now.range()) {
-                    (Take::Row, _) => ((now.row, 0), (now.row, last)),
-                    (Take::Cell, Some(range)) => range,
-                    (Take::Cell, None) => (here, here),
-                };
-                let text = copied(&cache, &k.saving.columns, k.zone, range);
-                let what = match (take, now.range()) {
-                    (Take::Row, _) => "copied the row",
-                    (Take::Cell, Some(_)) => "copied the selection",
-                    (Take::Cell, None) => "copied the cell",
-                };
-                now.note = Some(match text {
-                    Some(text) => {
-                        fire(k.on_copy.as_ref(), text.clone());
-                        if let Some(clipboard) = &k.clipboard {
-                            clipboard.copy(text);
-                        }
-                        what.into()
-                    }
-                    None => "nothing to copy yet".into(),
-                });
             }
             Did::FillDown => match now.range() {
                 Some(range) => k.saving.fill_down(range, &mut now),
@@ -1050,10 +1076,10 @@ const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
 
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Dir, Element, Grid, History, Keys, Line, Prompt, Props,
-        Saving, Skin, TableLayout, View, Worker, Zone, editable_cell, filter_row, grid_lines,
-        key_of, leaf, mark_edits, on_key, on_mouse, on_paste, ordered, said, shown_heading,
-        use_zone, widths,
+        Arrived, Cache, Component, Cx, Dir, Element, Grid, History, KeyMode, Keys, Line, Out,
+        Prompt, Props, Saving, Skin, TableLayout, View, Worker, Zone, editable_cell, filter_row,
+        grid_lines, key_of, leaf, mark_edits, on_key, on_mouse, on_paste, ordered, said,
+        shown_heading, use_zone, waits, widths,
     };
 
     pub(super) struct DataTable;
@@ -1106,26 +1132,14 @@ mod imp {
             )
         }
 
-        /// Tells each caller what changed since it was told, and gives what
-        /// a pick tells `on_submit`.
-        fn tell(
-            &self,
-            p: &Props,
-            v: &View,
-            row: Option<&String>,
-            total: Option<usize>,
-        ) -> Option<(i3tui_kernel::Callback<(String, String)>, String)> {
+        /// Tells each caller what changed since it was told, and gives
+        /// whether a double click is still to pick its row.
+        fn tell(&self, p: &Props, v: &View, row: Option<&String>, total: Option<usize>) -> bool {
             tell_cursor(&self.0, row, p.on_cursor.as_ref());
             tell_position(&self.1, v.row, total, p.on_position.as_ref());
             let pick_cell = cell_pick(p, v);
             tell_click(&self.2, v.clicks, row, pick_cell.as_ref());
-            if *self.3.borrow() != v.doubles {
-                *self.3.borrow_mut() = v.doubles;
-                if let Some(key) = row {
-                    crate::base::fire(p.on_select.as_ref(), key.clone());
-                }
-            }
-            pick_cell
+            std::mem::replace(&mut *self.3.borrow_mut(), v.doubles) != v.doubles
         }
     }
 
@@ -1174,10 +1188,12 @@ mod imp {
     }
 
     /// Whether the status line shows (while it's asked for, or while a
-    /// search or filter is typed, a delete asked or a change refused),
-    /// and the rows left under the heading line in `tall` lines.
+    /// search or filter is typed, a delete asked, a change refused or
+    /// chosen rows waited for), and the rows left under the heading line
+    /// in `tall` lines.
     fn rows_room(p: &Props, v: &View, tall: u16) -> (bool, usize) {
-        let bar = p.bar || v.prompt.is_some() || v.deleting.is_some() || v.refused.is_some();
+        let bar =
+            p.bar || v.prompt.is_some() || v.deleting.is_some() || v.refused.is_some() || v.short;
         let filters = u16::from(matches!(v.prompt, Some(Prompt::Filters(..))));
         (
             bar,
@@ -1244,12 +1260,14 @@ mod imp {
         p: &Props,
         worker: &i3tui_kernel::Ref<Worker>,
         cache: &i3tui_kernel::Ref<Cache>,
+        view: &mut View,
     ) {
         let source_for = cx.use_ref(|| p.source.clone());
         if *source_for.borrow() != p.source {
             *source_for.borrow_mut() = p.source.clone();
             *worker.borrow_mut() = Worker::start(std::sync::Arc::clone(&p.source.0), cx.sender());
             cache.borrow_mut().forget();
+            view.end_visual();
         }
     }
 
@@ -1309,6 +1327,36 @@ mod imp {
         }
     }
 
+    /// What came since the last frame: pages, and the answers to changes,
+    /// into `cache` and `view`. Gives what saving needs.
+    fn use_answers(
+        cx: &mut Cx,
+        p: &Props,
+        (worker, cache): (&i3tui_kernel::Ref<Worker>, &i3tui_kernel::Ref<Cache>),
+        view: &mut View,
+    ) -> Saving {
+        let changes = use_watch(cx, p);
+        let _: Option<Arrived> = cx.use_posted();
+        let (pages, answers) = worker.borrow().take();
+        let told = cx.use_ref(|| None::<String>);
+        measure_pages(cx, &pages);
+        arrive(pages, &mut cache.borrow_mut(), &told, p.on_error.as_ref());
+        let saving = Saving {
+            cache: cache.clone(),
+            worker: worker.clone(),
+            history: cx.use_ref(History::default),
+            columns: p.columns.clone(),
+            key: p.key.clone(),
+        };
+        for answer in answers {
+            saving.settle(answer, view);
+        }
+        if !changes.is_empty() {
+            cache.borrow_mut().renew();
+        }
+        saving
+    }
+
     impl Component for DataTable {
         type Props = Props;
 
@@ -1323,8 +1371,9 @@ mod imp {
             let view = cx.use_state(|| first_view(p));
             let told_layout = cx.use_ref(|| TableLayout::of(&view.get()));
             let cache = cx.use_ref(|| Cache::new(p.page, p.keep, view.get().query()));
-            keep_source(cx, p, &worker, &cache);
             let mut v = view.get();
+            let was_visual = v.visual();
+            keep_source(cx, p, &worker, &cache, &mut v);
             tell_layout(&told_layout, &v, p.on_layout.as_ref());
             // The columns as dragged: everything below draws and edits in
             // this order.
@@ -1334,26 +1383,8 @@ mod imp {
             };
             let p = &in_order;
             cache.borrow_mut().set_query(v.query());
-            let changes = use_watch(cx, p);
-            let _: Option<Arrived> = cx.use_posted();
-            let (pages, answers) = worker.borrow().take();
-            let told = cx.use_ref(|| None::<String>);
             let told_at = Told::new(cx);
-            measure_pages(cx, &pages);
-            arrive(pages, &mut cache.borrow_mut(), &told, p.on_error.as_ref());
-            let saving = Saving {
-                cache: cache.clone(),
-                worker: worker.clone(),
-                history: cx.use_ref(History::default),
-                columns: p.columns.clone(),
-                key: p.key.clone(),
-            };
-            for answer in answers {
-                saving.settle(answer, &mut v);
-            }
-            if !changes.is_empty() {
-                cache.borrow_mut().renew();
-            }
+            let saving = use_answers(cx, p, (&worker, &cache), &mut v);
 
             let area = cx.use_area();
             let (bar, height) = rows_room(p, &v, area.height);
@@ -1361,11 +1392,15 @@ mod imp {
             let last = total.map(|t| t.saturating_sub(1));
             v.row = last.map_or(v.row, |last| v.row.min(last));
             v.col = v.col.min(p.columns.len().saturating_sub(1));
+            v.fit_visual(total);
             // Until the total is in, the cursor's row is the last known.
             let top = v.scroll.view(v.row, height, total.unwrap_or(v.row + 1));
+            let out = Out::use_in(cx, p, &cache, zone);
+            out.mode(was_visual, &v);
             if v != view.get() {
                 view.set(v.clone());
             }
+            cache.borrow_mut().hold(v.chosen().filter(|_| v.short));
             worker.borrow().fetch(&mut cache.borrow_mut(), top, height);
 
             let cache_now = cache.borrow();
@@ -1376,11 +1411,15 @@ mod imp {
                 top..top + height,
                 (v.row, v.col),
             );
-            mark_edits(&mut lines, &v, top, &skin);
             let selected = key_of(&cache_now, v.row, &p.key);
-            let pick_cell = told_at.tell(p, &v, selected.as_ref(), total);
+            if told_at.tell(p, &v, selected.as_ref(), total) {
+                out.pick(&mut v, false);
+                view.set(v.clone());
+            }
+            mark_edits(&mut lines, &v, top, &skin);
             let editable = editable_cell(&cache_now, p, zone, (v.row, v.col));
-            let said = said(&v, p, total, (loading, cache_now.is_stale()), failed);
+            let said = waits(&cache_now, &v)
+                .unwrap_or_else(|| said(&v, p, total, (loading, cache_now.is_stale()), failed));
             drop(cache_now);
             let widths = widths(&p.columns, area.width);
             let grid = Grid {
@@ -1394,7 +1433,6 @@ mod imp {
 
             let keys: Vec<String> = p.columns.iter().map(|c| c.key.clone()).collect();
             let keys_for_mouse = keys.clone();
-            let pick = p.on_select.clone();
             // A search, a filter or a cell typed: letters go in as typed.
             // Asked about a delete too: the next key is the answer.
             let typing = v.prompt.is_some() || v.edit.is_some() || v.deleting.is_some();
@@ -1407,20 +1445,26 @@ mod imp {
                 editable,
                 rows: p.editable,
                 selected,
-                pick,
-                pick_cell,
-                on_copy: p.on_copy.clone(),
+                any: total.is_some_and(|total| total > 0),
                 saving,
-                clipboard: cx.use_context::<i3tui_kernel::Clipboard>(),
-                zone,
+                out: out.clone(),
             });
-            let mouse = on_mouse(view, last, height, area, widths, keys_for_mouse);
+            let mouse = on_mouse(
+                view,
+                last,
+                height,
+                area,
+                widths,
+                keys_for_mouse,
+                out.clone(),
+            );
             leaf(grid)
                 .focusable(true)
                 .typing(typing)
+                .key_mode((v.visual() && !typing).then_some(KeyMode::Visual))
                 .on_key(on_key)
                 .on_mouse(mouse)
-                .on_paste(on_paste(view, paste))
+                .on_paste(on_paste(view, paste, out))
         }
     }
 }

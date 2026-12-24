@@ -16,12 +16,13 @@ use i3tui_text::bounded::Queue;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-/// Something a person did in a List or a `StreamTable`, as it's written out.
+/// Something a person did in a List, a `StreamTable` or a `DataTable`, as
+/// it's written out.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ListEvent {
     /// What happened: `pick`, `action`, `field_action`, `toggled`,
     /// `sort`, `columns`, `copy`, `edge`, `unfiltered` (`Esc` took the
-    /// filter off) or `key`.
+    /// filter off), `mode` (its state `visual` or `normal`) or `key`.
     pub event: String,
     /// The row's key.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -53,6 +54,32 @@ pub struct ListEvent {
     /// The FDC3 intent the action raised.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub intent: Option<String>,
+}
+
+impl ListEvent {
+    /// Visual mode came on, or went off.
+    pub(crate) fn mode(visual: bool) -> Self {
+        Self {
+            event: "mode".to_owned(),
+            state: Some(if visual { "visual" } else { "normal" }.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    /// `text` copied, for the clipboard.
+    pub(crate) fn copied(text: &str) -> Self {
+        Self {
+            event: "copy".to_owned(),
+            values: Some(json!({ "text": text })),
+            ..Self::default()
+        }
+    }
+}
+
+/// What a pick in visual mode carries in `values`: the chosen rows' keys
+/// and their cells.
+pub(crate) fn chosen_rows(keys: &[String], cells: &[Value]) -> Value {
+    json!({ "chosen": keys, "cells": cells })
 }
 
 /// A `StreamTable`'s events, the same as a List's.
@@ -90,6 +117,18 @@ pub(crate) struct Sinks {
     pub(crate) source: Option<i3tui_runtime::SourceRef>,
     /// The app's clipboard, where a `copy` puts its text.
     pub(crate) clipboard: Option<i3tui_kernel::Clipboard>,
+}
+
+impl Sinks {
+    /// Writes to `now` from here on, when it isn't the writer `had`.
+    pub(crate) fn write_to(&self, had: &mut Option<Writer>, now: Option<&Writer>) {
+        if had.as_ref() != now {
+            *had = now.cloned();
+            if let Some(w) = now {
+                *self.events_to.borrow_mut() = w.0.borrow_mut().take();
+            }
+        }
+    }
 }
 
 /// Sends `e` to each of `sinks`.

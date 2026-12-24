@@ -116,10 +116,9 @@ pub(super) fn mark_edits(lines: &mut [Line], view: &View, top: usize, skin: &Ski
         } else {
             Style::new().bg(skin.role(Role::Selected))
         };
-        for at in first..=last {
-            if let Some(line) = at.checked_sub(top).and_then(|i| lines.get_mut(i)) {
-                line.span = Some((left, right, picked));
-            }
+        let shown = lines.iter_mut().enumerate();
+        for (_, line) in shown.filter(|(i, _)| (first..=last).contains(&(top + i))) {
+            line.span = Some((left, right, picked));
         }
     }
     if let Some(refused) = &view.refused
@@ -370,13 +369,15 @@ impl Saving {
 
     /// What the source said: a cell saved, a row added or deleted. A row
     /// added or deleted fetches the rows again, and is a step to take
-    /// back unless it was an undo's.
+    /// back unless it was an undo's. It moves the rows, so visual mode,
+    /// which chooses them by place, ends.
     pub(super) fn settle(&self, answer: Answer, view: &mut View) {
         let mut cache = self.cache.borrow_mut();
         match answer {
             Answer::Saved(saved) => settle(&mut cache, &self.key, saved, view),
             Answer::Added(Ok(row), step) => {
                 cache.refresh();
+                view.end_visual();
                 // An undo's says what it undid already.
                 if step {
                     let key = row.get(&self.key).map_or_else(String::new, plain);
@@ -387,6 +388,7 @@ impl Saving {
             Answer::Added(Err(why), _) => view.note = Some(format!("not added: {why}")),
             Answer::Deleted(row, key, Ok(()), step) => {
                 cache.refresh();
+                view.end_visual();
                 if step {
                     view.note = Some(format!("deleted {key}"));
                     if row.is_object() {

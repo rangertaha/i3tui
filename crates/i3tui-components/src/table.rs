@@ -1208,7 +1208,7 @@ mod imp {
     use std::time::{Duration, Instant};
 
     use i3tui_kernel::{
-        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, MouseButton,
+        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, KeyMode, Mods, MouseButton,
         MouseEvent, MouseKind, Provider, Size, Stack, leaf,
     };
     use i3tui_layout::Breakpoint;
@@ -1216,7 +1216,6 @@ mod imp {
     use i3tui_theme::Role;
     use ratatui_core::layout::Rect;
     use ratatui_core::style::{Modifier, Style};
-    use serde_json::json;
 
     use super::{
         Bar, Body, Case, Cell, Colours, Headings, Line, LoadMark, Parts, Props, Resort, lay,
@@ -2211,11 +2210,7 @@ mod imp {
                 }
                 lines.join("\n")
             };
-            self.emit(ListEvent {
-                event: "copy".to_owned(),
-                values: Some(json!({ "text": text })),
-                ..ListEvent::default()
-            });
+            self.emit(ListEvent::copied(&text));
         }
 
         /// The column at `x` along a row, by key.
@@ -2794,6 +2789,8 @@ mod imp {
             let held = drifted && sorted.is_some() && p.resort != Resort::Live;
             // Its search is typed into: letters go in as typed.
             let typing = st.typing;
+            // A search typed meanwhile is typed: its keys aren't visual mode's.
+            let choosing = st.visual.is_some() && !typing;
             let bar = bar_on.then(|| {
                 let muted = skin.muted();
                 let text = skin.text();
@@ -2952,6 +2949,7 @@ mod imp {
             let rows = leaf(body)
                 .focusable(focusable)
                 .typing(typing)
+                .key_mode(choosing.then_some(KeyMode::Visual))
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.mouse(mouse));
