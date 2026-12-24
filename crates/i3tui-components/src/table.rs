@@ -961,6 +961,8 @@ struct Body {
     /// A feed's first load, on the top line; only with a frame.
     load: Option<LoadMark>,
     heads: Option<(Vec<Cell>, Style)>,
+    /// The menu's button on the headings' line: where, and how.
+    button: Option<(u16, Style)>,
     lines: Vec<Option<Line>>,
     /// The row each line is, counted through what's listed, for its part.
     rows: Vec<Option<usize>>,
@@ -1045,6 +1047,9 @@ impl Draw for Body {
             for cell in cells {
                 cell.draw(&mut band, self.lead);
             }
+            if let Some((x, style)) = self.button {
+                write(&mut band, (x, 0), "≡", 1, style);
+            }
             inside.y += 1;
             inside.height -= 1;
         }
@@ -1109,6 +1114,9 @@ impl Draw for Body {
         limits.clamp(self.size)
     }
 }
+
+/// The narrowest table, inside its lines, with the menu's button.
+const BUTTON_FROM: u16 = 16;
 
 /// Where each column goes in `room` cells: the columns' natural widths,
 /// priorities and fills, the first `pin` kept in place, and `at` the
@@ -1633,6 +1641,8 @@ mod imp {
         laid: Vec<(String, u16, u16)>,
         lead: u16,
         heads_y: Option<u16>,
+        /// Where along the headings the menu's `≡` is, while it shows.
+        button_x: Option<u16>,
         /// The field rows group by, and the groups closed.
         group: Option<String>,
         closed: HashSet<String>,
@@ -2318,7 +2328,10 @@ mod imp {
             };
             let col = self.column_at(at.local.0);
             let crate::list::RowHit::Row(row) = hit else {
-                if mouse.button == MouseButton::Right {
+                // The button's cell and the clear one before it.
+                let button = self.kept.borrow().own.button_x;
+                let on_button = button.is_some_and(|x| at.local.0 + 1 >= x);
+                if on_button || mouse.button == MouseButton::Right {
                     self.open_menu();
                 } else if let Some(col) = col {
                     // Sorts when let go here, moves the column if dragged.
@@ -2575,8 +2588,16 @@ mod imp {
             let (view, n, moved) = settle(st, model, None, height, 0);
             let scroll = u16::from(n > height && height > 0);
             let row_w = area.width.saturating_sub(edge * 2 + scroll);
-            let room = row_w.saturating_sub(lead + 1);
+            // The menu's `≡` at the headings' right end, a cell clear of
+            // the last one: beside the scroll track the cell is there
+            // already. A narrow table keeps its cells for its columns.
+            let inner_w = area.width.saturating_sub(edge * 2);
+            let button =
+                st.own.parts.menu && p.headings != Headings::Never && inner_w >= super::BUTTON_FROM;
+            let gap = u16::from(button && scroll == 0);
+            let room = row_w.saturating_sub(lead + 1 + gap);
             let own = &mut st.own;
+            own.button_x = (button && heads_on).then(|| inner_w - 1);
             let col_at = own
                 .col
                 .as_ref()
@@ -2919,7 +2940,11 @@ mod imp {
                 .map(|w| w.0 + 1)
                 .fold(0u16, u16::saturating_add);
             let size = Size {
-                width: natural.saturating_add(lead + edge * 2 + 1),
+                width: natural.saturating_add(
+                    lead + edge * 2
+                        + 1
+                        + u16::from(st.own.parts.menu && p.headings != Headings::Never),
+                ),
                 height: u16::try_from(total).unwrap_or(u16::MAX).saturating_add(
                     edge * 2 + u16::from(p.parts.bar) + u16::from(p.headings != Headings::Never),
                 ),
@@ -2943,6 +2968,8 @@ mod imp {
                 _ => {}
             }
             let actions = st.actions.as_ref().map(|a| a.shown(area));
+            let ink = skin.ink(skin.role(Role::Title)).patch(bold());
+            let button = st.own.button_x.map(|x| (x, ink));
             let menu = st
                 .menu
                 .as_ref()
@@ -2967,6 +2994,7 @@ mod imp {
                 load: outline.and(load_mark),
                 frame: outline,
                 heads,
+                button,
                 lines,
                 rows,
                 bar,

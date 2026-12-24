@@ -52,7 +52,7 @@ Drawn by the code, focused, sorted by the day's change: five prices just ticked 
 
 ## Parts
 
-- **Headings**: upper case and bold, on a shaded band across the top, the whole width, whatever the columns' width. The column the cursor's in is lit. Right-click them for the table's menu. Like the bar, they show only while the table has the focus, unless `.headings(Headings::Always)` says otherwise.
+- **Headings**: upper case and bold, on a shaded band across the top, the whole width, whatever the columns' width. The column the cursor's in is lit. The `≡` at their right end opens the table's menu, as a right-click on them does. A table under 16 cells wide, or with `.menu(false)`, has no `≡`. Like the bar, they show only while the table has the focus, unless `.headings(Headings::Always)` says otherwise.
 - **Rows**: on the pane's own ground. Only the cursor's row, a highlighted row and a flashing cell get a ground of their own. Right-click a row for its actions.
 - **The bar**: a shaded band along the bottom with the title, the status, where the cursor is, the sort, the alerts as a badge, and the keys at `Md` and up. It's drawn only while the table has the focus. A table without the focus gives the headings' row and the bar's row to its rows, so a desk of tables side by side shows data, not chrome. Focus it and both come back.
 
@@ -174,7 +174,7 @@ Running a toggle or a cycle sends `{"event": "toggled", "row": KEY, "action": "w
 
 ## The menu
 
-`m`, or a right-click on the headings, opens the table's menu with four tabs. The arrows go from one to the next:
+`m`, a click on the `≡` at the right end of the headings, or a right-click on them, opens the table's menu with four tabs. The arrows go from one to the next:
 
 - **Columns**: each column is a toggle, its row lit green when it's shown and red when it's hidden. `j` and `k` move, `h` and `l` move a column left and right, `Enter` or `Space` hides it or shows it. Each change goes out as a `columns` event.
 - **Sort**: each column, and the order the rows came in. `Enter` sorts by it, down, then up. Numbers sort by value, then text, case aside, with empty cells last either way, as [Numbers](index.md#numbers) says.
@@ -946,7 +946,7 @@ These keys aren't built yet:
 
 ## Mouse
 
-Click a heading to sort by it, or drag it onto another to move its column there (a `columns` event says the new order), a row to move to it, a double click to pick it, and a group's line to open or close it. Right-click the headings for the menu and a row for its actions. The wheel scrolls.
+Click a heading to sort by it, or drag it onto another to move its column there (a `columns` event says the new order), a row to move to it, a double click to pick it, and a group's line to open or close it. Click the `≡`, or right-click the headings, for the menu, and right-click a row for its actions. The wheel scrolls.
 
 ## Events
 
