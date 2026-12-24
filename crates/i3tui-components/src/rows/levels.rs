@@ -379,6 +379,7 @@ impl Levels {
             _ => None,
         };
         if let Some(to) = to {
+            crate::base::note_edge(at, to.min(last));
             top.cursor = to.min(last);
             return Took::Yes;
         }

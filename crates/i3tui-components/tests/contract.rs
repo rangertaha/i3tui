@@ -468,6 +468,8 @@ fn the_i3_components_keys_remap_under_their_kinds() -> Result<(), i3tui_kernel::
     keymap.kind("List", "pick", ["o"])?;
     let mut t = fake_i3::app_on(&rt, Workspaces::new().autofocus(true), 40, 1);
     t.kernel_mut().set_keymap(keymap.clone());
+    // `l`, no key of its own now, would walk the tree.
+    t.kernel_mut().set_tree_keys(false);
     assert!(support::frames_until(&mut t, "2"), "{}", t.screen());
     t.press(KeyCode::Char('l'));
     t.press(KeyCode::Char('n'));

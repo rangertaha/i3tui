@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Kernel: `h j k l` and the arrows walk the tree, as i3 moves between its containers. What the focused component has no use for, and a move at its edge, `j` on a list's last row say, goes up to the first container with something that way and down into it, to where the focus last was. On a row of tabs `j` goes into the tab and `k` to what's above. `Alt-h/j/k/l` and `Kernel::focus_toward` go the same way now, and no longer to something that isn't level with the focus. `Handled::edge()` and `Handled::stay()` say it for a component of your own.
 - i3tui-tiles: `widget::blocks`, the parts of a terminal that shows its commands in blocks: `BlockHead`, `LabelledRule`, `PromptBox` and `Completions`, drawn with the theme and no component tree, as `Timer` is.
 - DataTable: visual mode, as a StreamTable's. `v` chooses rows as you move, `y` copies them, `Enter` picks them with their keys in `values.chosen` and cells in `values.cells`, `Esc` lets them go. Chosen rows on pages not here are said and fetched, never left out. `v` selected a block of cells before: that's `Ctrl+V` now, still `select-cells`, and `y` is remapped as `yank`, no longer as `copy`. `on_event` and `events_to`, which never sent anything, now give a StreamTable's `TableEvent`s: `pick`, `copy` and `mode`.
 - StreamTable: says `KeyMode::Visual` while visual mode is on, for `cx.use_key_mode()`.
@@ -102,6 +103,7 @@
 
 ### Changes
 
+- Runtime: an app that quits, or a config that drops a unit, just as that unit's program starts now waits for it to end, and `stop_all` waits longer for one that ignores TERM. Either could leave it running.
 - DataTable: a table over a live source that showed no rows never showed the first ones to come, and one shown just as its rows came could miss them until the next change. Both follow the source now.
 - Kernel: `Sender::work` counts a component's own thread as work under way until what it gives is dropped, so `Kernel::is_idle` waits for it as it does for a task. DataTable's pages count.
 - `HandOver`: a component asks for a program on the terminal, such as an editor, with `run(command, done)`. The app parks its key reader, leaves the screen to it, waits for it to end, takes the screen back and draws it afresh, then calls `done` with how it went.

@@ -840,15 +840,26 @@ pub(crate) fn step(key: &KeyEvent) -> Option<Step> {
 }
 
 impl Step {
-    /// Where index `at` of `len` goes, kept inside.
+    /// Where index `at` of `len` goes, kept inside. At the end already,
+    /// it's the component's edge.
     pub(crate) fn from(self, at: usize, len: usize) -> usize {
         let last = len.saturating_sub(1);
-        match self {
+        let to = match self {
             Self::Back => at.saturating_sub(1),
             Self::On => (at + 1).min(last),
             Self::First => 0,
             Self::Last => last,
-        }
+        };
+        note_edge(at, to);
+        to
+    }
+}
+
+/// Says a move is at the component's edge when it goes from `at` to `to`
+/// and that's no way at all, so the focus goes on through the tree.
+pub(crate) fn note_edge(at: usize, to: usize) {
+    if at == to {
+        let _ = i3tui_kernel::Handled::edge();
     }
 }
 

@@ -9,6 +9,8 @@ App            workspaces   (the app's tabs)         Alt-1…9, gt gT
        └ Item    line/word  (row, cell, field, tab)   h j k l, w b, gg G
 ```
 
+`h j k l` and the arrows are both: they move inside a component, and at its edge they go on to what's next to it.
+
 The kernel has a key only when nothing else took it: not the focused component, nor any container on its way up, nor an `on_key_unhandled`, nor a module's keymap ([Where a key goes](events-and-focus.md#where-a-key-goes)). So a table's own `h`, a field's typing and the tiling module's Alt keys always come first. An app gets the rest with no code.
 
 `Kernel::set_tree_keys(false)` turns all the kernel's keys off, for a host with its own use for what no component took. In a tiling pane it's `ComponentPane::tree_keys(false)`.
@@ -45,7 +47,8 @@ Element::from(rows).key_mode(choosing.then_some(KeyMode::Visual))
 
 | keys | does |
 |---|---|
-| `Alt-h` `Alt-j` `Alt-k` `Alt-l`, or Alt and an arrow | the focus to what's next to it that way on screen |
+| `h` `j` `k` `l`, or an arrow, at a component's edge | the focus that way through the tree |
+| `Alt-h` `Alt-j` `Alt-k` `Alt-l`, or Alt and an arrow | the same from anywhere in the component |
 | `Ctrl-w h` `Ctrl-w j` `Ctrl-w k` `Ctrl-w l` | the same, Neovim's way |
 | `Ctrl-w w`, `Ctrl-w W` | the next stop, the one before, as Tab and Shift-Tab |
 | `Ctrl-w p` | back to the last place |
@@ -53,7 +56,30 @@ Element::from(rows).key_mode(choosing.then_some(KeyMode::Visual))
 | `Alt-Shift-a` | back down: where the focus was inside, else the first thing in it |
 | `Alt-r` | resize mode |
 
-A move by where things are goes to the nearest focusable that lines up with the focus that way. With none lined up, it goes to the nearest. What's inside the focus and what's behind an open modal are never candidates. In a modal it works inside the modal.
+A move that way walks the tree, as i3's does:
+
+1. **Up**, from the focus to the first container round it with something that way, level with it.
+2. **Down** into that. Of things side by side along the move the nearest is entered. Of things across it, the one the focus was last in, or on the first visit the one level with where it came from.
+
+With nothing further out that way it stays. What's behind an open modal is never gone to: in a modal it works inside the modal.
+
+So on a row of [tabs](../components/nav-tabs.md) `h` and `l` go along the tabs, `j` goes into the tab, back to where you were in it, and `k` goes to what's above the tabs. `k` from the top of the tab comes back to the row.
+
+### At a component's edge
+
+`j` on a list's last row has nowhere to go in the list, so it goes on to what's below it, and `h` in a table's first column to what's on the left. It needs no code: a component that names the key for a move (`h` and `Left` both), takes it, changes no state and calls nothing is at its edge. It works in Normal mode only, so choosing rows or typing never leaves.
+
+A component that draws again whatever the key did says so itself, and one that keeps the focus though nothing changed says that:
+
+```rust
+match key.code {
+    KeyCode::Char('j') | KeyCode::Down if at == last => Handled::edge(),
+    KeyCode::Char('l') | KeyCode::Right if !folds => Handled::stay(),
+    // …
+}
+```
+
+`h` and `l` stay in a Tree, an Inspector and a table with nested rows, where they fold. With the tree's keys off nothing leaves, and the key still counts as taken.
 
 `Kernel::focus_toward(view, Dir::Right)`, `focus_parent` and `focus_child` do the same from code. Each says whether it moved.
 

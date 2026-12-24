@@ -287,7 +287,7 @@ impl Kernel {
 
     /// The nearest component from `node` up that names its keys, and the
     /// keys, else `node` and none.
-    fn keys_round(&self, node: NodeId) -> (NodeId, &'static [KeyAction]) {
+    pub(crate) fn keys_round(&self, node: NodeId) -> (NodeId, &'static [KeyAction]) {
         let mut at = Some(node);
         while let Some((id, here)) = at.and_then(|id| Some((id, self.tree.get(id)?))) {
             if let Some((_, keys)) = component_keys(here) {

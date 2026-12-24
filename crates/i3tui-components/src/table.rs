@@ -1759,6 +1759,7 @@ mod imp {
             } else {
                 at.saturating_sub(1)
             };
+            crate::base::note_edge(at, to);
             self.col = self.cols.get(to).cloned();
         }
     }
@@ -1849,6 +1850,7 @@ mod imp {
             if let Some(handled) = self.z_key(key, none, plain) {
                 return Some(handled);
             }
+            let nests = self.kept.borrow().own.nest.is_some();
             // Changes what only the StreamTable keeps, and draws again.
             let own = |f: &dyn Fn(&mut Own)| {
                 f(&mut self.kept.borrow_mut().own);
@@ -1880,10 +1882,14 @@ mod imp {
                             ..ListEvent::default()
                         });
                     }
-                    return own(&|own| own.step_col(false));
+                    let done = own(&|own| own.step_col(false));
+                    // Where `h` and `l` fold they never leave: one with
+                    // nothing to fold would, halfway through the folds.
+                    return if nests { Some(Handled::stay()) } else { done };
                 }
                 KeyCode::Char('l' | 'w') | KeyCode::Right if none => {
-                    return own(&|own| own.step_col(true));
+                    let done = own(&|own| own.step_col(true));
+                    return if nests { Some(Handled::stay()) } else { done };
                 }
                 KeyCode::Char('b') if none => return own(&|own| own.step_col(false)),
                 // A `0` after a count is part of it.

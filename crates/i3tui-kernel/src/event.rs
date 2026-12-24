@@ -251,6 +251,27 @@ pub enum Handled {
     No,
 }
 
+impl Handled {
+    /// Handled, by a component at its edge: a move key that had nowhere to
+    /// go in it, `j` on a list's last row say. The focus goes on that way
+    /// through the tree, as i3's does, unless the tree's keys are off
+    /// ([`crate::Kernel::set_tree_keys`]). A component whose state didn't
+    /// change and that called nothing needn't say so.
+    #[must_use]
+    pub fn edge() -> Self {
+        crate::hooks::say(crate::hooks::Said::Edge);
+        Self::Yes
+    }
+
+    /// Handled, and the focus stays, though nothing changed: `l` on a row
+    /// with nothing to unfold, say.
+    #[must_use]
+    pub fn stay() -> Self {
+        crate::hooks::say(crate::hooks::Said::Stay);
+        Self::Yes
+    }
+}
+
 /// A callback for events of type `E`, kept on a node.
 pub(crate) type Handler<E> = Rc<dyn Fn(&E) -> Handled>;
 
@@ -631,10 +652,24 @@ impl Kernel {
         }
         let before = self.before_action(view, key, pressed);
         self.took = None;
+        let normal = self.key_mode(view) == crate::KeyMode::Normal;
+        let changes = crate::hooks::changes_noted();
+        let _ = crate::hooks::take_said();
         let bubbled = self.bubble_key(&from, modal, key);
+        let said = crate::hooks::take_said();
+        let still = crate::hooks::changes_noted() == changes;
         let took = self.took.take();
         self.note_action(view, key, before, took);
         if bubbled == Handled::Yes {
+            if let Some((node, key)) = took.filter(|_| normal)
+                && match said {
+                    crate::hooks::Said::Nothing => still && self.names_move(node, &key),
+                    crate::hooks::Said::Edge => true,
+                    crate::hooks::Said::Stay => false,
+                }
+            {
+                self.leave_edge(view, &key);
+            }
             return;
         }
         let back =

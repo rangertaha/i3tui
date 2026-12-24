@@ -206,6 +206,7 @@ impl Store {
     }
 
     fn mark(&mut self, node: NodeId) {
+        note_change();
         if self.instr.on() {
             self.updates.push(node);
         }
@@ -213,6 +214,47 @@ impl Store {
             self.dirty.push(node);
         }
     }
+}
+
+thread_local! {
+    /// Counts what handlers did that could show: see [`note_change`].
+    static CHANGES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// What the handler of the key now said of it, see [`Said`].
+    static SAID: std::cell::Cell<Said> = const { std::cell::Cell::new(Said::Nothing) };
+}
+
+/// Notes that something was done: a state changed, a callback called, an
+/// event raised. A key taken with none of it did nothing, as at a list's
+/// last row.
+pub(crate) fn note_change() {
+    CHANGES.set(CHANGES.get().wrapping_add(1));
+}
+
+/// What a handler said of a move key it took.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Said {
+    /// Nothing: it's at its edge when nothing changed.
+    #[default]
+    Nothing,
+    /// It's at its edge, whatever it redrew.
+    Edge,
+    /// The focus stays.
+    Stay,
+}
+
+/// Says `what` of the key now.
+pub(crate) fn say(what: Said) {
+    SAID.set(what);
+}
+
+/// What was said since the last call.
+pub(crate) fn take_said() -> Said {
+    SAID.take()
+}
+
+/// How many times [`note_change`] was called.
+pub(crate) fn changes_noted() -> u64 {
+    CHANGES.get()
 }
 
 /// A new, empty store whose senders post to `inbox`, recording to `instr`.

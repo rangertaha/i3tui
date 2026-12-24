@@ -141,6 +141,7 @@ impl Emitter {
                 value,
                 place: store.next_place(),
             };
+            crate::hooks::note_change();
             store.emitted.push(emitted);
         });
     }

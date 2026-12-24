@@ -536,8 +536,14 @@ mod imp {
             let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;
             let searching = !self.kept.borrow().search.query().is_empty();
             match key.code {
-                KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter if plain => self.open(),
-                KeyCode::Char('h') | KeyCode::Left if plain => self.close(),
+                KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter if plain => {
+                    self.open();
+                    return Handled::stay();
+                }
+                KeyCode::Char('h') | KeyCode::Left if plain => {
+                    self.close();
+                    return Handled::stay();
+                }
                 KeyCode::Char('z') if plain => self.kept.borrow_mut().z = true,
                 KeyCode::Char('y') if key.mods.is_empty() => self.copy(false),
                 KeyCode::Char('Y') if plain => self.copy(true),

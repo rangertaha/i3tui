@@ -734,6 +734,7 @@ impl Tree {
     /// Queues node `id` to render for `why`. A removed node is skipped.
     /// One dirty already keeps its first reason.
     pub(crate) fn mark_dirty(&mut self, id: NodeId, why: Why) {
+        crate::hooks::note_change();
         let Some(node) = self.nodes.get_mut(id) else {
             return;
         };

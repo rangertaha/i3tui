@@ -34,6 +34,7 @@ impl<T: 'static> Callback<T> {
 
     /// Runs the closure with `value`.
     pub fn call(&self, value: T) {
+        crate::hooks::note_change();
         (self.f)(value);
     }
 }

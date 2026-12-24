@@ -202,7 +202,9 @@ pub(crate) fn motion(
         KeyCode::End if none => last,
         _ => return None,
     };
-    Some(to.min(last))
+    let to = to.min(last);
+    crate::base::note_edge(at, to);
+    Some(to)
 }
 
 /// How far the wheel moves, in rows: down is positive.

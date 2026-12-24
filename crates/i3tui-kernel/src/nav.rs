@@ -100,6 +100,16 @@ impl Dir {
             _ => None,
         }
     }
+
+    /// Its keys, as a component names them.
+    const fn names(self) -> [&'static str; 2] {
+        match self {
+            Self::Left => ["h", "Left"],
+            Self::Down => ["j", "Down"],
+            Self::Up => ["k", "Up"],
+            Self::Right => ["l", "Right"],
+        }
+    }
 }
 
 /// In resize mode (`Alt-r`), `h j k l` are told as this to the focus and
@@ -440,6 +450,29 @@ impl Kernel {
             _ => return self.repeat_key(view, key),
         }
         Handled::Yes
+    }
+
+    /// Goes on through the tree that way from a component at its edge.
+    pub(crate) fn leave_edge(&mut self, view: ViewId, key: &KeyEvent) {
+        if let Some(dir) = Dir::of(key.code)
+            && self.tree_keys
+            && key.mods.is_empty()
+        {
+            let _ = self.focus_toward(view, dir);
+        }
+    }
+
+    /// Whether the component round `node` names `key` for a move, the
+    /// letter and its arrow both. A letter without its arrow means
+    /// something else there, `l` for a limit order say.
+    pub(crate) fn names_move(&self, node: NodeId, key: &KeyEvent) -> bool {
+        let Some(dir) = Dir::of(key.code) else {
+            return false;
+        };
+        let (_, keys) = self.keys_round(node);
+        keys.iter().any(|action| {
+            action.moved != Some(false) && dir.names().iter().all(|name| action.keys.contains(name))
+        })
     }
 
     /// Renders again what reads the key mode, when a view's changed.

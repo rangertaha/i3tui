@@ -493,6 +493,14 @@ impl<H: Host> Ctl<H> {
         (order.len(), kept.win.at())
     }
 
+    /// From row `at` of `n` to row `place` by a key.
+    fn go_from(&self, at: usize, place: usize, n: usize) {
+        crate::base::note_edge(at, place);
+        if n > 0 {
+            self.go(place);
+        }
+    }
+
     /// Moves the cursor to `place`.
     pub(crate) fn go(&self, place: usize) {
         let moved = {
@@ -1123,9 +1131,7 @@ impl<H: Host> Ctl<H> {
             _ => None,
         };
         if let Some(place) = to {
-            if n > 0 {
-                self.go(place.min(last));
-            }
+            self.go_from(at, place.min(last), n);
             return Handled::Yes;
         }
         let searching = !self.kept.borrow().query.is_empty();
