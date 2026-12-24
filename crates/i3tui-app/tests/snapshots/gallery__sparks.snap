@@ -2,7 +2,7 @@
 source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
- MENU    1
+ ≡    1
 cpu ▅▅▆▆▇▇▇▇▇▇▆▆▅▄▄▃▂▂▂▂▂▂▃▃▄▄▅▆▆▇▇▇▇▇▇▆▆▅▄▄
 mem ▇▇▇▇▆▆▅▄▄▃▂▂▂▂▂▂▃▃▄▄▅▆▆▇▇▇▇▇▇▆▆▅▄▄▃▂▂▂▂▂
 net ▅▅▄▃▃▂▂▂▂▂▃▃▄▅▆▆▇▇████▇▇▆▅▅▄▃▃▂▂▂▂▂▃▃▄▅▅
@@ -16,5 +16,5 @@ net ▅▅▄▃▃▂▂▂▂▂▃▃▄▅▆▆▇▇████▇▇▆�
 
 
 
- I  1>1                                                          sparks
+ I                                                               sparks
 New pane: sparks

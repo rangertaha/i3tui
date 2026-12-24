@@ -2,7 +2,7 @@
 source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
- MENU    1
+ ≡    1
 ┌───────────────────────────────────────────────────────────── NORMAL ─┐
 │ # Port strike, Santos                                              ┃ │
 │                                                                    ┃ │
@@ -16,5 +16,5 @@ expression: drawn(name)
 │ make example NAME=gallery                                          │ │
 └──────────────────────────────────────────────────────────────────────┘
 
- I  1>1                                                        textarea
+ I                                                             textarea
 New pane: textarea

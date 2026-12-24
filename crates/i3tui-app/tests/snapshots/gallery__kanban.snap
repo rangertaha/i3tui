@@ -2,7 +2,7 @@
 source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
- MENU    1
+ ≡    1
   To do  2                Doing  1                Done  1
  ┌────────────────────┐  ┌────────────────────┐  ┌────────────────────┐
  │▌Write the release …│  │ Port the examples  │  │ Merge the docs     │
@@ -16,5 +16,5 @@ expression: drawn(name)
  └────────────────────┘
 
  c1  Write the release notes  To do  1 of 2
- I  1>1                                                          kanban
+ I                                                               kanban
 New pane: kanban

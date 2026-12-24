@@ -2,7 +2,7 @@
 source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
- MENU    1
+ ≡    1
 ▌▸ crates/
  ▸ docs/
    Cargo.toml
@@ -16,5 +16,5 @@ expression: drawn(name)
 
 
  1 of 4
- I  1>1                                                            tree
+ I                                                                 tree
 New pane: tree

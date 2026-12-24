@@ -2,7 +2,7 @@
 source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
- MENU    1
+ ≡    1
 [x] Reuters
 [x] AP
 [ ] Bloomberg
@@ -16,5 +16,5 @@ Live updates  ●━━  on
 
 
 
- I  1>1                                                         choices
+ I                                                              choices
 New pane: choices

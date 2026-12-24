@@ -2,7 +2,7 @@
 source: crates/i3tui-app/tests/gallery.rs
 expression: drawn(name)
 ---
- MENU    1
+ ≡    1
                                                                       6
 ▌Inbox                                                              12
  Starred                                                           W:3
@@ -16,5 +16,5 @@ expression: drawn(name)
 
 
 
- I  1>1                                                            list
+ I                                                                 list
 New pane: list
