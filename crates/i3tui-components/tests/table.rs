@@ -919,3 +919,94 @@ fn an_empty_table_takes_its_autofocus_once_rows_come() {
         assert!(at.contains(want), "{at}\n{}", t.screen());
     }
 }
+
+/// Forty rows, in groups of ten by `b`, with the focus on the first.
+fn forty(with: impl FnOnce(StreamTable) -> StreamTable) -> i3tui_kernel::testing::TestApp {
+    use i3tui_components::Column;
+    let rows = (0..40)
+        .map(|i| json!({"key": format!("k{i:02}"), "a": format!("a{i:02}"), "b": format!("b{}", i / 10)}));
+    let table = StreamTable::new([Column::new("A").key("a"), Column::new("B").key("b")]).rows(rows);
+    let mut t = app(with(table).autofocus(true), 40, 12);
+    assert!(frames_until(&mut t, "a00"), "{}", t.screen());
+    t
+}
+
+fn typed(t: &mut i3tui_kernel::testing::TestApp, keys: &str) -> String {
+    for c in keys.chars() {
+        t.press(i3tui_kernel::KeyCode::Char(c));
+        t.frame();
+    }
+    t.screen()
+}
+
+/// The line `text` is on.
+fn line_of(screen: &str, text: &str) -> usize {
+    let at = screen.lines().position(|line| line.contains(text));
+    at.unwrap_or_else(|| panic!("no {text}: {screen}"))
+}
+
+#[test]
+fn z_z_z_t_and_z_b_scroll_the_row_and_keep_the_cursor() {
+    let mut t = forty(|table| table);
+    typed(&mut t, "21G");
+    let top = line_of(&typed(&mut t, "zt"), "a20");
+    let bottom = line_of(&typed(&mut t, "zb"), "a20");
+    let middle = line_of(&typed(&mut t, "zz"), "a20");
+    assert!(
+        top < middle && middle < bottom && bottom - top >= 5,
+        "{top} {middle} {bottom}"
+    );
+    let screen = t.screen();
+    assert!(screen.contains("21/40"), "the cursor stays: {screen}");
+    // Another key after the z is dropped, and so is a count before it.
+    let screen = typed(&mut t, "zj");
+    assert!(screen.contains("21/40"), "{screen}");
+    let screen = typed(&mut t, "5zzj");
+    assert!(screen.contains("22/40"), "{screen}");
+    // Near the ends it goes as far as the rows let it.
+    let screen = typed(&mut t, "Gzt");
+    assert!(screen.contains("a39") && screen.contains("a35"), "{screen}");
+    let screen = typed(&mut t, "ggzb");
+    assert!(
+        screen.contains("a00") && screen.contains("1/40"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn y_y_copies_the_row_and_one_y_nothing() {
+    let copied = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = std::rc::Rc::clone(&copied);
+    let mut t = forty(|table| {
+        table.on_event(move |e| {
+            if e.event == "copy" {
+                seen.borrow_mut().push(json!(e)["values"]["text"].clone());
+            }
+        })
+    });
+    typed(&mut t, "jyj");
+    assert!(copied.borrow().is_empty(), "{:?}", copied.borrow());
+    // The j after the y still moved.
+    typed(&mut t, "yy");
+    assert_eq!(*copied.borrow(), [json!("A\tB\na02\tb0")]);
+    // In visual mode one y copies, as before.
+    typed(&mut t, "vjy");
+    assert_eq!(copied.borrow().len(), 2);
+}
+
+#[test]
+fn a_star_keeps_the_rows_like_the_cell_and_lets_go() {
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let mut t = forty(|table| table.on_event(move |e| seen.borrow_mut().push(e.event.clone())));
+    let screen = typed(&mut t, "21Gl*");
+    assert!(screen.contains("b = b2"), "{screen}");
+    assert!(
+        screen.contains("a20") && screen.contains("1/10"),
+        "{screen}"
+    );
+    assert!(!events.borrow().iter().any(|e| e == "unfiltered"));
+    let screen = typed(&mut t, "*");
+    assert!(screen.contains("21/40"), "all, on the same row: {screen}");
+    assert!(events.borrow().iter().any(|e| e == "unfiltered"));
+}

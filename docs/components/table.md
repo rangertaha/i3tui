@@ -883,7 +883,9 @@ A desk: the quotes have the focus, their headings and their bar; the positions b
 | `y` | in visual mode, copy the rows chosen, as `Ctrl+c` does, and back to normal |
 | `Enter` in visual mode | a pick with the rows chosen, their keys in `values.chosen` and their cells in `values.cells`, and back to normal |
 | `Esc` in visual mode | back to normal, nothing chosen |
-| `Ctrl+c` | copy the selection as tab-separated text |
+| `Ctrl+c`, `y y` | copy the rows chosen, or the cursor's, as tab-separated text under the headings |
+| `z z`, `z t`, `z b` | scroll the cursor's row to the middle, the top, the bottom |
+| `*` | only the rows with the same value as the cell under the cursor; again, or `Esc`, for all of them |
 
 :::{admonition} Not built yet
 :class: planned
@@ -912,10 +914,14 @@ These keys aren't built yet:
 | `top` | `H` | the top row in view |
 | `middle` | `M` | the middle row in view |
 | `bottom` | `L` | the bottom row in view |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
 | `count` | `1-9` | a count before a move |
 | `search` | `/` | search |
 | `next-match` | `n` | the next match, searching |
 | `prev-match` | `N` | the match before, searching |
+| `like` | `*` | only the rows like this cell, or all of them again |
 | `clear` | `Esc` | clear the search or the filter |
 | `sort` | `s` | the next sort |
 | `resort` | `S` | sort again now |
@@ -923,7 +929,8 @@ These keys aren't built yet:
 | `right` | `l`, `Right`, `w` | the column after |
 | `first-col` | `0`, `^` | the first column |
 | `last-col` | `$` | the last column |
-| `copy` | `Ctrl-c` | copy the cell |
+| `copy` | `Ctrl-c` | copy the row, or the rows chosen |
+| `copy-row` | `y y` | the same, as nvim's |
 | `visual` | `v` | visual mode: choose the rows from here as you move |
 | `yank` | `y` | in visual mode, copy the rows chosen |
 | `pick` | `Enter` | pick the row, fold a group, or sort by a heading |

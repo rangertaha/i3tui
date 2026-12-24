@@ -431,10 +431,18 @@ impl StreamTable {
         KeyAction::new("top", &["H"], "the top row in view"),
         KeyAction::new("middle", &["M"], "the middle row in view"),
         KeyAction::new("bottom", &["L"], "the bottom row in view"),
+        KeyAction::new("centre", &["z z"], "scroll the row to the middle").moves(),
+        KeyAction::new("to-top", &["z t"], "scroll the row to the top").moves(),
+        KeyAction::new("to-bottom", &["z b"], "scroll the row to the bottom").moves(),
         KeyAction::new("count", &["1-9"], "a count before a move"),
         KeyAction::new("search", &["/"], "search"),
         KeyAction::new("next-match", &["n"], "the next match, searching"),
         KeyAction::new("prev-match", &["N"], "the match before, searching"),
+        KeyAction::new(
+            "like",
+            &["*"],
+            "only the rows like this cell, or all of them again",
+        ),
         KeyAction::new("clear", &["Esc"], "clear the search or the filter"),
         KeyAction::new("sort", &["s"], "the next sort"),
         KeyAction::new("resort", &["S"], "sort again now"),
@@ -442,7 +450,8 @@ impl StreamTable {
         KeyAction::new("right", &["l", "Right", "w"], "the column after"),
         KeyAction::new("first-col", &["0", "^"], "the first column"),
         KeyAction::new("last-col", &["$"], "the last column"),
-        KeyAction::new("copy", &["Ctrl-c"], "copy the cell"),
+        KeyAction::new("copy", &["Ctrl-c"], "copy the row, or the rows chosen"),
+        KeyAction::new("copy-row", &["y y"], "the same, as nvim's"),
         KeyAction::new(
             "visual",
             &["v"],
@@ -1224,8 +1233,8 @@ mod imp {
     use crate::card::Border;
     use crate::list::Dir;
     use crate::rows::{
-        Ctl, FLASH, Fed, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Times, Widths,
-        Wiring, cell_text, facts, field_text, find, flash, settle, shown_order, sign_tone,
+        Ctl, FLASH, Fed, Filter, Found, Host, Kept, ListEvent, Order, Placed, Shown, Tab, Times,
+        Widths, Wiring, cell_text, facts, field_text, find, flash, settle, shown_order, sign_tone,
         trend_tone, use_rows,
     };
     use crate::sourced::with_badge;
@@ -1608,8 +1617,8 @@ mod imp {
     struct Own {
         /// The column the cursor's in, by key.
         col: Option<String>,
-        /// A `z` was typed: the next key folds, as nvim's.
-        z: bool,
+        /// The `z` or `y` typed before: the first of `z z` or `y y`.
+        before: Option<char>,
         /// The cursor's on the headings.
         heads: bool,
         /// The first column shown of those that scroll sideways, as kept,
@@ -1847,7 +1856,8 @@ mod imp {
                     own.parts.actions,
                 )
             };
-            if let Some(handled) = self.z_key(key, none, plain) {
+            let copied = || self.copy_key(key, none);
+            if let Some(handled) = self.two_keys(key, none, plain).or_else(copied) {
                 return Some(handled);
             }
             let nests = self.kept.borrow().own.nest.is_some();
@@ -1858,16 +1868,6 @@ mod imp {
                 Some(Handled::Yes)
             };
             match key.code {
-                KeyCode::Char('c') if key.mods == Mods::CTRL => {
-                    self.copy();
-                    return Some(Handled::Yes);
-                }
-                // Visual mode's yank: what it chose, then back to normal.
-                KeyCode::Char('y') if none && self.in_visual() => {
-                    self.copy();
-                    self.visual(false);
-                    return Some(Handled::Yes);
-                }
                 KeyCode::Char('h') | KeyCode::Left if none && self.fold(false) => {
                     return Some(Handled::Yes);
                 }
@@ -1931,6 +1931,11 @@ mod imp {
                     (at_top && can)
                         .then(|| own(&|own| own.heads = true))
                         .flatten()
+                }
+                KeyCode::Char('*') if plain => {
+                    self.kept.borrow_mut().count = None;
+                    self.like();
+                    Some(Handled::Yes)
                 }
                 KeyCode::Char(' ') | KeyCode::Enter if none && on_group => {
                     self.flip_group();
@@ -2022,26 +2027,99 @@ mod imp {
             true
         }
 
-        /// `z` and a letter fold, as nvim's, when there's a fold: the `z`
-        /// waits for its letter.
-        fn z_key(&self, key: &KeyEvent, none: bool, plain: bool) -> Option<Handled> {
-            let folds = {
-                let own = &self.kept.borrow().own;
-                own.nest.is_some() || own.group.is_some()
-            };
-            if folds && std::mem::take(&mut self.kept.borrow_mut().own.z) {
-                if let KeyCode::Char(c @ ('a' | 'o' | 'c' | 'R' | 'M')) = key.code
-                    && plain
-                {
+        /// `Ctrl-c` copies, and so does visual mode's yank: what it chose,
+        /// then back to normal.
+        fn copy_key(&self, key: &KeyEvent, none: bool) -> Option<Handled> {
+            match key.code {
+                KeyCode::Char('c') if key.mods == Mods::CTRL => self.copy(),
+                KeyCode::Char('y') if none && self.in_visual() => {
+                    self.copy();
+                    self.visual(false);
+                }
+                _ => return None,
+            }
+            Some(Handled::Yes)
+        }
+
+        /// The keys of two, as nvim's: `z` and a letter scroll the cursor's
+        /// row or fold, and `y y` copies it. The first waits for the
+        /// second. After a `z` any other key does nothing, and after a `y`
+        /// it does what it does alone.
+        fn two_keys(&self, key: &KeyEvent, none: bool, plain: bool) -> Option<Handled> {
+            let before = self.kept.borrow_mut().own.before.take();
+            match (before, key.code) {
+                (Some('z'), KeyCode::Char(c @ ('z' | 't' | 'b'))) if none => self.scroll_row(c),
+                (Some('z'), KeyCode::Char(c @ ('a' | 'o' | 'c' | 'R' | 'M'))) if plain => {
                     self.z_fold(c);
                 }
-                return Some(Handled::Yes);
+                (Some('z'), _) => {}
+                (Some('y'), KeyCode::Char('y')) if none => self.copy(),
+                (_, KeyCode::Char(c @ ('z' | 'y'))) if none && (c == 'z' || !self.in_visual()) => {
+                    let mut kept = self.kept.borrow_mut();
+                    kept.own.before = Some(c);
+                    kept.count = None;
+                    kept.g = false;
+                }
+                _ => return None,
             }
-            if folds && key.code == KeyCode::Char('z') && none {
-                self.kept.borrow_mut().own.z = true;
-                return Some(Handled::Yes);
+            // A `j` that only ended a `z` isn't at the table's edge.
+            Some(Handled::stay())
+        }
+
+        /// `z z`, `z t` and `z b`: the cursor's row to the middle, the top
+        /// or the bottom of the view.
+        fn scroll_row(&self, c: char) {
+            {
+                let mut fed = self.fed.borrow_mut();
+                let mut kept = self.kept.borrow_mut();
+                let kept = &mut *kept;
+                let order = kept.own.order(kept.found.as_ref(), &mut fed.model);
+                let signed = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
+                let (at, lines) = (signed(kept.win.at()), signed(kept.win.lines.max(1)));
+                let above = match c {
+                    't' => 0,
+                    'b' => lines - 1,
+                    _ => lines / 2,
+                };
+                kept.win.scroll_to(&*order, at - above);
             }
-            None
+            self.redraw();
+        }
+
+        /// `*`: only the rows with the cell under the cursor, or all of
+        /// them again when they're that already. An empty cell and a group
+        /// have nothing to go by.
+        fn like(&self) {
+            let had = {
+                let fed = self.fed.borrow();
+                let mut kept = self.kept.borrow_mut();
+                let Some(col) = kept.own.col_shown() else {
+                    return;
+                };
+                let cell = kept.win.cursor().and_then(|key| fed.model.get(key));
+                let cell = cell.and_then(|row| row.cells.get(&col));
+                let Some(cell) = cell.filter(|v| !v.is_null()).cloned() else {
+                    return;
+                };
+                let like = Filter {
+                    path: vec![col],
+                    value: Some(cell),
+                    any_of: Vec::new(),
+                    between: None,
+                };
+                let was = kept.filter.take();
+                if !was.as_ref().is_some_and(|was| was.same(&like)) {
+                    kept.filter = Some(like);
+                }
+                was.is_some()
+            };
+            if had {
+                self.emit(ListEvent {
+                    event: "unfiltered".to_owned(),
+                    ..ListEvent::default()
+                });
+            }
+            self.redraw();
         }
 
         /// `z` then `c`: what nvim's folds do, on rows nested under rows or

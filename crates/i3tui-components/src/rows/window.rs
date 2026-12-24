@@ -86,6 +86,17 @@ impl Window {
         Some(key)
     }
 
+    /// Puts the row at `top` on the first line, as near as the rows let it
+    /// and the cursor stays in view. Above the first row is the very top.
+    pub(crate) fn scroll_to(&mut self, order: &(impl Order + ?Sized), top: isize) {
+        self.top = top.max(0);
+        self.scrolled = top > 0;
+        self.anchor = usize::try_from(top)
+            .ok()
+            .and_then(|t| order.key(t))
+            .map(ToOwned::to_owned);
+    }
+
     /// Renames the rows it holds by key, for rows made again in another
     /// shape where each row is still there under a new key. One `rename`
     /// has no new key for falls back to its place.

@@ -224,6 +224,14 @@ impl Filter {
         }
     }
 
+    /// Whether it's `other` over again.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        self.path == other.path
+            && self.value == other.value
+            && self.any_of == other.any_of
+            && self.between == other.between
+    }
+
     /// What the header says of it: `author.desk = Rates`.
     pub(crate) fn text(&self) -> String {
         let name = self.path.join(".");

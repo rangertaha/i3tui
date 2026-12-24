@@ -269,3 +269,40 @@ fn visual_mode_stays_in_the_table() {
     }
     assert_eq!(at(&t), None);
 }
+
+/// Where `h` and `l` fold they stay in the table, whether or not there's
+/// anything to fold, and `j` that only ends a `z` stays too.
+#[test]
+fn a_nested_table_keeps_h_and_l() {
+    let rows = [
+        json!({"key": "a", "name": "alpha", "n": 1, "parent": ""}),
+        json!({"key": "b", "name": "beta", "n": 2, "parent": "a"}),
+        json!({"key": "c", "name": "gamma", "n": 3, "parent": ""}),
+    ];
+    let table = StreamTable::new([Column::new("Name"), Column::number("N")])
+        .rows(rows)
+        .nest_by("parent");
+    let mut t = round(table.into());
+    // On a folded row, then on one with nothing under it.
+    for down in [0, 1] {
+        for _ in 0..down {
+            t.press(KeyCode::Char('j'));
+            settle(&mut t);
+        }
+        for code in ['h', 'h', 'l', 'l', 'l', 'l', 'h', 'h', 'h'] {
+            t.press(KeyCode::Char(code));
+            settle(&mut t);
+            assert_eq!(at(&t), None, "{code}: {}", t.screen());
+        }
+    }
+    t.press(KeyCode::Char('G'));
+    settle(&mut t);
+    for code in ['z', 'j'] {
+        t.press(KeyCode::Char(code));
+        settle(&mut t);
+    }
+    assert_eq!(at(&t), None);
+    t.press(KeyCode::Char('j'));
+    settle(&mut t);
+    assert_eq!(at(&t), Some("below"));
+}
