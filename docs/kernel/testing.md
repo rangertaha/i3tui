@@ -153,4 +153,4 @@ Each of these is a test over the generated trees, so a component that breaks one
 
 ### Fuzzing
 
-The same generators feed a `cargo fuzz` target that runs for longer in a nightly CI job.
+`make fuzz` runs the random component tests for longer, at 2,000 cases each. It only runs locally, not in CI.

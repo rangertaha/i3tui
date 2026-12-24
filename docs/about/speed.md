@@ -1,6 +1,6 @@
 # Speed
 
-i3tui is built to respond before you notice. These targets are checked in CI on every change. A change that misses one doesn't land, and a 10% slowdown against `main` fails the build.
+i3tui is built to respond before you notice. `make perf-gate` checks these targets, and CI runs it for every release, so a release that misses one isn't published.
 
 Measured in a release build on CI hardware, a 220×60 screen with 300 containers unless the row says otherwise:
 
