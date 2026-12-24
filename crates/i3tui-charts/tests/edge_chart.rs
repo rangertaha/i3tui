@@ -193,3 +193,21 @@ fn a_double_click_submits_the_name() {
     mouse(&mut t, MouseKind::Up, (x, y));
     assert_eq!(*sent.borrow(), ["tiles"]);
 }
+
+/// The wheel over the cursor's own column was undone by the next frame.
+#[test]
+fn the_wheel_scrolls_the_cursor_s_column() {
+    let chart = (0..30).fold(EdgeChart::new().autofocus(true), |c, i| {
+        c.edge(format!("n{i:02}"), "hub", 1.0)
+    });
+    let mut t = app(chart, 40, 8);
+    t.frame();
+    t.frame();
+    mouse(&mut t, MouseKind::ScrollDown, (3, 3));
+    t.frame();
+    assert!(!t.screen().contains("n00"), "{}", t.screen());
+    // A key brings the cursor back in view.
+    t.press(KeyCode::Char('j'));
+    t.frame();
+    assert!(t.screen().contains("n01"), "{}", t.screen());
+}

@@ -111,3 +111,59 @@ mod images {
         assert!(screen.contains('▀'), "{screen}");
     }
 }
+
+/// The next file opened scrolled down as the last one was, its search and
+/// its marks kept.
+#[test]
+fn another_file_starts_at_its_top_with_no_search() {
+    use i3tui_components::{FileOpen, OpenHow};
+    use i3tui_kernel::{Cx, Element, Stream, StreamSender, component};
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
+    /// A file shown, the one opened next, and what says to open it.
+    #[derive(Clone)]
+    struct Opens(PathBuf, PathBuf, Rc<RefCell<Option<StreamSender<()>>>>);
+    impl PartialEq for Opens {
+        fn eq(&self, other: &Self) -> bool {
+            Rc::ptr_eq(&self.2, &other.2)
+        }
+    }
+    fn viewer(cx: &mut Cx, p: &Opens) -> Element {
+        let (sender, heard) = cx.use_stream::<()>(Stream::default());
+        *p.2.borrow_mut() = Some(sender);
+        if !heard.is_empty() {
+            cx.emitter().emit(FileOpen {
+                path: p.1.clone(),
+                kind: "txt".into(),
+                how: OpenHow::Key,
+            });
+        }
+        FileViewer::new().path(&p.0).follow_bus().into()
+    }
+
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let lines = |word: &str| {
+        let all: Vec<String> = (0..60).map(|n| format!("{word}{n:02}")).collect();
+        all.join("\n")
+    };
+    let (one, two) = (dir.path().join("one.txt"), dir.path().join("two.txt"));
+    write(&one, lines("one").as_bytes());
+    write(&two, lines("two").as_bytes());
+    let opens = Opens(one, two, Rc::default());
+    let mut t = TestApp::new(component(viewer, opens.clone())).size(40, 12);
+    let _ = until(&mut t, "one00");
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('/'));
+    t.type_text("one40");
+    t.press(KeyCode::Enter);
+    let screen = until(&mut t, "one41");
+    assert!(!screen.contains("one00"), "{screen}");
+    if let Some(open) = opens.2.borrow().as_ref() {
+        assert!(open.send(()).is_ok());
+    }
+    let screen = until(&mut t, "two00");
+    assert!(screen.contains("two00"), "{screen}");
+    assert!(!screen.contains("one40"), "{screen}");
+}

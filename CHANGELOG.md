@@ -103,6 +103,13 @@
 
 ### Changes
 
+- Terminal: a new `program` starts with nothing of the last one's, its exit and its error neither. A paste no longer holds up the app while the program isn't reading, and can't end its own brackets.
+- Kanban: the cursor goes with its card when the card moves, and stays in its place when the card goes. `x` could stop another task. A click on an open card's panel does nothing to the cards under it, in Calendar too.
+- Calendar: the cursor stays on its event as others come and go, a click sends the clicked day's events, two events in one hour no longer mix their titles, and `<<`, `>>` and the wheel say the day they moved to.
+- Heatmap: clicks land on their day with no border. FileBrowser: the columns view in a tall pane is one column, a double click on a folder opens nothing inside it, and one started at `.` goes up.
+- FileViewer: another file starts at its top with no search. A `"` inside a CSV field no longer runs rows together.
+- Graph: the cursor's node stays in view through a zoom or a resize. EdgeChart: the wheel scrolls the cursor's column.
+- `Live`: a chart drawn again has the bars sent before and goes on getting them, and several charts can share one.
 - `RestSource`: a change answered with a redirect is an error that says where the rows moved. Followed, a 301 or 302 turned it into a read, and the table said it was saved. A change saved with an empty answer reads the row again.
 - Tiling: a link clicked or a copy made with the mouse in the focused pane happens at once, not at the next key. `Component::asked` is new; a pane that wraps a `ComponentPane` hands it on.
 - Tiling: a workspace with a wide character in its name is clicked on the bar, a pane's menu closes when its pane ends, and a mode left by its timeout after `mode --once` stays when entered again.

@@ -93,3 +93,23 @@ fn a_dot_after_x_stops_no_other_task() {
     let (n, screen) = stopped(&t);
     assert_eq!(n, 1, "{screen}");
 }
+
+/// The task under the cursor done just before `x`, the cursor was on the
+/// first one running, and `x` stopped that.
+#[test]
+fn x_stops_no_other_task_when_the_one_under_the_cursor_is_done() {
+    let tasks = Tasks::default();
+    let now = Instant::now();
+    let first = tasks.start("Syncing", None, now);
+    let second = tasks.start("Backup", None, now);
+    let mut t = TestApp::new(Kanban::tasks(tasks.clone()).into()).size(100, 24);
+    let _ = until(&mut t, |s| s.contains("Syncing") && s.contains("Backup"));
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('j'));
+    t.frame();
+    second.done();
+    let _ = until(&mut t, |s| s.contains("Done  1"));
+    t.press(KeyCode::Char('x'));
+    t.frame();
+    assert!(!first.cancelled(), "{}", t.screen());
+}

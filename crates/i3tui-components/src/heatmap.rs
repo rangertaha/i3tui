@@ -639,11 +639,11 @@ mod imp {
                 Handled::Yes
             };
             let day_at = move |mouse: &MouseEvent| -> Option<Date> {
-                let x0 = area.x + 1 + NAMES;
-                let y0 = area.y + 2;
+                let x0 = area.x + inner.x + NAMES;
+                let y0 = area.y + inner.y + 1;
                 let col = mouse.x.checked_sub(x0)?;
                 let row = mouse.y.checked_sub(y0)?;
-                if col % 2 == 1 || row >= 7 {
+                if col % 2 == 1 || row >= 7 || usize::from(col / 2) >= fit {
                     return None;
                 }
                 let w = first + usize::from(col / 2);

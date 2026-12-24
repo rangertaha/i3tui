@@ -6,8 +6,8 @@
 //! A program is a path and its arguments, never a line for a shell to
 //! read, so nothing typed or read is ever run as a command.
 
-use std::io::Write;
 use std::path::PathBuf;
+use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use i3tui_kernel::{KeyCode, KeyEvent, Mods, StreamSender};
@@ -155,15 +155,21 @@ impl Program {
 #[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 pub(crate) enum Heard {
     /// The program wrote, and the screen has it.
-    Wrote,
-    /// The program ended, with its exit code.
-    Ended(u32),
+    Wrote(u32),
+    /// The program ended, with its exit code. Both say which run it was,
+    /// so the last program's end isn't taken for the next one's.
+    Ended(u32, u32),
     /// Sudo, running it as root, asks for the password.
     Asked,
     /// The program, linked, said something.
     #[cfg_attr(not(all(unix, feature = "terminal")), allow(dead_code))]
     Linked(i3tui_link::Message),
 }
+
+/// How many writes, a key or a paste each, wait for a program that isn't
+/// reading. Those after are dropped, as a terminal's full buffer does.
+#[cfg(feature = "terminal")]
+const WAITING: usize = 1024;
 
 /// A program running in a pseudo-terminal: what resizes it, types into
 /// it and stops it. It owns the program's process group the way the
@@ -176,8 +182,9 @@ pub(crate) struct Running {
     /// Held for its drop, which ends the program's process group.
     #[cfg(feature = "terminal")]
     _child: i3tui_runtime::OwnedChild,
-    /// Shared with the thread that reads it, which writes its answers.
-    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    /// To the thread that writes to it. A program that doesn't read holds
+    /// up that thread, not the app. At most [`WAITING`] writes wait.
+    writer: SyncSender<Vec<u8>>,
 }
 
 #[cfg_attr(
@@ -202,15 +209,8 @@ impl Running {
 
     /// Types `bytes` into the program.
     pub(crate) fn send(&mut self, bytes: &[u8]) {
-        write_to(&self.writer, bytes);
+        let _ = self.writer.try_send(bytes.to_vec());
     }
-}
-
-/// Writes `bytes` to the program.
-fn write_to(writer: &Mutex<Box<dyn Write + Send>>, bytes: &[u8]) {
-    let mut w = writer.lock().unwrap_or_else(PoisonError::into_inner);
-    let _ = w.write_all(bytes);
-    let _ = w.flush();
 }
 
 /// Starts `program` in a pseudo-terminal the screen's size, through the
@@ -221,8 +221,9 @@ pub(crate) fn spawn(
     program: &Program,
     screen: &Screen,
     heard: StreamSender<Heard>,
+    run: u32,
 ) -> Result<Running, String> {
-    use std::io::Read;
+    use std::io::{Read, Write};
 
     let (rows, cols) = lock(screen).screen().size();
     let mut started = i3tui_runtime::Program::new(&program.command).args(program.args.clone());
@@ -232,12 +233,27 @@ pub(crate) fn spawn(
         child,
         master,
         mut reader,
-        writer,
+        writer: mut input,
     } = i3tui_runtime::start_pty(&started, rows.get(), cols.get()).map_err(|e| e.to_string())?;
     let exit = child.watch();
     let screen = Arc::clone(screen);
-    let writer = Arc::new(Mutex::new(writer));
-    let answering = Arc::clone(&writer);
+    let (writer, typed) = std::sync::mpsc::sync_channel::<Vec<u8>>(WAITING);
+    std::thread::Builder::new()
+        .name("i3tui-terminal-input".to_owned())
+        .spawn(move || {
+            // Ends with the program, or once nothing is left to type.
+            for bytes in typed {
+                if input
+                    .write_all(&bytes)
+                    .and_then(|()| input.flush())
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| format!("no thread to write to it: {e}"))?;
+    let answering = writer.clone();
     std::thread::Builder::new()
         .name("i3tui-terminal".to_owned())
         .spawn(move || {
@@ -252,9 +268,9 @@ pub(crate) fn spawn(
                             std::mem::take(&mut parser.callbacks_mut().replies)
                         };
                         if !replies.is_empty() {
-                            write_to(&answering, &replies);
+                            let _ = answering.try_send(replies);
                         }
-                        if heard.send(Heard::Wrote).is_err() {
+                        if heard.send(Heard::Wrote(run)).is_err() {
                             return;
                         }
                     }
@@ -268,7 +284,7 @@ pub(crate) fn spawn(
                     break exit.code.map_or(1, |c| u32::try_from(c).unwrap_or(1));
                 }
             };
-            let _ = heard.send(Heard::Ended(code));
+            let _ = heard.send(Heard::Ended(run, code));
         })
         .map_err(|e| format!("no thread to read it: {e}"))?;
     Ok(Running {
@@ -280,7 +296,12 @@ pub(crate) fn spawn(
 
 /// Without the `terminal` feature nothing runs.
 #[cfg(not(feature = "terminal"))]
-pub(crate) fn spawn(_: &Program, _: &Screen, _: StreamSender<Heard>) -> Result<Running, String> {
+pub(crate) fn spawn(
+    _: &Program,
+    _: &Screen,
+    _: StreamSender<Heard>,
+    _: u32,
+) -> Result<Running, String> {
     Err("this build runs no programs: it was made without the terminal feature".to_owned())
 }
 
@@ -381,11 +402,20 @@ pub(crate) fn key_bytes(key: &KeyEvent, app_cursor: bool) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// What ends a bracketed paste.
+const PASTE_END: &str = "\x1b[201~";
+
 /// `text` pasted, wrapped in the brackets a program that asked for them
-/// knows a paste by.
+/// knows a paste by. An end bracket in the text itself is left out: past
+/// it the rest would be typed, and a shell would run it.
 pub(crate) fn paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
     if bracketed {
-        format!("\x1b[200~{text}\x1b[201~").into_bytes()
+        let mut text = text.to_owned();
+        // Again, as one taken out can leave another where it was.
+        while text.contains(PASTE_END) {
+            text = text.replace(PASTE_END, "");
+        }
+        format!("\x1b[200~{text}{PASTE_END}").into_bytes()
     } else {
         text.as_bytes().to_vec()
     }
@@ -395,10 +425,18 @@ pub(crate) fn paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
 mod tests {
     use i3tui_kernel::{KeyCode, KeyEvent, Mods};
 
-    use super::key_bytes;
+    use super::{key_bytes, paste_bytes};
 
     fn sent(code: KeyCode, mods: Mods) -> Vec<u8> {
         key_bytes(&KeyEvent::new(code, mods), false).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_paste_can_t_end_its_own_brackets() {
+        let sly = "ls\x1b[2\x1b[201~01~; rm x\x1b[201~\r";
+        let sent = paste_bytes(sly, true);
+        assert_eq!(sent, b"\x1b[200~ls; rm x\r\x1b[201~");
+        assert_eq!(paste_bytes("ls", false), b"ls");
     }
 
     #[test]

@@ -565,6 +565,8 @@ mod imp {
         view: Option<View>,
         /// The event the cursor is on in the day, once the day's picked.
         event: Option<usize>,
+        /// The event the cursor was drawn on: its day, place and id.
+        on: Option<(Date, usize, String)>,
         /// The event shown in its panel.
         open: Option<String>,
         /// The first hour row in the week, scrolled.
@@ -792,6 +794,7 @@ mod imp {
             if let Some(day) = heard.as_ref().and_then(day_of) {
                 look.day = Some(day);
                 look.event = None;
+                look.open = None;
             }
             let day = look.day.unwrap_or_else(|| p.date.unwrap_or(today));
             look.day = Some(day);
@@ -829,6 +832,23 @@ mod imp {
                 });
             });
             let st = kept.borrow();
+            // The cursor stays on its event as others come and go before it.
+            if let Some(i) = look.event {
+                let ids: Vec<&String> = st.of_day(day).into_iter().map(|e| &e.id).collect();
+                if let Some((d, at, id)) = &look.on
+                    && (*d, *at) == (day, i)
+                {
+                    look.event = ids
+                        .iter()
+                        .position(|there| *there == id)
+                        .or_else(|| ids.len().checked_sub(1).map(|last| i.min(last)));
+                }
+                look.on = look
+                    .event
+                    .and_then(|i| ids.get(i).map(|id| (day, i, (*id).clone())));
+            } else {
+                look.on = None;
+            }
             let ink = Ink {
                 skin: &skin,
                 kinds: &p.kinds,
@@ -837,6 +857,8 @@ mod imp {
             let buf = &mut painted.cells;
             let inner = boxed.draw(buf, buf.area, focused);
             let mut hits: Vec<(Rect, Hit)> = Vec::new();
+            // The open event's panel: what's under it isn't clicked.
+            let mut over: Option<Rect> = None;
             let legend: Vec<(String, String)> = p
                 .kinds
                 .iter()
@@ -1020,10 +1042,16 @@ mod imp {
                     for d in 0..7u16 {
                         let date = crate::date_picker::days_after(start, u64::from(d));
                         let x = body.x + gutter + 1 + d * col;
-                        for (i, ev) in st.of_day(date).into_iter().enumerate() {
+                        let mut evs: Vec<_> = st.of_day(date).into_iter().enumerate().collect();
+                        // The cursor's last, over one that starts in its hour.
+                        evs.sort_by_key(|(i, _)| date == day && look.event == Some(*i));
+                        for (i, ev) in evs {
                             let Some(s) = ev.start else { continue };
                             let sh = u16::try_from(s.hour()).unwrap_or(0);
                             let eh = ev.end.map_or(sh + 1, |e| {
+                                if e.date() > s.date() {
+                                    return 24;
+                                }
                                 let h = u16::try_from(e.hour()).unwrap_or(0);
                                 if e.minute() > 0 { h + 1 } else { h }
                             });
@@ -1049,6 +1077,9 @@ mod imp {
                                 };
                                 buf.set_style(cell.intersection(body), style);
                                 if hour == sh {
+                                    for at in cell.intersection(body).positions() {
+                                        buf[at].set_symbol(" ");
+                                    }
                                     let kind = ink.kind(&ev.kind);
                                     put(buf, body, x, y, &kind.letter, 1, ink.letter(&ev.kind));
                                     put_fit(
@@ -1226,6 +1257,7 @@ mod imp {
                 };
                 let y = near.y.min(inner.bottom().saturating_sub(h));
                 let panel = Rect::new(x, y, w, h).intersection(inner);
+                over = Some(panel);
                 let ground = if skin.look.plain {
                     Style::new()
                 } else {
@@ -1257,8 +1289,6 @@ mod imp {
                     );
                 }
             }
-            let day_ids: Vec<String> = st.of_day(day).iter().map(|e| e.id.clone()).collect();
-            let week_ids: Rc<Vec<String>> = Rc::new(day_ids);
             drop(st);
             if look != looking.get() {
                 looking.set(look.clone());
@@ -1297,8 +1327,13 @@ mod imp {
                 let kept = Rc::clone(&kept);
                 move |day: Date| kept.borrow().days.get(&day).map_or(0, Vec::len) as u64
             };
+            let ids_of = {
+                let kept = Rc::clone(&kept);
+                move |day: Date| kept.borrow().days.get(&day).cloned().unwrap_or_default()
+            };
             let select = {
                 let (send, count_of, me) = (send.clone(), count_of.clone(), me.clone());
+                let ids_of = ids_of.clone();
                 move |day: Date| {
                     emit.emit_latest(DaySelected {
                         date: day,
@@ -1306,12 +1341,12 @@ mod imp {
                         from: me.clone(),
                     });
                     if broadcast == Broadcast::OnSelect {
-                        send(day, &[]);
+                        send(day, &ids_of(day));
                     }
                 }
             };
             let pick = {
-                let (send, count_of, ids) = (send.clone(), count_of.clone(), Rc::clone(&week_ids));
+                let (send, count_of) = (send.clone(), count_of.clone());
                 move |day: Date| {
                     emit.emit(DayPicked {
                         date: day,
@@ -1319,7 +1354,7 @@ mod imp {
                         from: me.clone(),
                     });
                     if broadcast != Broadcast::Never {
-                        send(day, &ids);
+                        send(day, &ids_of(day));
                     }
                 }
             };
@@ -1487,6 +1522,9 @@ mod imp {
                         else {
                             return Handled::No;
                         };
+                        if over.is_some_and(|r| r.contains(Position::new(x, y))) {
+                            return Handled::Yes;
+                        }
                         let hit = hits
                             .iter()
                             .rev()
@@ -1508,8 +1546,14 @@ mod imp {
                                     look.open = Some(id);
                                 }
                             }
-                            Some(Hit::Back) => look.day = Some(months(at, -1)),
-                            Some(Hit::On) => look.day = Some(months(at, 1)),
+                            Some(Hit::Back | Hit::On) => {
+                                let by = if hit == Some(Hit::Back) { -1 } else { 1 };
+                                let to = months(at, by);
+                                look.day = Some(to);
+                                look.event = None;
+                                look.open = None;
+                                select(to);
+                            }
                             Some(Hit::Chip) => {
                                 look.view = Some(match view {
                                     View::Month => View::Week,
@@ -1523,13 +1567,16 @@ mod imp {
                     MouseKind::ScrollUp | MouseKind::ScrollDown => {
                         let back = mouse.kind == MouseKind::ScrollUp;
                         let month = mouse.mods.contains(Mods::SHIFT);
-                        look.day = Some(match (month, back) {
+                        let to = match (month, back) {
                             (true, true) => months(at, -1),
                             (true, false) => months(at, 1),
                             (false, true) => at.checked_sub_days(Days::new(7)).unwrap_or(at),
                             (false, false) => at.checked_add_days(Days::new(7)).unwrap_or(at),
-                        });
+                        };
+                        look.day = Some(to);
                         look.event = None;
+                        look.open = None;
+                        select(to);
                     }
                     _ => return Handled::No,
                 }

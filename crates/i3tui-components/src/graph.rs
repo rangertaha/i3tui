@@ -837,11 +837,24 @@ mod imp {
         zoom: Option<Zoom>,
         /// The pane's top left, in the graph's cells.
         scroll: (i32, i32),
-        /// The node the pane last scrolled to, so `HJKL` can look away.
-        followed: Option<String>,
+        /// The node the pane last scrolled to, and how it was drawn then,
+        /// so `HJKL` can look away.
+        followed: Followed,
         typing: Option<String>,
         query: Option<String>,
         g: bool,
+    }
+
+    /// What the person chose, a node and a zoom, and how it was drawn when
+    /// the pane last scrolled to it: the zoom, the way down and the size.
+    type Followed = Option<((String, Option<Zoom>), (Zoom, bool, (u16, u16)))>;
+
+    impl Looking {
+        /// Looks from `scroll`, as drawn, before a pan moves on from it.
+        fn look_from(&mut self, scroll: (i32, i32), drawn: &Followed) {
+            self.scroll = scroll;
+            self.followed.clone_from(drawn);
+        }
     }
 
     fn state_style(skin: &Skin, state: State) -> Style {
@@ -958,42 +971,61 @@ mod imp {
                 return leaf(painted);
             };
             let s = drawn.shape;
-            // The cursor's node kept in view.
+            // The cursor's node kept in view, drawn another way too. A
+            // resize alone scrolls only what's drawn, so the size it had
+            // brings back what it showed.
+            let size = (view.width, view.height);
+            let following: Followed = look
+                .cursor
+                .clone()
+                .map(|k| ((k, look.zoom), (zoom, down, size)));
+            let chosen = |f: &Followed| f.as_ref().map(|(chosen, _)| chosen.clone());
+            let moved = chosen(&look.followed) != chosen(&following);
+            let mut scroll = look.scroll;
             if let Some((_, r)) = look
                 .cursor
                 .as_ref()
-                .filter(|k| look.followed.as_ref() != Some(*k))
+                .filter(|_| look.followed != following)
                 .and_then(|k| drawn.boxes.values().find(|(n, _)| n == k))
             {
                 let (vw, vh) = (i32::from(view.width), i32::from(view.height));
-                let (sx, sy) = &mut look.scroll;
+                let (sx, sy) = &mut scroll;
+                // Its left and top last: they show when it's bigger than
+                // the pane.
+                if r.x + r.w > *sx + vw {
+                    *sx = r.x + r.w - vw + 1;
+                }
                 if r.x < *sx {
                     *sx = r.x - 1;
-                } else if r.x + r.w > *sx + vw {
-                    *sx = r.x + r.w - vw + 1;
+                }
+                if r.y + r.h > *sy + vh {
+                    *sy = r.y + r.h - vh;
                 }
                 if r.y < *sy {
                     *sy = r.y;
-                } else if r.y + r.h > *sy + vh {
-                    *sy = r.y + r.h - vh;
                 }
             }
-            look.followed.clone_from(&look.cursor);
             // Centred when it all fits.
             let (gw, gh) = drawn.size;
             // How far the pane may scroll each way, with the cell of room
             // the cursor's node is kept in view with.
             let span_x = (-1, (gw - i32::from(view.width) + 1).max(-1));
             let span_y = (0, (gh - i32::from(view.height)).max(0));
+            scroll.0 = scroll.0.clamp(span_x.0, span_x.1);
+            scroll.1 = scroll.1.clamp(span_y.0, span_y.1);
+            if moved {
+                look.scroll = scroll;
+                look.followed.clone_from(&following);
+            }
             let off_x = if gw < i32::from(view.width) {
                 (i32::from(view.width) - gw) / 2
             } else {
-                -look.scroll.0
+                -scroll.0
             };
             let off_y = if gh < i32::from(view.height) {
                 (i32::from(view.height) - gh) / 2
             } else {
-                -look.scroll.1
+                -scroll.1
             };
             let to_screen = |x: i32, y: i32| -> Option<(u16, u16)> {
                 let sx = i32::from(view.x) + x + off_x;
@@ -1331,6 +1363,7 @@ mod imp {
             let (select_k, pick_k, contexts_k) =
                 (select.clone(), pick.clone(), Rc::clone(&contexts));
             let typing = look.typing.is_some();
+            let from_key = following.clone();
             let on_key = move |key: &KeyEvent| {
                 let mut look = looking.get();
                 let here = look.cursor.clone().unwrap_or_default();
@@ -1453,10 +1486,22 @@ mod imp {
                             .find(|k| contexts_k.get(*k).is_some_and(|(s, _, _)| *s == State::Run))
                             .cloned();
                     }
-                    KeyCode::Char('H') => look.scroll.0 = pan(look.scroll.0, -4, span_x),
-                    KeyCode::Char('L') => look.scroll.0 = pan(look.scroll.0, 4, span_x),
-                    KeyCode::Char('K') => look.scroll.1 = pan(look.scroll.1, -2, span_y),
-                    KeyCode::Char('J') => look.scroll.1 = pan(look.scroll.1, 2, span_y),
+                    KeyCode::Char('H') => {
+                        look.look_from(scroll, &from_key);
+                        look.scroll.0 = pan(scroll.0, -4, span_x);
+                    }
+                    KeyCode::Char('L') => {
+                        look.look_from(scroll, &from_key);
+                        look.scroll.0 = pan(scroll.0, 4, span_x);
+                    }
+                    KeyCode::Char('K') => {
+                        look.look_from(scroll, &from_key);
+                        look.scroll.1 = pan(scroll.1, -2, span_y);
+                    }
+                    KeyCode::Char('J') => {
+                        look.look_from(scroll, &from_key);
+                        look.scroll.1 = pan(scroll.1, 2, span_y);
+                    }
                     KeyCode::Char('/') => look.typing = Some(String::new()),
                     KeyCode::Char('n' | 'N') if look.query.is_some() => {
                         let q = look.query.clone().unwrap_or_default().to_lowercase();
@@ -1520,9 +1565,11 @@ mod imp {
                             2
                         };
                         if mouse.mods.contains(Mods::SHIFT) {
-                            look.scroll.0 = pan(look.scroll.0, step * 2, span_x);
+                            look.look_from(scroll, &following);
+                            look.scroll.0 = pan(scroll.0, step * 2, span_x);
                         } else {
-                            look.scroll.1 = pan(look.scroll.1, step, span_y);
+                            look.look_from(scroll, &following);
+                            look.scroll.1 = pan(scroll.1, step, span_y);
                         }
                     }
                     _ => return Handled::No,

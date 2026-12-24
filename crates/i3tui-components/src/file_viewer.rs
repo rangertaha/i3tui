@@ -308,7 +308,9 @@ pub(crate) fn fields(text: &str, sep: char) -> Vec<Vec<String>> {
                 field.push('"');
                 chars.next();
             }
-            '"' => quoted = !quoted,
+            '"' if quoted => quoted = false,
+            // Only as a field's first: `5" pipe` has an inch in it.
+            '"' if field.is_empty() => quoted = true,
             c if c == sep && !quoted => row.push(std::mem::take(&mut field)),
             '\n' if !quoted => {
                 row.push(std::mem::take(&mut field));
@@ -394,6 +396,8 @@ mod imp {
         hit: usize,
         page: usize,
         rows: usize,
+        /// The file it's of: another starts afresh.
+        of: Option<PathBuf>,
         /// The file whose error `on_error` heard.
         told: Option<PathBuf>,
     }
@@ -563,6 +567,17 @@ mod imp {
                 .use_ref(|| Rc::new(RefCell::new(Kept::default())))
                 .borrow()
                 .clone();
+            {
+                let mut k = kept.borrow_mut();
+                if k.of != path {
+                    *k = Kept {
+                        wrap: k.wrap,
+                        told: k.told.take(),
+                        of: path.clone(),
+                        ..Kept::default()
+                    };
+                }
+            }
             let name = path
                 .as_deref()
                 .map(i3tui_content::paths::name_of)
@@ -960,6 +975,12 @@ mod imp {
                 }
             }
             if let Some(view) = child {
+                // Another file's view is another view, not this one kept.
+                let view = view.key(
+                    path.as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_default(),
+                );
                 {
                     let keys = ctl.clone();
                     Element::from(Stack::new().child(leaf(painted)).child(view))
@@ -979,5 +1000,22 @@ mod imp {
                     .on_mouse(move |mouse: &MouseEvent| ctl.mouse(mouse))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fields;
+
+    #[test]
+    fn a_quote_inside_a_field_is_a_quote() {
+        assert_eq!(
+            fields("5\" pipe,10\n3\" pipe,4\n", ','),
+            [["5\" pipe", "10"], ["3\" pipe", "4"]]
+        );
+        assert_eq!(
+            fields("\"a, b\",\"say \"\"hi\"\"\"\n\"\",c\n", ','),
+            [["a, b", "say \"hi\""], ["", "c"]]
+        );
     }
 }

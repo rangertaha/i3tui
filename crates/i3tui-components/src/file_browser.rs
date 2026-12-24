@@ -295,6 +295,8 @@ impl FileBrowser {
             (Ok(rest), Some(home)) => home.join(rest),
             _ => dir,
         };
+        // Whole, so there's a folder above `.` to go up to.
+        let start = std::path::absolute(&start).unwrap_or(start);
         Self {
             props: Props {
                 start,
@@ -932,6 +934,9 @@ mod imp {
                 }
                 kept.dir = Some(to.clone());
                 kept.search.clear();
+                // A click there was on this folder's entries, no first
+                // of two on the next one's.
+                kept.clicks = Clicks::default();
                 kept.top.set(0);
                 kept.forest = Forest::new();
                 kept.tree_fresh = false;
@@ -1643,7 +1648,12 @@ mod imp {
                     };
                     k.per_column = per;
                     let n = slots.len();
-                    let cols_fit = usize::from((body.width.saturating_sub(1) / col_w).max(1));
+                    // Tall, a name takes the whole width.
+                    let cols_fit = if tall {
+                        1
+                    } else {
+                        usize::from((body.width.saturating_sub(1) / col_w).max(1))
+                    };
                     let total_cols = n.div_ceil(per.max(1));
                     let cur_col = cursor / per.max(1);
                     let first = k.top.view_of((cursor, 0), cur_col, cols_fit, total_cols);

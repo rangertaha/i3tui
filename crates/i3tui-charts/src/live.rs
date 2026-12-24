@@ -24,16 +24,67 @@ pub(crate) enum Change {
     Update(String, Ohlc),
 }
 
-/// Changes waiting for the chart, and its stream once it's drawn.
+/// The bars sent for one series: all of them once, and those after.
+#[derive(Default)]
+struct Sent {
+    all: Option<Vec<Ohlc>>,
+    after: Vec<Ohlc>,
+}
+
+/// What was sent, for a chart drawn later or drawn again, and the streams
+/// of the charts drawn now.
 #[derive(Default)]
 struct Hub {
-    waiting: Vec<Change>,
-    sender: Option<StreamSender<Change>>,
+    sent: Vec<(String, Sent)>,
+    senders: Vec<StreamSender<Change>>,
+}
+
+impl Hub {
+    /// Keeps `change` as the series it's for will have it.
+    fn keep(&mut self, change: &Change) {
+        let (Change::Set(id, _) | Change::Update(id, _)) = change;
+        let known = self.sent.iter().position(|(there, _)| there == id);
+        let at = known.unwrap_or(self.sent.len());
+        if known.is_none() {
+            self.sent.push((id.clone(), Sent::default()));
+        }
+        let sent = &mut self.sent[at].1;
+        match change {
+            Change::Set(_, bars) => {
+                *sent = Sent {
+                    all: Some(bars.clone()),
+                    after: Vec::new(),
+                };
+            }
+            Change::Update(_, bar) => match sent.after.last_mut() {
+                Some(last) if last.time == bar.time => *last = *bar,
+                Some(last) if last.time > bar.time => {}
+                _ => sent.after.push(*bar),
+            },
+        }
+    }
+
+    /// Every change a chart with none of them needs.
+    fn all(&self) -> Vec<Change> {
+        let mut all = Vec::new();
+        for (id, sent) in &self.sent {
+            if let Some(bars) = &sent.all {
+                all.push(Change::Set(id.clone(), bars.clone()));
+            }
+            all.extend(
+                sent.after
+                    .iter()
+                    .map(|bar| Change::Update(id.clone(), *bar)),
+            );
+        }
+        all
+    }
 }
 
 /// Sends bars to a chart's series from any thread: give a clone to
 /// [`FinanceChart::live`](crate::FinanceChart::live) and keep one to send
-/// with. Bars sent before the chart is drawn wait for it.
+/// with. A chart drawn later, or drawn again after it was closed, has the
+/// bars sent before, and several charts can share one.
 #[derive(Clone, Default)]
 pub struct Live {
     hub: Arc<Mutex<Hub>>,
@@ -60,13 +111,13 @@ impl Live {
 
     /// All the bars of series `id`, in place of those it had.
     pub fn set_data(&self, id: impl Into<String>, bars: impl Into<Vec<Ohlc>>) {
-        self.send(Change::Set(id.into(), bars.into()));
+        self.send(&Change::Set(id.into(), bars.into()));
     }
 
     /// One bar of series `id`: in place of its newest when their times
     /// match, else after it. One older than its newest is dropped.
     pub fn update(&self, id: impl Into<String>, bar: Ohlc) {
-        self.send(Change::Update(id.into(), bar));
+        self.send(&Change::Update(id.into(), bar));
     }
 
     /// A poisoned lock only means a sender panicked while it held it.
@@ -74,33 +125,28 @@ impl Live {
         self.hub.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn send(&self, change: Change) {
+    fn send(&self, change: &Change) {
         let mut hub = self.lock();
-        let change = match &hub.sender {
-            Some(sender) => match sender.send(change) {
-                Ok(()) => return,
-                // The chart went: wait for the next one.
-                Err(change) => change,
-            },
-            None => change,
-        };
-        hub.sender = None;
-        hub.waiting.push(change);
+        hub.keep(change);
+        // A chart that went is dropped.
+        hub.senders
+            .retain(|sender| sender.send(change.clone()).is_ok());
     }
 }
 
-/// The changes sent to `live` since the chart last drew, oldest first.
-/// It's a hook, call it each render, with a handle or without.
+/// The changes sent to `live` since the chart last drew, oldest first: all
+/// of them for a chart new to it. It's a hook, call it each render, with a
+/// handle or without.
 pub(crate) fn use_live(cx: &mut Cx, live: Option<&Live>) -> Vec<Change> {
-    let (sender, mut changes) = cx.use_stream::<Change>(Stream::new());
-    if let Some(live) = live {
+    let (sender, changes) = cx.use_stream::<Change>(Stream::new());
+    let joined = cx.use_ref(|| None::<Live>);
+    if let Some(live) = live
+        && joined.borrow().as_ref() != Some(live)
+    {
+        *joined.borrow_mut() = Some(live.clone());
         let mut hub = live.lock();
-        if hub.sender.is_none() {
-            hub.sender = Some(sender);
-            let mut waiting = std::mem::take(&mut hub.waiting);
-            waiting.append(&mut changes);
-            changes = waiting;
-        }
+        hub.senders.push(sender);
+        return hub.all();
     }
     changes
 }

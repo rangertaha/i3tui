@@ -470,3 +470,63 @@ fn an_editor_s_program_keeps_every_move() {
         assert!(on.contains("editor"), "{way:?} went to {on}");
     }
 }
+
+/// The next program had the last one's exit and screen, and its end,
+/// heard late, was taken for the new one's.
+#[test]
+fn another_program_starts_with_nothing_of_the_last_one_s() {
+    use i3tui_kernel::{Cx, Element, Stream, StreamSender, component};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    #[derive(Clone)]
+    struct Next(Rc<RefCell<Option<StreamSender<()>>>>);
+    impl PartialEq for Next {
+        fn eq(&self, other: &Self) -> bool {
+            Rc::ptr_eq(&self.0, &other.0)
+        }
+    }
+    fn two(cx: &mut Cx, next: &Next) -> Element {
+        let (sender, heard) = cx.use_stream::<()>(Stream::default());
+        let second = cx.use_state(|| false);
+        *next.0.borrow_mut() = Some(sender);
+        if !heard.is_empty() {
+            second.set(true);
+        }
+        let line = if second.get() {
+            "echo second one; sleep 5"
+        } else {
+            "echo first one; exit 3"
+        };
+        Terminal::command("sh", ["-c", line]).into()
+    }
+    let next = Next(Rc::default());
+    let mut t = app(component(two, next.clone()), 60, 10);
+    assert!(frames_until(&mut t, "exited 3"), "{}", t.screen());
+    if let Some(next) = next.0.borrow().as_ref() {
+        assert!(next.send(()).is_ok());
+    }
+    assert!(frames_until(&mut t, "second one"), "{}", t.screen());
+    for _ in 0..5 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        t.frame();
+    }
+    let screen = t.screen();
+    assert!(!screen.contains("first one"), "{screen}");
+    assert!(!screen.contains("exited"), "{screen}");
+}
+
+/// A program that isn't reading held up the whole app for a big paste.
+#[test]
+fn a_paste_to_a_program_not_reading_holds_nothing_up() {
+    use i3tui_kernel::{Event, KeyCode};
+    let deaf = Terminal::command("sh", ["-c", "stty raw; echo up; exec sleep 30"]);
+    let mut t = app(deaf, 60, 10);
+    assert!(frames_until(&mut t, "up"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    let view = t.view();
+    let start = std::time::Instant::now();
+    t.with(|k| k.event(view, Event::Paste("x".repeat(500_000))));
+    t.frame();
+    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+}

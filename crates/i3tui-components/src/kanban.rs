@@ -759,6 +759,8 @@ mod imp {
     struct Looking {
         col: usize,
         card: Option<String>,
+        /// Its place in the column, kept for when it's gone.
+        place: usize,
         collapsed: Option<Vec<String>>,
         open: bool,
         first_col: crate::reading::Scroll,
@@ -992,19 +994,41 @@ mod imp {
                 }
             }
             look.col = look.col.min(cols.len().saturating_sub(1));
-            let here_col = cols
-                .get(look.col)
-                .map(|c| c.key.clone())
-                .unwrap_or_default();
-            let here_cards = shown(&st, &here_col);
-            if look.card.as_ref().is_none_or(|k| !here_cards.contains(k)) {
+            let cards_of = |st: &Kept, at: usize| {
+                let col = cols.get(at).map(|c| c.key.clone()).unwrap_or_default();
+                shown(st, &col)
+            };
+            let mut here_cards = cards_of(&st, look.col);
+            if let Some(k) = look.card.clone().filter(|k| !here_cards.contains(k)) {
+                // Moved, the cursor goes with it; gone, to the card in its
+                // place, and what was open on it closes.
+                let to = (0..cols.len())
+                    .find(|i| !collapsed.contains(&cols[*i].key) && cards_of(&st, *i).contains(&k));
+                if let Some(to) = to {
+                    look.col = to;
+                    look.top.set(0);
+                    here_cards = cards_of(&st, to);
+                } else {
+                    let last = here_cards.len().saturating_sub(1);
+                    look.card = here_cards.get(look.place.min(last)).cloned();
+                    look.open = false;
+                }
+            }
+            if look.card.is_none() {
                 look.card = here_cards.first().cloned();
             }
+            look.place = look
+                .card
+                .as_ref()
+                .and_then(|k| here_cards.iter().position(|c| c == k))
+                .unwrap_or(0);
 
             let mut painted = Painted::blank(area);
             let buf = &mut painted.cells;
             let inner = boxed.draw(buf, buf.area, focused);
             let mut hits: Vec<(Rect, Hit)> = Vec::new();
+            // The open card's panel: what's under it isn't clicked.
+            let mut over: Option<Rect> = None;
             let wide = skin.bp >= Breakpoint::Lg;
             let card_h: u16 = if wide { 6 } else { 5 };
             let tabs = skin.bp < Breakpoint::Sm;
@@ -1271,6 +1295,7 @@ mod imp {
                         (inner.width * 2 / 3).max(40).min(inner.width)
                     };
                     let panel = Rect::new(inner.right() - pw, inner.y, pw, inner.height - 1);
+                    over = Some(panel);
                     // What's behind is dimmed.
                     let behind = Rect::new(inner.x, inner.y, inner.width - pw, inner.height - 1);
                     buf.set_style(behind, Style::new().add_modifier(Modifier::DIM));
@@ -1694,6 +1719,9 @@ mod imp {
                         else {
                             return Handled::No;
                         };
+                        if over.is_some_and(|r| r.contains(Position::new(x, y))) {
+                            return Handled::Yes;
+                        }
                         let Some((_, hit)) =
                             hits.iter().find(|(r, _)| r.contains(Position::new(x, y)))
                         else {
@@ -1705,6 +1733,10 @@ mod imp {
                                     look.open = true;
                                     open(&k);
                                 } else {
+                                    if look.col != c {
+                                        // Its column was drawn from the top.
+                                        look.top.set(0);
+                                    }
                                     look.col = c;
                                     look.card = Some(k.clone());
                                     select(&k);

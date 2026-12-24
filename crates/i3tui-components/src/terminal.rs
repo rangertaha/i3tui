@@ -614,13 +614,16 @@ mod imp {
             // had, or starts at 80x24: a program told it's one column wide
             // wraps all it prints.
             let room = area.width > edge * 2 && area.height > edge * 2;
-            let screen: Screen = cx
-                .use_ref(|| {
-                    let (r, c) = if room { (rows, cols) } else { (24, 80) };
-                    term::screen(r, c, p.scrollback)
-                })
-                .borrow()
-                .clone();
+            let screens = cx.use_ref(|| {
+                let (r, c) = if room { (rows, cols) } else { (24, 80) };
+                term::screen(r, c, p.scrollback)
+            });
+            let screen: Screen = screens.borrow().clone();
+            // Which program this is, counted, and whether it wrote yet.
+            let runs = cx.use_ref(|| 0u32);
+            let wrote = cx.use_ref(|| false);
+            // Sudo asking for the password, as its thread says.
+            let asking = cx.use_state(|| false);
             let running = cx.use_ref(|| None::<Running>);
             let replayed = cx.use_ref(|| None::<(u16, u16)>);
             // A recording is read again at each size, so it wraps the way
@@ -652,7 +655,9 @@ mod imp {
                 }
             }
             let failed = cx.use_state(|| None::<String>);
-            let (spawn_screen, spawn_running) = (screen.clone(), running.clone());
+            let spawn_running = running.clone();
+            let (count, wrote_now, replay) = (runs.clone(), wrote.clone(), replayed.clone());
+            let scrollback = p.scrollback;
             let askpass = cx.use_ref(|| None::<crate::askpass::Askpass>);
             let spawn_askpass = askpass.clone();
             let hosting = cx.use_ref(|| None::<Hosting>);
@@ -663,6 +668,18 @@ mod imp {
             cx.use_effect(
                 (p.program.clone(), p.root, p.linked),
                 move |(program, root, linked)| {
+                    let run = *count.borrow() + 1;
+                    *count.borrow_mut() = run;
+                    if run > 1 {
+                        // Another program: nothing of the last one's is kept.
+                        let (r, c) = lock(&screens.borrow()).screen().size();
+                        *screens.borrow_mut() = term::screen(r.get(), c.get(), scrollback);
+                        *wrote_now.borrow_mut() = false;
+                        *replay.borrow_mut() = None;
+                        asking.set(false);
+                        failed.set(None);
+                        looking.set(Looking::default());
+                    }
                     let program = match (program, linked) {
                         (Some(program), true) => {
                             let told = link_sender.clone();
@@ -705,7 +722,7 @@ mod imp {
                             Some(program.clone())
                         };
                         if let Some(program) = program {
-                            match term::spawn(&program, &spawn_screen, sender) {
+                            match term::spawn(&program, &screens.borrow(), sender, run) {
                                 Ok(run) => *spawn_running.borrow_mut() = Some(run),
                                 Err(why) => failed.set(Some(why)),
                             }
@@ -745,21 +762,21 @@ mod imp {
             });
             let report = p.report.sender(cx);
             let notes = cx.peek_context::<crate::PaneNotes>();
-            // Sudo asking for the password, as its thread says.
-            let asking = cx.use_state(|| false);
             // Each ask's field is new, so nothing typed at the last is kept.
             let asks = cx.use_state(|| 0u32);
             look.failed = failed.get();
-            let wrote = cx.use_ref(|| false);
             for h in heard {
                 match h {
-                    Heard::Wrote => *wrote.borrow_mut() = true,
+                    // The last program's, heard late.
+                    Heard::Wrote(run) | Heard::Ended(run, _) if run != *runs.borrow() => {}
+                    Heard::Wrote(_) => *wrote.borrow_mut() = true,
                     Heard::Asked => {
                         asking.set(true);
                         asks.set(asks.get().wrapping_add(1));
                     }
-                    Heard::Ended(code) => {
+                    Heard::Ended(_, code) => {
                         look.ended = Some(code);
+                        asking.set(false);
                         emit.emit(TerminalExited { code });
                     }
                     Heard::Linked(message) => match message {

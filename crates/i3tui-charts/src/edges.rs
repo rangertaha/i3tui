@@ -216,6 +216,9 @@ mod shown {
 }
 use shown::EdgeChart as Shown;
 
+/// A cursor, the rows it was shown in and the names there were.
+type Seen = ((Side, usize), u16, (usize, usize));
+
 /// Where the person is: the cursor's name, the mouse's, and how far
 /// down each column is scrolled.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -223,6 +226,9 @@ struct Look {
     cursor: (Side, usize),
     hover: Option<(Side, usize)>,
     tops: (usize, usize),
+    /// The cursor, the rows and the names it was last scrolled to, so the
+    /// wheel can look away.
+    seen: Option<Seen>,
 }
 
 impl Look {
@@ -327,7 +333,11 @@ impl Component for Shown {
         let counts = (p.left.len(), p.right.len());
         v.cursor = held(v.cursor, counts);
         let at = lay_out(inner, p, counts);
-        scroll_to(&mut v, &at);
+        let seen = Some((v.cursor, at.rows.height, counts));
+        if v.seen != seen {
+            scroll_to(&mut v, &at);
+            v.seen = seen;
+        }
         if v != look.get() {
             look.set(v);
         }

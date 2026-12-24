@@ -196,3 +196,24 @@ fn rows_from_a_feed_go_to_their_series() {
     );
     assert!(said.contains("avg 77.25"), "{said}");
 }
+
+/// Closed and drawn again, a chart had none of the bars sent before and
+/// stood still as more came; a second one on the handle never had any.
+#[test]
+fn a_chart_drawn_again_and_a_second_one_have_every_bar() {
+    let live = Live::new();
+    let mut first = live_chart(&live, 40);
+    live.update("eth", bar(40, 111.0));
+    first.settle();
+    assert!(legend(&first).contains("111"), "{}", legend(&first));
+    drop(first);
+    live.update("eth", bar(41, 122.0));
+    let mut again = live_chart(&live, 40);
+    assert!(legend(&again).contains("122"), "{}", legend(&again));
+    let mut second = live_chart(&live, 40);
+    live.update("eth", bar(42, 133.0));
+    for t in [&mut again, &mut second] {
+        t.settle();
+        assert!(legend(t).contains("133"), "{}", legend(t));
+    }
+}

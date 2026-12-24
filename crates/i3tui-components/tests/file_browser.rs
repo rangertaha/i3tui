@@ -121,3 +121,37 @@ fn right_opens_a_folder_in_the_tree() {
     t.press(KeyCode::Right);
     assert!(frames_until(&mut t, "note.txt"), "{}", t.screen());
 }
+
+/// The names shared rows and hid each other, and a click took the one in
+/// the first column.
+#[test]
+fn a_tall_pane_s_columns_view_is_one_column() {
+    use i3tui_components::FileBrowser;
+    use i3tui_components::View;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    for n in 0..60 {
+        std::fs::write(dir.path().join(format!("f{n:02}.txt")), "")
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    let browser = FileBrowser::new(dir.path()).view(View::Columns);
+    let mut t = app(browser, 60, 40);
+    assert!(frames_until(&mut t, "f05.txt"), "{}", t.screen());
+    let screen = t.screen();
+    for line in screen.lines() {
+        assert!(line.matches(".txt").count() <= 1, "{screen}");
+    }
+}
+
+/// From `.` there was nowhere above, and it stuck on a folder it couldn't
+/// read.
+#[test]
+fn a_browser_started_at_a_dot_goes_up() {
+    use i3tui_components::FileBrowser;
+    use i3tui_components::View;
+    use i3tui_kernel::KeyCode;
+    let mut t = app(FileBrowser::new(".").view(View::List), 80, 30);
+    assert!(frames_until(&mut t, "Cargo.toml"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('h'));
+    assert!(frames_until(&mut t, "i3tui-kernel"), "{}", t.screen());
+}
