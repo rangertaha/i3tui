@@ -93,6 +93,9 @@ pub(crate) struct Node {
     /// Called `use_focus` in its last render, so it renders again when
     /// focus comes or goes.
     pub(crate) watches_focus: bool,
+    /// Called `use_window_focus` in its last render, so it renders again
+    /// when the terminal gains or loses the window's focus.
+    pub(crate) watches_window: bool,
     /// The rect its last render read with `use_area`, `None` when it
     /// didn't. A layout that gives it another renders it again.
     pub(crate) area_seen: Option<Rect>,
@@ -175,6 +178,7 @@ impl Node {
             modal: false,
             overlay: None,
             watches_focus: false,
+            watches_window: false,
             area_seen: None,
             part: None,
             parts_seen: Vec::new(),

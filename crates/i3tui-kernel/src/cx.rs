@@ -46,6 +46,8 @@ pub struct Cx {
     selects: Vec<Picked>,
     /// Called [`Cx::use_focus`], so moving focus renders it again.
     watches_focus: bool,
+    /// Called [`Cx::use_window_focus`].
+    watches_window: bool,
     /// Where its last layout put it, what [`Cx::use_area`] gives.
     area: Rect,
     /// Called [`Cx::use_area`], so a new rect renders it again.
@@ -94,6 +96,7 @@ impl Cx {
             reads: Vec::new(),
             selects: Vec::new(),
             watches_focus: false,
+            watches_window: false,
             area,
             watches_area: false,
             parts_before: Vec::new(),
@@ -284,6 +287,20 @@ impl Cx {
     /// Whether this render called [`Cx::use_focus`].
     pub(crate) fn watches_focus(&self) -> bool {
         self.watches_focus
+    }
+
+    /// Whether this render called [`Cx::use_window_focus`].
+    pub(crate) fn watches_window(&self) -> bool {
+        self.watches_window
+    }
+
+    /// Whether the terminal has the window's focus: true until a
+    /// [`crate::Event::FocusLost`] and again after a
+    /// [`crate::Event::FocusGained`]. Once called, the window gaining or
+    /// losing the focus renders this container again.
+    pub fn use_window_focus(&mut self) -> bool {
+        self.watches_window = true;
+        with_store(self.store, |store| !store.window_blurred).unwrap_or(true)
     }
 
     /// The rect this container was last laid out in, in screen cells.

@@ -39,7 +39,7 @@ impl PartialEq for Items {
 ///         [0, 1] => vec![MenuItem::new("notes.md")],
 ///         _ => vec![MenuItem::new("Zoom").hint("z")],
 ///     })
-///     .on_pick(|path: Vec<usize>| println!("{path:?}"));
+///     .on_submit(|path: Vec<usize>| println!("{path:?}"));
 /// ```
 pub struct MenuBar {
     props: Props,
@@ -57,7 +57,7 @@ struct Props {
     collapse: Option<std::time::Duration>,
     icon: String,
     on_open: Option<Callback<Option<usize>>>,
-    on_pick: Option<Callback<Vec<usize>>>,
+    on_submit: Option<Callback<Vec<usize>>>,
     report: Reporter,
 }
 
@@ -92,7 +92,7 @@ impl MenuBar {
                 collapse: None,
                 icon: "☰".to_owned(),
                 on_open: None,
-                on_pick: None,
+                on_submit: None,
                 report: Reporter::default(),
             },
             common: Common::default(),
@@ -127,12 +127,12 @@ impl MenuBar {
         self
     }
 
-    /// After `idle` with the bar unused, its titles slide right to left
-    /// into the icon at its left; a click on the icon, a menu opened or
-    /// the current title changing brings them back. Off by default.
+    /// `after` the terminal loses the window's focus, its titles slide
+    /// right to left into the icon at its left; the focus coming back (or
+    /// a click on the icon) brings them out again. Off by default.
     #[must_use]
-    pub const fn collapse_after(mut self, idle: std::time::Duration) -> Self {
-        self.props.collapse = Some(idle);
+    pub const fn collapse_after(mut self, after: std::time::Duration) -> Self {
+        self.props.collapse = Some(after);
         self
     }
 
@@ -161,8 +161,8 @@ impl MenuBar {
     /// Called with the path of the item picked: the title's place, then
     /// each item's on the way, the picked one last.
     #[must_use]
-    pub fn on_pick(mut self, f: impl Fn(Vec<usize>) + 'static) -> Self {
-        self.props.on_pick = Some(Callback::new(f));
+    pub fn on_submit(mut self, f: impl Fn(Vec<usize>) + 'static) -> Self {
+        self.props.on_submit = Some(Callback::new(f));
         self
     }
 
@@ -402,17 +402,22 @@ mod imp {
             let looks = Looks::of(&skin);
             let area = cx.use_area();
             let (wide, high) = (area.width, area.height);
-            // When the bar was last used, and how far its titles have slid
-            // into the icon since.
+            // When the terminal lost the window's focus, and how far the
+            // titles have slid into the icon since. With it back, they're
+            // out at once.
             let now = cx.now();
-            let used = cx.use_state(|| now);
-            // A click on the bar, stamped with this frame's time.
+            let window = cx.use_window_focus();
+            let left = cx.use_state(|| None::<std::time::Duration>);
+            // A click on the icon shows them; with the focus still away
+            // they fold again `after` that.
             let touched = cx.use_state(|| false);
-            let seen = cx.use_ref(|| (p.open, p.current));
-            if *seen.borrow() != (p.open, p.current) || touched.get() {
-                *seen.borrow_mut() = (p.open, p.current);
+            if window || touched.get() {
                 touched.set(false);
-                used.set(now);
+                if left.get().is_some() {
+                    left.set(None);
+                }
+            } else if left.get().is_none() {
+                left.set(Some(now));
             }
             let total: u16 = p
                 .titles
@@ -425,8 +430,8 @@ mod imp {
                 0
             };
             let (shift, waiting, sliding) = match p.collapse {
-                Some(after) if p.open.is_none() => {
-                    let idle = now.saturating_sub(used.get());
+                Some(after) if p.open.is_none() && left.get().is_some() => {
+                    let idle = now.saturating_sub(left.get().unwrap_or(now));
                     if idle < after {
                         (0, true, false)
                     } else if skin.look.still {
@@ -518,7 +523,7 @@ mod imp {
             };
             let titles = p.titles.len();
             let on_open = p.on_open.clone();
-            let on_pick = p.on_pick.clone();
+            let on_submit = p.on_submit.clone();
             let open = p.open;
             let sender = p.report.sender(cx);
             let shown: Vec<(Vec<MenuItem>, usize)> = menus
@@ -527,8 +532,8 @@ mod imp {
                 .collect();
             // What Enter does on the cursor of the deepest menu.
             let enter = {
-                let (levels, on_open, on_pick, shown) =
-                    (levels, on_open.clone(), on_pick.clone(), shown.clone());
+                let (levels, on_open, on_submit, shown) =
+                    (levels, on_open.clone(), on_submit.clone(), shown.clone());
                 let sender = sender.clone();
                 Rc::new(move |cascade: bool| -> bool {
                     let mut l = levels.get();
@@ -561,7 +566,7 @@ mod imp {
                     }
                     let path = path_of(&l);
                     sender.send("pick", path.clone());
-                    fire(on_pick.as_ref(), path);
+                    fire(on_submit.as_ref(), path);
                     fire(on_open.as_ref(), None);
                     true
                 })
@@ -616,7 +621,7 @@ mod imp {
             };
             let click_titles = p.titles.clone();
             let click_open = on_open.clone();
-            let click_pick = on_pick.clone();
+            let click_pick = on_submit.clone();
             let click_items = items_of.clone();
             let bar = leaf(row).on_click(move |mouse: &MouseEvent| {
                 let Some((x, _)) = mouse.local() else {

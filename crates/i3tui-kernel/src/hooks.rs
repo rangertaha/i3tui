@@ -141,6 +141,8 @@ pub(crate) struct Store {
     pub(crate) focus_chain: Vec<NodeId>,
     /// The same of views with the window's focus, what `Focus::shown` reads.
     pub(crate) shown_chain: Vec<NodeId>,
+    /// No view has the window's focus, what `Cx::use_window_focus` reads.
+    pub(crate) window_blurred: bool,
     /// Nodes that asked for focus, applied in order.
     pub(crate) focus_requests: Vec<NodeId>,
     /// Events raised with `emit`, waiting for the end of the pass.

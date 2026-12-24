@@ -1,11 +1,25 @@
 //! The bar of menus: each way it was asked to work, kept with its test.
 //! `make component C=menu_bar` runs these.
 
+#[path = "support/app.rs"]
+mod support;
+
+#[path = "support/contract.rs"]
+#[allow(dead_code)]
+mod contract;
+use contract::contract;
+
+contract!(
+    "menu_bar",
+    MenuBar::new(["FILE", "VIEW"])
+        .items(|_: &[usize]| vec![MenuItem::new("Open"), MenuItem::new("Save")])
+);
+
 use std::cell::RefCell;
 
 use i3tui_components::{MenuBar, MenuItem};
 use i3tui_kernel::testing::TestApp;
-use i3tui_kernel::{Cx, Element, KeyCode, Text, component};
+use i3tui_kernel::{Cx, Element, Event, KeyCode, Text, component};
 use ratatui_core::style::Modifier;
 
 thread_local! {
@@ -34,7 +48,7 @@ fn bar(cx: &mut Cx, start: &Option<usize>) -> Element {
         .end("ready")
         .items(items)
         .on_open(move |o| open.set(o))
-        .on_pick(|path| PICKED.with(|p| p.borrow_mut().push(path)))
+        .on_submit(|path| PICKED.with(|p| p.borrow_mut().push(path)))
         // As in an app, the body has the focus and keys go by the bar.
         .body(Element::from(Text::new("body text")).focusable(true))
         .into()
@@ -160,7 +174,7 @@ fn tabs(cx: &mut Cx, _: &()) -> Element {
         .open(open.get())
         .end("a long end that would cover the titles")
         .on_open(move |o| open.set(o))
-        .on_pick(|path| PICKED.with(|p| p.borrow_mut().push(path)))
+        .on_submit(|path| PICKED.with(|p| p.borrow_mut().push(path)))
         .body(Element::from(Text::new("body")).focusable(true))
         .into()
 }
@@ -189,19 +203,29 @@ fn folding(cx: &mut Cx, _: &()) -> Element {
         .collapse_after(std::time::Duration::from_secs(5))
         .open(open.get())
         .on_open(move |o| open.set(o))
-        .on_pick(|path| PICKED.with(|p| p.borrow_mut().push(path)))
+        .on_submit(|path| PICKED.with(|p| p.borrow_mut().push(path)))
         .body(Element::from(Text::new("body")).focusable(true))
         .into()
 }
 
 #[test]
-fn unused_its_titles_slide_into_the_icon_and_a_click_on_it_brings_them_back() {
+fn its_titles_fold_only_while_the_window_is_away_and_come_back_with_it() {
     use std::time::Duration;
     PICKED.with(|p| p.borrow_mut().clear());
     let mut t = TestApp::new(component(folding, ())).size(30, 4);
     t.frame();
     let top = |t: &TestApp| t.screen().lines().next().unwrap_or_default().to_owned();
     assert!(top(&t).starts_with(" ☰  ONE  TWO"), "{}", top(&t));
+    t.advance(Duration::from_secs(60));
+    t.frame();
+    assert!(
+        top(&t).contains("ONE  TWO"),
+        "focused, never folds: {}",
+        top(&t)
+    );
+    let view = t.view();
+    t.with(|kernel| kernel.event(view, Event::FocusLost));
+    t.frame();
     t.advance(Duration::from_secs(4));
     t.frame();
     assert!(top(&t).contains("TWO"), "not yet: {}", top(&t));
@@ -217,8 +241,8 @@ fn unused_its_titles_slide_into_the_icon_and_a_click_on_it_brings_them_back() {
     t.advance(Duration::from_millis(300));
     t.frame();
     assert_eq!(top(&t).trim_end(), " ☰", "folded");
-    t.click(1, 0);
+    t.with(|kernel| kernel.event(view, Event::FocusGained));
     t.frame();
     assert!(top(&t).contains("ONE  TWO"), "back: {}", top(&t));
-    assert_eq!(picked(), Vec::<Vec<usize>>::new(), "the icon picks nothing");
+    assert_eq!(picked(), Vec::<Vec<usize>>::new());
 }

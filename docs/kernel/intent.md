@@ -78,6 +78,7 @@ The point is to be ready for the next component before the person gets there.
   ```
 
 - **Show its keys.** Once the guessed component has been drawn, `guess().keys` holds its shortcut keys and what each does, as the keymap has them after any remap. Show them as hints for the move about to happen.
+- **Show the way on.** `path(5)` gives the likeliest next components, up to five, each with the chance of getting that far, with no component twice. Show it as a path (`/drawer/reader/list`).
 - **Go there.** `focus_next()` moves the focus to the guess on the next frame, or to the first thing inside it that takes focus. Bind it to a key.
 
 The guess is never the component that has the focus, nor one that holds it, such as the drawer around the reader you're in.

@@ -752,6 +752,7 @@ mod imp {
             bar: ground.patch(skin.ink(skin.glow())),
             right: String::new(),
             left,
+            keep_caret: true,
         }
     }
 

@@ -174,7 +174,13 @@ impl Kernel {
                 .copied()
                 .filter(|node| self.tree.get(*node).is_some_and(|node| node.watches_focus))
                 .collect();
-            for node in watching {
+            let window: Vec<_> = self
+                .tree
+                .nodes()
+                .filter(|(_, node)| node.watches_window)
+                .map(|(id, _)| id)
+                .collect();
+            for node in watching.into_iter().chain(window) {
                 self.tree.mark_dirty(node, crate::Why::Context);
             }
             self.share_focus();

@@ -61,8 +61,9 @@ use i3tui_kernel::{
     Callback, Canvas, Draw, DrawCx, Element, Handled, KeyEvent, MouseEvent, MouseKind, element,
     leaf,
 };
+use i3tui_text::Editor;
 use i3tui_theme::{Zone, use_zone};
-use ratatui_core::style::Style;
+use ratatui_core::style::{Modifier, Style};
 use serde_json::Value;
 
 use crate::base::{Common, Shrink, Skin, bold, common_options, fire, write, write_fit};
@@ -446,8 +447,23 @@ struct Grid {
     right: Vec<bool>,
     heading: Line,
     lines: Vec<Line>,
+    /// The filter row under the headings, while it's open.
+    filters: Option<FilterRow>,
     /// The status line, when it shows.
     status: Option<(String, Style)>,
+}
+
+/// The filter row: each column's box, the one typed in and where in it.
+#[derive(Clone, Debug, PartialEq)]
+struct FilterRow {
+    boxes: Vec<String>,
+    at: usize,
+    /// A byte offset into the box typed in.
+    cursor: usize,
+    field: Style,
+    focus: Style,
+    muted: Style,
+    caret: Style,
 }
 
 impl Grid {
@@ -495,6 +511,35 @@ impl Grid {
     }
 }
 
+impl Grid {
+    /// The filter row at `y`: a box under each heading, `≈` in an empty
+    /// one, the one typed in lit with its caret.
+    fn filter_row(&self, c: &mut Canvas<'_>, y: u16, row: &FilterRow) {
+        let width = c.area().width;
+        let mut x = 0u16;
+        for (n, (text, w)) in row.boxes.iter().zip(&self.widths).enumerate() {
+            let room = (*w).min(width.saturating_sub(x));
+            if room == 0 {
+                break;
+            }
+            let here = n == row.at;
+            let style = if here { row.focus } else { row.field };
+            write(c, (x, y), &" ".repeat(usize::from(room)), room, style);
+            if text.is_empty() && !here {
+                write(c, (x, y), "≈", room, row.muted.patch(style));
+            } else {
+                write_fit(c, (x, y), text, room, Shrink::End, style);
+            }
+            if here {
+                let before = text.get(..row.cursor).unwrap_or(text);
+                let at = i3tui_text::cells::width(before).get().min(room - 1);
+                write(c, (x + at, y), "▏", 1, row.caret.patch(style));
+            }
+            x = x.saturating_add(*w).saturating_add(1);
+        }
+    }
+}
+
 impl Draw for Grid {
     fn draw(&self, c: &mut Canvas<'_>, _cx: &DrawCx) {
         let area = c.area();
@@ -507,7 +552,13 @@ impl Draw for Grid {
         } else {
             area.height
         };
-        for (y, line) in (1..rows_end).zip(&self.lines) {
+        let first = if let Some(row) = &self.filters {
+            self.filter_row(c, 1, row);
+            2
+        } else {
+            1
+        };
+        for (y, line) in (first..rows_end).zip(&self.lines) {
             self.line(c, y, line);
         }
         if let Some((text, style)) = &self.status {
@@ -618,15 +669,15 @@ fn status(
     let name = |n: usize| columns.get(n).map_or("", |c| c.name.as_str());
     if let Some(prompt) = &view.prompt {
         // The cursor where it is in the line, not always at its end.
-        let (before, after) = prompt.editor().split();
         return match prompt {
-            Prompt::Search(_) => format!("/{before}▏{after}  Enter searches, Esc leaves it"),
-            Prompt::Filter(n, _) => {
-                format!(
-                    "{} has: {before}▏{after}  Enter filters, Esc leaves it",
-                    name(*n)
-                )
+            Prompt::Search(ed) => {
+                let (before, after) = ed.split();
+                format!("/{before}▏{after}  Enter searches, Esc leaves it")
             }
+            Prompt::Filters(n, _) => format!(
+                "filter {}: Tab the next column, Enter filters, Esc leaves it",
+                name(*n)
+            ),
         };
     }
     if let Some(row) = &view.deleting {
@@ -689,6 +740,25 @@ fn shown_heading(p: &Props, view: &View, skin: &Skin, holds: bool) -> Line {
         };
     }
     heading(&p.columns, view, skin, p.upper)
+}
+
+/// The filter row as drawn, while it's open.
+fn filter_row(v: &View, skin: &Skin) -> Option<FilterRow> {
+    let Some(Prompt::Filters(at, eds)) = &v.prompt else {
+        return None;
+    };
+    let cursor = eds.get(*at).map_or(0, |ed| ed.cursor().1);
+    Some(FilterRow {
+        boxes: eds.iter().map(Editor::text).collect(),
+        at: *at,
+        cursor,
+        field: skin
+            .text()
+            .patch(Style::new().add_modifier(Modifier::UNDERLINED)),
+        focus: skin.cursor(),
+        muted: skin.muted(),
+        caret: skin.ink(skin.glow()),
+    })
 }
 
 /// The headings: the sorted column marked `▲` or `▼`, a filtered one `≈`.
@@ -797,14 +867,23 @@ fn on_mouse(
             MouseKind::Down => {
                 let y = mouse.y.saturating_sub(area.y);
                 let col = column_at(&widths, mouse.x.saturating_sub(area.x));
+                // The filter row, while open, is the row under the headings.
+                let boxes = u16::from(matches!(now.prompt, Some(Prompt::Filters(..))));
                 if y == 0 {
                     // Sorts if let go here, moves the column if dragged.
                     let Some(at) = col.filter(|n| *n < keys.len()) else {
                         return Handled::No;
                     };
                     now.drag = Some((at, false));
-                } else if usize::from(y) <= height {
-                    now.row = clamp(now.scroll.top() + usize::from(y) - 1);
+                } else if boxes == 1 && y == 1 {
+                    // A box: typed in from here on.
+                    if let (Some(Prompt::Filters(at, eds)), Some(n)) = (&mut now.prompt, col)
+                        && n < eds.len()
+                    {
+                        *at = n;
+                    }
+                } else if usize::from(y - boxes) <= height {
+                    now.row = clamp(now.scroll.top() + usize::from(y - boxes) - 1);
                     now.col = col.unwrap_or(now.col);
                     now.clicks = now.clicks.wrapping_add(1);
                     // A second press on the same cell soon after: a double
@@ -944,9 +1023,10 @@ const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
 
 mod imp {
     use super::{
-        Arrived, Cache, Component, Cx, Dir, Element, Grid, History, Keys, Line, Props, Saving,
-        Skin, TableLayout, View, Worker, Zone, editable_cell, grid_lines, key_of, leaf, mark_edits,
-        on_key, on_mouse, on_paste, ordered, said, shown_heading, use_zone, widths,
+        Arrived, Cache, Component, Cx, Dir, Element, Grid, History, Keys, Line, Prompt, Props,
+        Saving, Skin, TableLayout, View, Worker, Zone, editable_cell, filter_row, grid_lines,
+        key_of, leaf, mark_edits, on_key, on_mouse, on_paste, ordered, said, shown_heading,
+        use_zone, widths,
     };
 
     pub(super) struct DataTable;
@@ -1071,9 +1151,10 @@ mod imp {
     /// and the rows left under the heading line in `tall` lines.
     fn rows_room(p: &Props, v: &View, tall: u16) -> (bool, usize) {
         let bar = p.bar || v.prompt.is_some() || v.deleting.is_some() || v.refused.is_some();
+        let filters = u16::from(matches!(v.prompt, Some(Prompt::Filters(..))));
         (
             bar,
-            usize::from(tall.saturating_sub(1 + u16::from(bar))).max(1),
+            usize::from(tall.saturating_sub(1 + filters + u16::from(bar))).max(1),
         )
     }
 
@@ -1275,6 +1356,7 @@ mod imp {
                 right: p.columns.iter().map(|c| c.kind == "number").collect(),
                 heading: shown_heading(p, &v, &skin, holds),
                 lines,
+                filters: filter_row(&v, &skin),
                 status: bar.then(|| (said, skin.muted())),
             };
 

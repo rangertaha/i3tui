@@ -110,3 +110,29 @@ fn a_flood_of_sticky_toasts_keeps_the_newest_and_dismisses_the_rest() {
         t.screen()
     );
 }
+
+#[test]
+fn inset_it_rises_out_of_the_edge_and_leaves_the_rows_below_clear() {
+    let mut t = TestApp::new(Toasts::new(component(page, ())).inset(1).into()).size(50, 6);
+    t.frame();
+    queue().push(Toast::new("hit"));
+    t.frame();
+    t.advance(Duration::from_millis(60));
+    t.frame();
+    let rows: Vec<String> = t.screen().lines().map(str::to_owned).collect();
+    let at = |rows: &[String]| rows.iter().rposition(|l| l.contains("hit"));
+    let rising = rows.iter().filter(|l| !l.trim().is_empty()).count();
+    t.advance(Duration::from_millis(300));
+    t.frame();
+    let rows: Vec<String> = t.screen().lines().map(str::to_owned).collect();
+    let risen = rows.iter().filter(|l| !l.trim().is_empty()).count();
+    assert!(rising < risen, "it rises: {rising} rows, then {risen}");
+    // The screen's last row, 6 high: trailing blank rows aren't listed.
+    let last = 5;
+    assert!(
+        rows.get(last).is_none_or(|l| l.trim().is_empty()),
+        "the inset row is clear:\n{}",
+        t.screen()
+    );
+    assert!(at(&rows).is_some_and(|y| y < last), "{}", t.screen());
+}

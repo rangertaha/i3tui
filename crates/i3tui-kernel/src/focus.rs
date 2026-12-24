@@ -1279,9 +1279,11 @@ impl Kernel {
             .filter(|view| !view.blurred)
             .flat_map(|view| view.focus.trail.iter().copied())
             .collect();
+        let blurred = !self.views.is_empty() && self.views.values().all(|view| view.blurred);
         with_store(self.store, |store| {
             store.focus_chain = chain;
             store.shown_chain = shown;
+            store.window_blurred = blurred;
         });
     }
 

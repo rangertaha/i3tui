@@ -177,6 +177,44 @@ impl Tracker {
         None
     }
 
+    /// The likeliest way on from here, up to `steps` long: the guess, then
+    /// from each step the likeliest next that isn't on the way already,
+    /// each with the chance of getting that far. Empty with no guess.
+    #[must_use]
+    pub fn path(&self, steps: usize) -> Vec<(Component, f64)> {
+        let Some(first) = self.guess() else {
+            return Vec::new();
+        };
+        let level = first.level;
+        let matrix = self.model.matrix(level);
+        let mut been: Vec<String> = self
+            .last
+            .iter()
+            .map(|c| c.name(level))
+            .chain([first.component.name(level)])
+            .collect();
+        let mut chance = first.chance;
+        let mut path = vec![(first.component, chance)];
+        while path.len() < steps {
+            let from = been.last().cloned().unwrap_or_default();
+            if matrix.seen(&from) <= 0.0 {
+                break;
+            }
+            let Some((name, p)) = matrix
+                .next(&from, 16)
+                .into_iter()
+                .find(|(name, _)| !been.iter().any(|b| b == name))
+            else {
+                break;
+            };
+            chance *= p;
+            let name = name.to_owned();
+            path.push((self.component(level, &name), chance));
+            been.push(name);
+        }
+        path
+    }
+
     /// The component named `name` at `level`: as last seen, or made from
     /// its name when it hasn't been.
     fn component(&self, level: Level, name: &str) -> Component {
@@ -245,6 +283,24 @@ mod tests {
         assert_eq!(g.component, list());
         assert!(g.chance > 0.5, "{g:?}");
         assert_eq!(t.moves(), 10);
+    }
+
+    #[test]
+    fn walks_the_likeliest_way_on_without_going_round() {
+        let a = Component::new("A").key("a").path("root/A#a");
+        let b = Component::new("B").key("b").path("root/B#b");
+        let c = Component::new("C").key("c").path("root/C#c");
+        let mut t = Tracker::new(Model::empty());
+        for _ in 0..6 {
+            t.focus(a.clone());
+            t.focus(b.clone());
+            t.focus(c.clone());
+        }
+        t.focus(a.clone());
+        let path = t.path(5);
+        let names: Vec<String> = path.iter().map(|(c, _)| c.name(Level::Key)).collect();
+        assert_eq!(names, ["B#b", "C#c"], "stops before coming back to A");
+        assert!(path[1].1 <= path[0].1, "chance only falls along it");
     }
 
     #[test]

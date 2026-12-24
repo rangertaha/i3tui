@@ -55,7 +55,7 @@ Footer::new()
 
 `:` opens it from anywhere in the app, wherever focus is, and is typed into it as its first character, so what you're given says how it was opened. A key a focused component takes first never opens it: a focused Input types its `:`. `open_on` picks the keys instead, `/` for a search say; once any is given, `:` opens it only if given too.
 
-Open, it holds focus and keys as a modal does. `Enter` sends it to `on_submit` and closes it; `Esc` clears it and closes it, and so does rubbing out its last character, as nvim's; either way `on_cancel` hears it. Closed, focus goes back where it was, and the line shows what it holds, or the placeholder, muted. A click on it opens it as it is. `value("")` empties it from outside, after a command ran say.
+Open, it holds focus and keys as a modal does. `Enter` sends it to `on_submit` and closes it; `Esc` clears it and closes it, and so does rubbing out its last character, as nvim's; either way `on_cancel` hears it. Closed, focus goes back where it was, and the line shows what it holds, or the placeholder, muted. A click on it opens it as it is. `value("")` empties it from outside, after a command ran say. Its caret stays drawn, open or closed and with the terminal's focus or without, so you can always see where typing goes; the terminal's own cursor joins it while it's open.
 
 `command` gives it commands to offer. Typing `:` lists them in a small box over the line, as wide as they need, and each letter narrows it to those starting so; `Tab` or `Down` puts the next in the line, `Shift+Tab` or `Up` the one before, and `Enter` sends it:
 

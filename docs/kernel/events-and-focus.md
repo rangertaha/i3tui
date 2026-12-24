@@ -184,6 +184,8 @@ Tab and Shift+Tab go by one list of stops, so Shift+Tab right after Tab goes bac
 
 Logic that goes by where focus is, whatever the window's focus, asks `cx.use_focus_holds()`. A form moves to its next field and checks the one you left by it, and a dropdown closes when focus leaves it. It's true when focus is there in any view, so don't draw by it: another view, or a window in the background, would show focus too.
 
+Whether the terminal itself has the focus is `cx.use_window_focus()`: false after a `FocusLost`, true again after a `FocusGained`, and the container renders again when it changes. The app asks the terminal for these events. A [Menu bar](../components/menu-bar.md) folds its titles away by it.
+
 ### Focus scopes
 
 `.focus_scope()` keeps Tab inside a subtree, for modals and panes. A click outside still moves focus out.

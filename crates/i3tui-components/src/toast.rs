@@ -230,6 +230,7 @@ struct Props {
     child: Slot,
     corner: Corner,
     max: usize,
+    inset: u16,
 }
 
 impl Toasts {
@@ -241,6 +242,7 @@ impl Toasts {
                 child: Slot::new(vec![child.into()]),
                 corner: Corner::BottomRight,
                 max: 4,
+                inset: 0,
             },
         }
     }
@@ -249,6 +251,15 @@ impl Toasts {
     #[must_use]
     pub fn corner(mut self, corner: Corner) -> Self {
         self.props.corner = corner;
+        self
+    }
+
+    /// Keeps `rows` clear along the edge they stack from, so they come
+    /// out of what's there, a footer say, rather than over it: each rises
+    /// from that edge as it shows. None by default.
+    #[must_use]
+    pub const fn inset(mut self, rows: u16) -> Self {
+        self.props.inset = rows;
         self
     }
 
@@ -271,9 +282,14 @@ impl From<Toasts> for Element {
 /// What a child of the host is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Piece {
-    Toast,
+    /// A toast, and how much of it is out yet, in thousandths: it rises
+    /// from the edge as it shows.
+    Toast(u16),
     More,
 }
+
+/// How long a toast takes to rise out of the edge.
+const RISE: std::time::Duration = std::time::Duration::from_millis(160);
 
 /// The widest a toast is, from `Sm` up.
 const WIDEST: u16 = 40;
@@ -283,6 +299,7 @@ const WIDEST: u16 = 40;
 struct ToastLayout {
     corner: Corner,
     full: bool,
+    inset: u16,
 }
 
 impl Layout for ToastLayout {
@@ -290,19 +307,26 @@ impl Layout for ToastLayout {
         children.measure(0, limits)
     }
 
-    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+    fn arrange(&self, whole: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let bottom = matches!(self.corner, Corner::BottomLeft | Corner::BottomRight);
+        // The toasts' own room: clear of the inset along their edge.
+        let inset = self.inset.min(whole.height);
+        let area = Rect {
+            y: if bottom { whole.y } else { whole.y + inset },
+            height: whole.height - inset,
+            ..whole
+        };
         let w = if self.full {
             area.width
         } else {
             WIDEST.min(area.width)
         };
         let right = matches!(self.corner, Corner::TopRight | Corner::BottomRight);
-        let bottom = matches!(self.corner, Corner::BottomLeft | Corner::BottomRight);
         let mut used = 0u16;
         for i in 0..children.len() {
             let piece = children.hint::<Piece>(i).copied();
             let Some(piece) = piece else {
-                out.push(area);
+                out.push(whole);
                 continue;
             };
             let limits = Limits {
@@ -314,7 +338,15 @@ impl Layout for ToastLayout {
             };
             let size = children.measure(i, limits);
             let (wide, h) = match piece {
-                Piece::Toast => (w, size.height),
+                // Only what's out yet: its first rows, the rest still
+                // under the edge.
+                Piece::Toast(out) => (
+                    w,
+                    u16::try_from(
+                        (u32::from(size.height) * u32::from(out.min(1000))).div_ceil(1000),
+                    )
+                    .unwrap_or(size.height),
+                ),
                 Piece::More => (size.width.min(w), 1),
             };
             let h = h.min(area.height.saturating_sub(used));
@@ -346,7 +378,7 @@ mod imp {
     use i3tui_layout::Breakpoint;
     use i3tui_theme::Variant;
 
-    use super::{Entry, Piece, Props, Queue, Shown, ToastLayout, ToastQueue};
+    use super::{Entry, Piece, Props, Queue, RISE, Shown, ToastLayout, ToastQueue};
     use crate::alert::word;
     use crate::base::{Flow, Grow, Skin, Strip, bold};
     use crate::layer::panel;
@@ -392,6 +424,20 @@ mod imp {
                     f.call(());
                 }
             }
+            // How far each is out of the edge, while any is still rising.
+            // Only out of an inset edge: with none, they're there at once.
+            let still = skin.look.still || props.inset == 0;
+            let out_of = |id: u64| -> u16 {
+                let at = born.borrow().get(&id).copied().unwrap_or(now);
+                let gone = now.saturating_sub(at).as_millis();
+                if still || gone >= RISE.as_millis() {
+                    1000
+                } else {
+                    u16::try_from(gone * 1000 / RISE.as_millis().max(1)).unwrap_or(1000)
+                }
+            };
+            let rising = entries.iter().any(|e| out_of(e.id) < 1000);
+            cx.use_tick_when(Duration::from_millis(16), rising);
             let queue = Queue { set, notices: cell };
             let mut provider = Provider::new(ToastQueue(Some(queue)));
             for child in props.child.iter() {
@@ -413,7 +459,7 @@ mod imp {
                 let mut parts = vec![Element::from(line).hint(Grow)];
                 parts.extend(toast.action.clone());
                 let el = panel(&skin, colour, Flow::row(2).of(parts));
-                provider = provider.child(el.key(entry.id).hint(Piece::Toast));
+                provider = provider.child(el.key(entry.id).hint(Piece::Toast(out_of(entry.id))));
             }
             let more = entries.len().saturating_sub(props.max);
             if more > 0 {
@@ -423,6 +469,7 @@ mod imp {
             Element::from(provider).layout(ToastLayout {
                 corner: props.corner,
                 full: skin.bp < Breakpoint::Sm,
+                inset: props.inset,
             })
         }
     }

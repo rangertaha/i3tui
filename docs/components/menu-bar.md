@@ -18,7 +18,7 @@ MenuBar::new(["FILE", "VIEW"])
         [0, 1] => vec![MenuItem::new("notes.md"), MenuItem::new("todo.md")],
         _ => vec![MenuItem::new("Zoom").hint("z")],
     })
-    .on_pick(|_path| { /* [0, 1, 0]: FILE › Recent › notes.md */ })
+    .on_submit(|_path| { /* [0, 1, 0]: FILE › Recent › notes.md */ })
     .body(Text::new("the page"))
 #     .into()
 # }
@@ -39,7 +39,7 @@ MenuBar::new(["ARTICLES", "ENTITIES"]).collapse_after(Duration::from_secs(5))
 # ;
 ```
 
-After that long unused, the titles slide right to left into the `☰` at the bar's left. A click on the icon, a menu opened or the current title changing brings them back. With reduced motion (`I3TUI_REDUCED_MOTION`) they go at once, without the slide.
+That long after the terminal loses the window's focus, the titles slide right to left into the `☰` at the bar's left. They come back out as soon as it has the focus again, or on a click on the icon. While the terminal has the focus they never fold. With reduced motion (`I3TUI_REDUCED_MOTION`) they go at once, without the slide.
 
 ## Builder
 
@@ -51,10 +51,10 @@ After that long unused, the titles slide right to left into the `☰` at the bar
 | `current(i)` | `Option<usize>` | `None` | the title that's where you are |
 | `end(text)` | string | empty | muted text at the right end; never drawn over the titles |
 | `body(el)` | element | empty | what's under the bar; the menus open over it |
-| `collapse_after(d)` | `Duration` | off | fold the titles into the icon after `d` unused |
+| `collapse_after(d)` | `Duration` | off | fold the titles into the icon `d` after the terminal loses the focus |
 | `icon(s)` | string | `☰` | the icon they fold into |
 | `on_open(f)` | `Fn(Option<usize>)` | none | a title to open, or `None` to close |
-| `on_pick(f)` | `Fn(Vec<usize>)` | none | the path of the item picked |
+| `on_submit(f)` | `Fn(Vec<usize>)` | none | the path of the item picked |
 
 ## Keys
 

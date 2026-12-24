@@ -627,7 +627,7 @@ impl Kernel {
                 // Kept on a failed render too, so a change to what it read
                 // tries it again.
                 let (reads, selects) = cx.take_reads();
-                let watches_focus = cx.watches_focus();
+                let watches = (cx.watches_focus(), cx.watches_window());
                 let watched_area = cx.watched_area();
                 let parts_seen = cx.take_parts();
                 // Not finished after a panic: the hooks it didn't reach
@@ -643,7 +643,7 @@ impl Kernel {
                 self.tree.set_reads(id, reads, selects);
                 let node = self.tree.node_mut(id);
                 node.renders += 1;
-                node.watches_focus = watches_focus;
+                (node.watches_focus, node.watches_window) = watches;
                 node.area_seen = watched_area;
                 let reads_now = !parts_seen.is_empty();
                 node.parts_seen = parts_seen;

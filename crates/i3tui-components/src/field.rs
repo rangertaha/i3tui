@@ -652,6 +652,9 @@ pub(crate) struct TextLine {
     pub(crate) right: String,
     /// The first cell in view, kept between frames.
     pub(crate) left: Shared<crate::reading::Scroll>,
+    /// Draws its caret without the focus too, as a line that stays open
+    /// while you look elsewhere (the footer's) does.
+    pub(crate) keep_caret: bool,
 }
 
 impl Draw for TextLine {
@@ -660,7 +663,8 @@ impl Draw for TextLine {
         if area.is_empty() {
             return;
         }
-        let focused = cx.focused();
+        // The caret: where the focus is, or always for a line that keeps it.
+        let focused = cx.focused() || self.keep_caret;
         let rw = width(&self.right).get();
         let end = if rw > 0 && rw + 2 < area.width {
             write(c, (area.right() - rw, area.y), &self.right, rw, self.muted);

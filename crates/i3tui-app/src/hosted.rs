@@ -319,8 +319,8 @@ impl Module for Quit {
     }
 }
 
-/// The terminal's event as the kernel's. A key let go, a resize (read
-/// as the frame is drawn) and the window's focus have none.
+/// The terminal's event as the kernel's. A key let go and a resize (read
+/// as the frame is drawn) have none.
 pub(crate) fn kernel_event(read: &term::Event) -> Option<Event> {
     match read {
         term::Event::Key(key) if key.kind != KeyEventKind::Release => {
@@ -329,6 +329,8 @@ pub(crate) fn kernel_event(read: &term::Event) -> Option<Event> {
         }
         term::Event::Mouse(mouse) => mouse_event(*mouse).map(Event::Mouse),
         term::Event::Paste(text) => Some(Event::Paste(text.clone())),
+        term::Event::FocusGained => Some(Event::FocusGained),
+        term::Event::FocusLost => Some(Event::FocusLost),
         _ => None,
     }
 }
@@ -527,13 +529,15 @@ mod tests {
                 }
             }
         }
-        for other in [
-            term::Event::FocusGained,
-            term::Event::FocusLost,
-            term::Event::Resize(0, 0),
-        ] {
-            assert_eq!(kernel_event(&other), None);
-        }
+        assert_eq!(kernel_event(&term::Event::Resize(0, 0)), None);
+        assert_eq!(
+            kernel_event(&term::Event::FocusLost),
+            Some(Event::FocusLost)
+        );
+        assert_eq!(
+            kernel_event(&term::Event::FocusGained),
+            Some(Event::FocusGained)
+        );
         assert_eq!(
             kernel_event(&term::Event::Paste("\u{1b}[31m".into())),
             Some(Event::Paste("\u{1b}[31m".into()))

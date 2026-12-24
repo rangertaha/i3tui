@@ -255,6 +255,7 @@ mod imp {
                 bar: skin.ink(skin.glow()),
                 right: String::new(),
                 left,
+                keep_caret: false,
             };
             let el = dress(
                 &skin,

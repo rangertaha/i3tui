@@ -179,6 +179,14 @@ impl Intent {
         Some(guess)
     }
 
+    /// The likeliest way on from here, up to `steps` components long,
+    /// each with the chance of getting that far: what to show as a path
+    /// of where the person is heading.
+    #[must_use]
+    pub fn path(&self, steps: usize) -> Vec<(i3tui_intent::Component, f64)> {
+        self.lock().tracker.path(steps)
+    }
+
     /// Moves the focus to the guess, on the next frame; nothing when
     /// there's no guess or it isn't on screen.
     pub fn focus_next(&self) {

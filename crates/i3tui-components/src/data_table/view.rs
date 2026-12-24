@@ -17,20 +17,25 @@ use crate::reading::Scroll;
 pub(crate) enum Prompt {
     /// Text any value must contain, after `/`.
     Search(Editor),
-    /// Text column `n`'s value must contain, after `f`.
-    Filter(usize, Editor),
+    /// The filter row under the headings, after `f`: a box for each
+    /// column, the text its values must contain, and the one typed in.
+    Filters(usize, Vec<Editor>),
 }
 
 impl Prompt {
-    pub(crate) const fn editor(&self) -> &Editor {
+    /// The line being typed: the search, or the filter box you're in.
+    #[cfg(test)]
+    pub(crate) fn editor(&self) -> Option<&Editor> {
         match self {
-            Self::Search(ed) | Self::Filter(_, ed) => ed,
+            Self::Search(ed) => Some(ed),
+            Self::Filters(at, eds) => eds.get(*at),
         }
     }
 
-    const fn editor_mut(&mut self) -> &mut Editor {
+    fn editor_mut(&mut self) -> Option<&mut Editor> {
         match self {
-            Self::Search(ed) | Self::Filter(_, ed) => ed,
+            Self::Search(ed) => Some(ed),
+            Self::Filters(at, eds) => eds.get_mut(*at),
         }
     }
 }
@@ -411,13 +416,7 @@ impl View {
                 self.back_to_top();
             }
             KeyCode::Char('/') => self.prompt = Some(Prompt::Search(Editor::line(&self.search))),
-            KeyCode::Char('f') => {
-                let Some(column) = facts.columns.get(self.col) else {
-                    return Did::No;
-                };
-                let now = self.filter(column).unwrap_or_default();
-                self.prompt = Some(Prompt::Filter(self.col, Editor::line(now)));
-            }
+            KeyCode::Char('f') => return self.open_filters(facts),
             KeyCode::Char('F') if !self.filters.is_empty() || !self.search.is_empty() => {
                 self.filters.clear();
                 self.search.clear();
@@ -582,6 +581,21 @@ impl View {
         })
     }
 
+    /// Opens the filter row, a box under each column holding what it's
+    /// filtered by, typing in the cursor's column.
+    fn open_filters(&mut self, facts: &Facts<'_>) -> Did {
+        if facts.columns.get(self.col).is_none() {
+            return Did::No;
+        }
+        let eds = facts
+            .columns
+            .iter()
+            .map(|key| Editor::line(self.filter(key).unwrap_or_default()))
+            .collect();
+        self.prompt = Some(Prompt::Filters(self.col, eds));
+        Did::Changed
+    }
+
     /// A key while a search or a filter is typed: Enter asks for it, Esc
     /// leaves it as it was.
     fn typed(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
@@ -590,18 +604,32 @@ impl View {
         };
         match key.code {
             KeyCode::Esc => self.prompt = None,
+            // Along the filter row: the next box, the one before.
+            KeyCode::Tab | KeyCode::BackTab if matches!(prompt, Prompt::Filters(..)) => {
+                if let Prompt::Filters(at, eds) = prompt {
+                    let n = eds.len().max(1);
+                    *at = if key.code == KeyCode::Tab {
+                        (*at + 1) % n
+                    } else {
+                        (*at + n - 1) % n
+                    };
+                }
+            }
             KeyCode::Enter => {
                 match self.prompt.take() {
                     Some(Prompt::Search(ed)) => ed.text().trim().clone_into(&mut self.search),
-                    Some(Prompt::Filter(col, ed)) => {
-                        if let Some(column) = facts.columns.get(col) {
-                            self.filters.retain(|(k, _)| k != column);
-                            let text = ed.text();
-                            let text = text.trim();
-                            if !text.is_empty() {
-                                self.filters.push((column.clone(), text.to_owned()));
-                            }
-                        }
+                    Some(Prompt::Filters(_, eds)) => {
+                        // Every box at once: an empty one drops its filter.
+                        self.filters = facts
+                            .columns
+                            .iter()
+                            .zip(&eds)
+                            .filter_map(|(column, ed)| {
+                                let text = ed.text();
+                                let text = text.trim();
+                                (!text.is_empty()).then(|| (column.clone(), text.to_owned()))
+                            })
+                            .collect();
                     }
                     None => {}
                 }
@@ -610,8 +638,8 @@ impl View {
             // The rest edits the line: Backspace or Ctrl+H, Delete, the
             // arrows, Home and End, Ctrl+W, U and K, undo.
             _ => {
-                if let Some(p) = press(key) {
-                    prompt.editor_mut().press(p);
+                if let (Some(p), Some(ed)) = (press(key), prompt.editor_mut()) {
+                    ed.press(p);
                 }
             }
         }
@@ -633,7 +661,9 @@ impl View {
         let Some(prompt) = &mut self.prompt else {
             return false;
         };
-        prompt.editor_mut().insert(&line);
+        if let Some(ed) = prompt.editor_mut() {
+            ed.insert(&line);
+        }
         true
     }
 }
@@ -645,18 +675,26 @@ mod tests {
     use super::{Did, Editing, Facts, Take, View};
     use crate::list::Dir;
 
-    fn press(view: &mut View, keys: &str) {
-        let columns = ["name".to_owned(), "city".to_owned(), "total".to_owned()];
-        let facts = Facts {
+    const COLUMNS: [&str; 3] = ["name", "city", "total"];
+
+    fn facts() -> Facts<'static> {
+        static OWNED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        let columns = OWNED.get_or_init(|| COLUMNS.iter().map(|c| (*c).to_owned()).collect());
+        Facts {
             last: Some(999),
             page: 10,
-            columns: &columns,
+            columns,
             cell: None,
             row: None,
             editable: false,
-        };
+        }
+    }
+
+    fn press(view: &mut View, keys: &str) {
+        let facts = facts();
         for c in keys.chars() {
             let code = match c {
+                '\t' => KeyCode::Tab,
                 '\n' => KeyCode::Enter,
                 '\u{1b}' => KeyCode::Esc,
                 '\u{8}' => KeyCode::Backspace,
@@ -670,7 +708,7 @@ mod tests {
     fn typed(view: &View) -> String {
         view.prompt
             .as_ref()
-            .map(|p| p.editor().text())
+            .and_then(|p| p.editor().map(super::Editor::text))
             .unwrap_or_default()
     }
 
@@ -924,6 +962,23 @@ mod tests {
         // While typing, j is a letter, not a move.
         press(&mut view, "/j");
         assert_eq!(view.row, 0);
+    }
+
+    #[test]
+    fn the_filter_row_has_a_box_for_each_column_and_tab_moves_along_it() {
+        let mut view = View::default();
+        press(&mut view, "f");
+        assert!(matches!(&view.prompt, Some(super::Prompt::Filters(0, eds)) if eds.len() == 3));
+        press(&mut view, "an\tlis");
+        let _ = view.key(&KeyEvent::new(KeyCode::BackTab, Mods::SHIFT), &facts());
+        press(&mut view, "n\n");
+        assert_eq!(
+            view.filters,
+            [
+                ("name".to_owned(), "ann".to_owned()),
+                ("city".to_owned(), "lis".to_owned())
+            ]
+        );
     }
 
     #[test]

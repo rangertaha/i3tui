@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 
 use ratatui::crossterm::cursor::SetCursorStyle;
 use ratatui::crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    self, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
+    EnableFocusChange, EnableMouseCapture, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
+    PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
@@ -417,7 +418,7 @@ const fn cursor_style(shape: i3tui_kernel::CursorShape) -> SetCursorStyle {
     }
 }
 
-/// Mouse reports, bracketed paste, a blinking bar for a cursor, and keys
+/// Mouse reports, bracketed paste, focus in and out, a blinking bar for a cursor, and keys
 /// sent so they can be told apart where the terminal can: what the run
 /// asks of the terminal past raw mode and the alternate screen.
 fn enter_modes() {
@@ -425,6 +426,7 @@ fn enter_modes() {
         io::stdout(),
         EnableMouseCapture,
         EnableBracketedPaste,
+        EnableFocusChange,
         SetCursorStyle::BlinkingBar
     );
     // Without it Alt+Esc comes as ESC ESC, which reads as a plain Esc.
@@ -466,6 +468,7 @@ fn put_back_terminal() {
         io::stdout(),
         DisableMouseCapture,
         DisableBracketedPaste,
+        DisableFocusChange,
         SetCursorStyle::DefaultUserShape
     );
     ratatui::restore();

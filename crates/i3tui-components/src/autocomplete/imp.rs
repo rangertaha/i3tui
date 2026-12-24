@@ -483,6 +483,7 @@ fn field_box(skin: &Skin, ctl: &Ctl, field: &FieldCx, left: Shared<Scroll>) -> E
         bar: skin.ink(skin.glow()),
         right: if ctl.clears() { "× ▾" } else { "▾" }.into(),
         left,
+        keep_caret: false,
     };
     let line = clear_on_click(Element::from(line), ctl);
     let inside = if p.multiple {
