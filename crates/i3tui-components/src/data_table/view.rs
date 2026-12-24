@@ -85,6 +85,8 @@ pub(crate) struct View {
     pub(crate) count: Option<usize>,
     /// The first `g` of `g g` came.
     pub(crate) g: bool,
+    /// The `z`, `y` or `d` before: the first of `z z`, `y y` or `d d`.
+    pub(crate) before: Option<char>,
     /// Rows clicked, counted so each click picks its cell once.
     pub(crate) clicks: u32,
     /// The last press on a row: its row, column and when, for a double
@@ -238,6 +240,10 @@ pub(crate) enum Did {
     Add,
     /// Delete the row with this key, as `y` answered.
     Delete(String),
+    /// Fetch the rows again.
+    Reload,
+    /// Only the rows with the cursor's value in its column.
+    Like,
     /// Fill the selection down from its top row.
     FillDown,
     /// Empty the selected cells.
@@ -343,6 +349,17 @@ impl View {
         }
     }
 
+    /// Shows only the rows with `text` in column `key`, or all of them
+    /// again when that's the filter already.
+    pub(super) fn like(&mut self, key: &str, text: &str) {
+        let same = self.filter(key) == Some(text);
+        self.filters.retain(|(k, _)| k != key);
+        if !same {
+            self.filters.push((key.to_owned(), text.to_owned()));
+        }
+        self.back_to_top();
+    }
+
     /// Back to the first row, as after the rows asked for changed, and out
     /// of visual mode, whose rows they were.
     fn back_to_top(&mut self) {
@@ -362,7 +379,11 @@ impl View {
         if self.edit.is_some() {
             return self.editing(key, facts);
         }
-        if let Some(did) = self.visual_key(key).or_else(|| self.changes(key, facts)) {
+        if let Some(did) = self
+            .two_keys(key, facts)
+            .or_else(|| self.visual_key(key))
+            .or_else(|| self.changes(key, facts))
+        {
             return did;
         }
         if let Some(shape) = Shape::asked(key) {
@@ -447,10 +468,52 @@ impl View {
             }
             KeyCode::Char('y') => return Did::Copy(Take::Cell),
             KeyCode::Char('Y') => return Did::Copy(Take::Row),
+            KeyCode::Char('u') if facts.editable => return self.steps(Did::Undo, facts),
+            KeyCode::Char('r') => return Did::Reload,
+            KeyCode::Char('*') => return Did::Like,
             KeyCode::Enter => return Did::Pick,
             _ => return Did::No,
         }
         Did::Changed
+    }
+
+    /// The keys of two, `g g` aside: `z z`, `z t` and `z b` scroll the
+    /// cursor's row to the middle, the top and the bottom, `y y` copies the
+    /// row and `d d` asks about deleting it. A `z` or a `d` then any other
+    /// key does nothing. `y` copies at once, so only a second is waited
+    /// for.
+    fn two_keys(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Option<Did> {
+        let before = self.before.take();
+        if self.deleting.is_some() {
+            return None;
+        }
+        let plain = key.mods.is_empty();
+        let page = facts.page.max(1);
+        match (before, key.code) {
+            (Some('y'), KeyCode::Char('y')) if plain => return Some(Did::Copy(Take::Row)),
+            (Some('d'), KeyCode::Char('d')) if plain => self.ask_delete(facts),
+            (Some('z'), KeyCode::Char('z')) if plain => {
+                self.scroll.set(self.row.saturating_sub(page / 2));
+            }
+            (Some('z'), KeyCode::Char('t')) if plain => self.scroll.set(self.row),
+            (Some('z'), KeyCode::Char('b')) if plain => {
+                self.scroll.set((self.row + 1).saturating_sub(page));
+            }
+            (Some('z' | 'd'), _) => {}
+            (_, KeyCode::Char(c @ ('z' | 'd')))
+                if plain && (c == 'z' || (facts.editable && !self.visual())) =>
+            {
+                self.before = Some(c);
+                self.count = None;
+                self.g = false;
+            }
+            (_, KeyCode::Char('y')) if plain && self.anchor.is_none() => {
+                self.before = Some('y');
+                return None;
+            }
+            _ => return None,
+        }
+        Some(Did::Changed)
     }
 
     /// Undo or redo, `did`: a change, so visual mode ends before it.
@@ -476,6 +539,7 @@ impl View {
             KeyCode::Char('d') if facts.editable && !self.visual() => return Did::FillDown,
             KeyCode::Char('z') => return self.steps(Did::Undo, facts),
             KeyCode::Char('y') => return self.steps(Did::Redo, facts),
+            KeyCode::Char('r') if facts.editable => return self.steps(Did::Redo, facts),
             KeyCode::Char('d') => self.row = clamp(row + half),
             KeyCode::Char('u') => self.row = row.saturating_sub(half),
             KeyCode::Char('f') => self.row = clamp(row + page),
@@ -495,8 +559,8 @@ impl View {
     }
 
     /// A key that starts a change, while the table is editable: Enter, F2
-    /// or `i` edits the cell, `o` adds a row, `D` or Delete asks about
-    /// deleting one, and the answer to that. Each ends visual mode.
+    /// `i` or `a` edits the cell, `o` or `O` adds a row, `D` or Delete asks
+    /// about deleting one, and the answer to that. Each ends visual mode.
     fn changes(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Option<Did> {
         if let Some(row) = self.deleting.take() {
             if key.code == KeyCode::Char('y') && key.mods.is_empty() {
@@ -508,6 +572,11 @@ impl View {
         if key.code == KeyCode::Esc && self.anchor.is_some() {
             self.let_go();
             return Some(Did::Changed);
+        }
+        let bare = key.mods.is_empty() || key.mods == Mods::SHIFT;
+        if facts.editable && bare && key.code == KeyCode::Char('O') {
+            self.end_visual();
+            return Some(Did::Add);
         }
         if facts.editable && key.mods.is_empty() {
             match key.code {
@@ -537,7 +606,7 @@ impl View {
         };
         let opens = matches!(
             key.code,
-            KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i')
+            KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('i' | 'a')
         );
         if !key.mods.is_empty() {
             return None;
@@ -865,6 +934,86 @@ mod tests {
         );
         assert_eq!((view.row, view.deleting.is_none()), (0, true));
         assert_eq!(view.note.as_deref(), Some("kept k7"));
+    }
+
+    /// The verbs every component shares, over the table's older keys.
+    #[test]
+    fn the_shared_verbs_copy_delete_add_and_take_back() {
+        let none = Mods::NONE;
+        let mut view = View::default();
+        let mut on = |code, mods| on_cell(&mut view, code, mods, "x");
+        // The cell, then with a second y its row; a third starts over.
+        assert_eq!(on(KeyCode::Char('y'), none), Did::Copy(Take::Cell));
+        assert_eq!(on(KeyCode::Char('y'), none), Did::Copy(Take::Row));
+        assert_eq!(on(KeyCode::Char('y'), none), Did::Copy(Take::Cell));
+        on(KeyCode::Char('j'), none);
+        assert_eq!(on(KeyCode::Char('y'), none), Did::Copy(Take::Cell));
+        assert_eq!(on(KeyCode::Char('O'), Mods::SHIFT), Did::Add);
+        assert_eq!(on(KeyCode::Char('u'), none), Did::Undo);
+        assert_eq!(on(KeyCode::Char('r'), Mods::CTRL), Did::Redo);
+        assert_eq!(on(KeyCode::Char('r'), none), Did::Reload);
+        assert_eq!(on(KeyCode::Char('*'), none), Did::Like);
+        // d d asks, and only y deletes.
+        on(KeyCode::Char('d'), none);
+        on(KeyCode::Char('d'), none);
+        assert_eq!(on(KeyCode::Char('y'), none), Did::Delete("k7".into()));
+        // A d then anything else does nothing, not that key either.
+        on(KeyCode::Char('d'), none);
+        assert_eq!(on(KeyCode::Char('o'), none), Did::Changed);
+        assert!(view.deleting.is_none());
+        on_cell(&mut view, KeyCode::Char('a'), none, "x");
+        assert!(view.edit.is_some());
+    }
+
+    /// Read-only, the verbs that change rows are left for what's round it.
+    #[test]
+    fn a_table_thats_read_only_leaves_the_verbs_that_change_rows() {
+        let mut view = View::default();
+        let columns = ["name".to_owned()];
+        let facts = Facts {
+            last: Some(9),
+            page: 5,
+            columns: &columns,
+            cell: None,
+            row: Some("k7".into()),
+            editable: false,
+            any: true,
+        };
+        for c in ['d', 'u', 'o', 'O', 'a', 'i'] {
+            let key = KeyEvent::new(KeyCode::Char(c), Mods::NONE);
+            assert_eq!(view.key(&key, &facts), Did::No, "{c}");
+        }
+        let redo = KeyEvent::new(KeyCode::Char('r'), Mods::CTRL);
+        assert_eq!(view.key(&redo, &facts), Did::No);
+    }
+
+    #[test]
+    fn z_z_z_t_and_z_b_scroll_the_row_and_move_nothing() {
+        let mut view = View {
+            row: 50,
+            ..View::default()
+        };
+        // Ten rows of a hundred in view.
+        let mut top = |keys: &str| {
+            press(&mut view, keys);
+            (view.row, view.scroll.view(50, 10, 100))
+        };
+        assert_eq!(top("zt"), (50, 50));
+        assert_eq!(top("zz"), (50, 45));
+        assert_eq!(top("zb"), (50, 41));
+        // Another key after z is dropped.
+        assert_eq!(top("zj"), (50, 41));
+    }
+
+    #[test]
+    fn like_filters_by_the_cell_and_lets_go() {
+        let mut view = View::default();
+        view.like("name", "Oslo");
+        assert_eq!(view.filter("name"), Some("Oslo"));
+        view.like("name", "Rome");
+        assert_eq!(view.filter("name"), Some("Rome"));
+        view.like("name", "Rome");
+        assert_eq!(view.filter("name"), None);
     }
 
     #[test]

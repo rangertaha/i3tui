@@ -153,6 +153,9 @@ impl DataTable {
         KeyAction::new("top", &["H"], "the top row in view"),
         KeyAction::new("middle", &["M"], "the middle row in view"),
         KeyAction::new("bottom", &["L"], "the bottom row in view"),
+        KeyAction::new("centre", &["z z"], "scroll the row to the middle").moves(),
+        KeyAction::new("to-top", &["z t"], "scroll the row to the top").moves(),
+        KeyAction::new("to-bottom", &["z b"], "scroll the row to the bottom").moves(),
         KeyAction::new("count", &["1-9"], "a count before a move"),
         KeyAction::new("left", &["h", "Left", "b"], "the column before"),
         KeyAction::new("right", &["l", "Right", "w"], "the column after"),
@@ -161,7 +164,13 @@ impl DataTable {
         KeyAction::new("sort", &["s"], "sort by the column"),
         KeyAction::new("search", &["/"], "search"),
         KeyAction::new("filter", &["f"], "filter the column"),
+        KeyAction::new(
+            "like",
+            &["*"],
+            "only the rows like this cell, or all of them again",
+        ),
         KeyAction::new("clear", &["F"], "clear the search and filters"),
+        KeyAction::new("reload", &["r"], "fetch the rows again").moves(),
         KeyAction::new(
             "pick",
             &["Enter"],
@@ -192,24 +201,28 @@ impl DataTable {
             &["Ctrl-Space"],
             "select whole columns from here, till Esc",
         ),
-        KeyAction::new("edit", &["F2", "i"], "edit the cell, when editable"),
+        KeyAction::new("edit", &["F2", "i", "a"], "edit the cell, when editable"),
         KeyAction::new("copy", &["Ctrl-c"], "copy the cell or the selection"),
-        KeyAction::new("copy-row", &["Y"], "copy the row, tabs between its cells"),
-        KeyAction::new("undo", &["Ctrl-z"], "take back the last change"),
+        KeyAction::new(
+            "copy-row",
+            &["Y", "y y"],
+            "copy the row, tabs between its cells",
+        ),
+        KeyAction::new("undo", &["Ctrl-z", "u"], "take back the last change"),
         KeyAction::new(
             "fill-down",
             &["Ctrl-d"],
             "fill the selection down, when editable",
         ),
-        KeyAction::new("add", &["o"], "add a row, when editable"),
+        KeyAction::new("add", &["o", "O"], "add a row, when editable"),
         KeyAction::new(
             "delete",
-            &["D", "Delete"],
+            &["D", "Delete", "d d"],
             "delete the row, asked first, when editable",
         ),
         KeyAction::new(
             "redo",
-            &["Ctrl-y", "Ctrl-Shift-z"],
+            &["Ctrl-y", "Ctrl-Shift-z", "Ctrl-r"],
             "make the last change again",
         ),
     ];
@@ -1061,6 +1074,8 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
                 }
             }
             Did::Add => k.saving.add(&mut now),
+            Did::Reload => k.saving.cache.borrow_mut().renew(),
+            Did::Like => k.saving.like(&mut now),
             Did::Delete(row) => k.saving.delete(row, &mut now),
             Did::Undo => k.saving.undo(false, &mut now),
             Did::Redo => k.saving.undo(true, &mut now),

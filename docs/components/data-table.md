@@ -222,26 +222,29 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `j`, `Down` / `k`, `Up` | the next row, the one before |
 | `h`, `Left` / `l`, `Right` | the column before, the next |
 | `PgDn`, `PgUp` | a screenful down, up |
-| `g`, `Home` / `G`, `End` | the first row, the last |
+| `g g`, `Home` / `G`, `End` | the first row, the last |
+| `z z`, `z t`, `z b` | scroll the cursor's row to the middle, the top, the bottom |
 | `s` | sort by the cursor's column: up, down, then the source's own order |
 | `/` | search: type, then Enter asks the source, Esc leaves it as it was |
 | `f` | filter the cursor's column by what its values contain |
+| `*` | only the rows with the cell's value in the cursor's column; again, all of them |
 | `F` | drop the search and every filter |
+| `r` | ask the source for the rows again |
 | `Backspace` (or `Ctrl+H`), `Delete`, `Left`, `Right`, `Home`, `End`, `Ctrl+W`, `Ctrl+U`, `Ctrl+K`, `Ctrl+Z` | while typing a search or a filter: edit it as in any input box; a paste goes in too |
 | `Enter` | `on_select` with the row's key; when editable, edits the cell instead |
-| `F2`, `i` | when editable: edit the cell |
-| `y`, `Ctrl+C` / `Y` | copy the cell as shown, the row with tabs between its cells |
+| `F2`, `i`, `a` | when editable: edit the cell |
+| `y`, `Ctrl+C` / `y y`, `Y` | copy the cell as shown, the row with tabs between its cells |
 | `v` | [visual mode](#visual-mode): the rows from here to the cursor are chosen as it moves; it sends a `mode` event, `visual` or `normal` |
 | `y` in visual mode | copy the rows chosen, as `Ctrl+C` does, and back to normal |
 | `Enter` in visual mode | a pick with the rows chosen, their keys in `values.chosen` and their cells in `values.cells`, and back to normal |
 | `Esc` in visual mode | back to normal, nothing chosen |
-| `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | when editable: take back the last change saved, make it again |
-| `o` | when editable: add a row |
+| `u`, `Ctrl+Z` / `Ctrl+R`, `Ctrl+Y` (or `Ctrl+Shift+Z`) | when editable: take back the last change saved, make it again |
+| `o`, `O` | when editable: add a row |
 | `Shift` + arrows, `PgUp`, `PgDn`, `Home`, `End` | select cells from where you were; a move without Shift, or `Esc`, lets them go |
 | `Ctrl+V`, `V` or `Shift+Space`, `Ctrl+Space` | select cells, whole rows or whole columns from the cursor; moves stretch the selection until `Esc` or the same key again |
 | `Ctrl+D` | when editable: fill the selection down from its top row |
 | `Delete` with a selection | when editable: empty the selected cells |
-| `D`, `Delete` | when editable: delete the cursor's row, once `y` answers the question |
+| `d d`, `D`, `Delete` | when editable: delete the cursor's row, once `y` answers the question |
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
 
@@ -277,6 +280,9 @@ Chosen rows may be on pages the table doesn't hold. `y` and `Enter` never leave 
 | `top` | `H` | the top row in view |
 | `middle` | `M` | the middle row in view |
 | `bottom` | `L` | the bottom row in view |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
 | `count` | `1-9` | a count before a move |
 | `left` | `h`, `Left`, `b` | the column before |
 | `right` | `l`, `Right`, `w` | the column after |
@@ -285,26 +291,28 @@ Chosen rows may be on pages the table doesn't hold. `y` and `Enter` never leave 
 | `sort` | `s` | sort by the column |
 | `search` | `/` | search |
 | `filter` | `f` | filter the column |
+| `like` | `*` | only the rows like this cell, or all of them again |
 | `clear` | `F` | clear the search and filters |
+| `reload` | `r` | fetch the rows again |
 | `pick` | `Enter` | pick the row, or edit the cell when editable |
 | `visual` | `v` | visual mode: choose the rows from here as you move |
 | `yank` | `y` | in visual mode, copy the rows chosen; else the cell or the selection |
 | `select-cells` | `Ctrl-v` | select cells from here, till Esc |
 | `select-rows` | `V`, `Shift-Space` | select whole rows from here, till Esc |
 | `select-columns` | `Ctrl-Space` | select whole columns from here, till Esc |
-| `edit` | `F2`, `i` | edit the cell, when editable |
+| `edit` | `F2`, `i`, `a` | edit the cell, when editable |
 | `copy` | `Ctrl-c` | copy the cell or the selection |
-| `copy-row` | `Y` | copy the row, tabs between its cells |
-| `undo` | `Ctrl-z` | take back the last change |
+| `copy-row` | `Y`, `y y` | copy the row, tabs between its cells |
+| `undo` | `Ctrl-z`, `u` | take back the last change |
 | `fill-down` | `Ctrl-d` | fill the selection down, when editable |
-| `add` | `o` | add a row, when editable |
-| `delete` | `D`, `Delete` | delete the row, asked first, when editable |
-| `redo` | `Ctrl-y`, `Ctrl-Shift-z` | make the last change again |
+| `add` | `o`, `O` | add a row, when editable |
+| `delete` | `D`, `Delete`, `d d` | delete the row, asked first, when editable |
+| `redo` | `Ctrl-y`, `Ctrl-Shift-z`, `Ctrl-r` | make the last change again |
 <!-- /actions -->
 
 ## Editing
 
-With `.editable(true)`, Enter, `F2` or `i` edits the cell under the cursor, except in the key column: a row's key isn't edited. The line under the rows shows what you type, and the keys of an input box edit it.
+With `.editable(true)`, Enter, `F2`, `i` or `a` edits the cell under the cursor, except in the key column: a row's key isn't edited. The line under the rows shows what you type, and the keys of an input box edit it.
 
 | key | does |
 |---|---|

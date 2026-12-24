@@ -207,5 +207,5 @@ One letter is one verb in every component. In Visual mode it acts on all the row
 
 :::{admonition} Not built yet
 :class: planned
-The kernel part above is built: the modes, the moves between containers, resize mode, `gt` `gT` `[` `]` for tabs, the jump list, marks, `.` and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page.
+The kernel part above is built: the modes, the moves between containers, resize mode, `gt` `gT` `[` `]` for tabs, the jump list, marks, `.` and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to, one at a time: [DataTable](../components/data-table.md#keys) has them, but for `e`, `s` (there it sorts), `gx`, `K` and deleting all the rows chosen. The others still have their own, listed on their pages.
 :::

@@ -264,7 +264,7 @@ impl MemorySource {
 }
 
 /// A value as text, for filters and search.
-fn text(value: &Value) -> String {
+pub(super) fn text(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),

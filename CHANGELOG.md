@@ -106,6 +106,7 @@
 - Runtime: an app that quits, or a config that drops a unit, just as that unit's program starts now waits for it to end, and `stop_all` waits longer for one that ignores TERM. Either could leave it running.
 - DataTable: a table over a live source that showed no rows never showed the first ones to come, and one shown just as its rows came could miss them until the next change. Both follow the source now.
 - Kernel: `Sender::work` counts a component's own thread as work under way until what it gives is dropped, so `Kernel::is_idle` waits for it as it does for a task. DataTable's pages count.
+- DataTable takes the keys every component is getting: `z z`, `z t` and `z b` scroll the cursor's row to the middle, top or bottom, `y y` copies the row, `r` fetches the rows again and `*` shows only the rows like the cell. When editable, `d d` deletes, `u` and `Ctrl-r` undo and redo, `O` adds and `a` edits. The old keys still work.
 - `HandOver`: a component asks for a program on the terminal, such as an editor, with `run(command, done)`. The app parks its key reader, leaves the screen to it, waits for it to end, takes the screen back and draws it afresh, then calls `done` with how it went.
 - `DataTable::on_cursor`: told the key of the row the cursor comes to, the first included.
 - `DataTable::on_position` and `StreamTable::on_position`: told the cursor's row, from 1, and how many rows there are, as either changes.

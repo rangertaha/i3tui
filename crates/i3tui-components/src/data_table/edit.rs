@@ -212,6 +212,22 @@ pub(super) struct Saving {
 }
 
 impl Saving {
+    /// Filters the cursor's column by the cell under it, or lets that
+    /// filter go. An empty cell, or a row not here yet, filters nothing.
+    pub(super) fn like(&self, view: &mut View) {
+        let Some(column) = self.columns.get(view.col) else {
+            return;
+        };
+        let text = self
+            .value_at(view.row, view.col)
+            .map_or_else(String::new, |(_, value)| super::source::text(&value));
+        if text.is_empty() {
+            view.note = Some("nothing here to filter by".into());
+        } else {
+            view.like(&column.key, &text);
+        }
+    }
+
     /// A cell's value as held now, while its row is.
     pub(super) fn value_at(&self, at: usize, col: usize) -> Option<(String, Value)> {
         let column = self.columns.get(col)?;
