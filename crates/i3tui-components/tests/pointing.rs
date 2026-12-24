@@ -131,3 +131,61 @@ fn a_zoom_keeps_the_cursor_s_node_in_view() {
     t.frame();
     assert!(drawn(&t).contains("step11"), "{}", t.screen());
 }
+
+fn all_day(n: u32, d: u32) -> Meeting {
+    Meeting::new(format!("e{n:02}"), format!("whole{n:02}"), "deadline").all_day(day(d))
+}
+
+/// `j` stepped onto them in the week, where they weren't drawn.
+#[test]
+fn all_day_events_show_in_the_week_and_are_clicked_there() {
+    let on = |h: u32| day(5).and_hms_opt(h, 0, 0).unwrap();
+    let mut events: Vec<Meeting> = (0..5).map(|n| all_day(n, 5)).collect();
+    events.push(Meeting::new("m", "Standup", "meeting").at(on(9), on(10)));
+    let week = Calendar::week().today(day(5)).date(day(5)).events(events);
+    let mut t = app(week, 140, 24);
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("all day"), "{screen}");
+    assert!(screen.contains("whole02"), "{screen}");
+    assert!(!screen.contains("whole03"), "three rows of them: {screen}");
+    // Its hour still beside its row.
+    let line = screen.lines().find(|l| l.contains("Standup")).unwrap();
+    assert!(line.contains("09:00"), "{screen}");
+    let (x, y) = at(&t, "whole01");
+    t.click(x, y);
+    t.frame();
+    t.frame();
+    assert!(t.screen().contains("Esc close"), "{}", t.screen());
+    // The cursor on one past the third brings it in view.
+    t.press(KeyCode::Esc);
+    for _ in 0..3 {
+        t.press(KeyCode::Char('j'));
+    }
+    t.frame();
+    t.frame();
+    let screen = t.screen();
+    assert_eq!(
+        screen.matches("whole04").count(),
+        2,
+        "there and on the bar: {screen}"
+    );
+    assert!(!screen.contains("all day to"), "{screen}");
+}
+
+/// On a day longer than the pane the cursor went off the bottom.
+#[test]
+fn the_agenda_scrolls_to_the_cursor() {
+    let agenda = Calendar::agenda()
+        .today(day(5))
+        .date(day(5))
+        .events((0..30).map(|n| all_day(n, 5)));
+    let mut t = app(agenda, 80, 12);
+    t.press(KeyCode::Tab);
+    for _ in 0..30 {
+        t.press(KeyCode::Char('j'));
+        t.frame();
+    }
+    t.frame();
+    assert!(t.screen().contains("whole29"), "{}", t.screen());
+}

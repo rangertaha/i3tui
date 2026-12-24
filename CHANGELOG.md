@@ -103,6 +103,9 @@
 
 ### Changes
 
+- Calendar: all-day events show in the week, in rows over the hours, and the agenda scrolls to the cursor on a day longer than the pane.
+- FileViewer: with wrap on, a search marks its matches and `n` and `N` go to them, and `w` keeps the line at the top.
+- `Tab` after `Ctrl-w` goes on to the next stop. It did nothing.
 - Terminal: a new `program` starts with nothing of the last one's, its exit and its error neither. A paste no longer holds up the app while the program isn't reading, and can't end its own brackets.
 - Kanban: the cursor goes with its card when the card moves, and stays in its place when the card goes. `x` could stop another task. A click on an open card's panel does nothing to the cards under it, in Calendar too.
 - Calendar: the cursor stays on its event as others come and go, a click sends the clicked day's events, two events in one hour no longer mix their titles, and `<<`, `>>` and the wheel say the day they moved to.

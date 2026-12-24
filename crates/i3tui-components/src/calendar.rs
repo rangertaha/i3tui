@@ -419,6 +419,7 @@ impl From<Calendar> for Element {
 mod imp {
     use std::cell::RefCell;
     use std::collections::{BTreeMap, HashMap};
+    use std::fmt::Write as _;
     use std::rc::Rc;
 
     use chrono::{Datelike, Days, NaiveTime, Timelike};
@@ -1016,7 +1017,22 @@ mod imp {
                         );
                         hits.push((Rect::new(x, body.y, col, 1), Hit::Day(date)));
                     }
-                    let rows = body.height.saturating_sub(1);
+                    // The all-day events, in rows of their own over the hours:
+                    // as many as the fullest day has, three at most.
+                    let all_day = |date: Date| -> Vec<(usize, &Ev)> {
+                        let evs = st.of_day(date).into_iter().enumerate();
+                        evs.filter(|(_, ev)| ev.start.is_none()).collect()
+                    };
+                    let most = (0..7)
+                        .map(|d| all_day(crate::date_picker::days_after(start, d)).len())
+                        .max()
+                        .unwrap_or(0);
+                    let lanes = u16::try_from(most)
+                        .unwrap_or(3)
+                        .min(3)
+                        .min(body.height.saturating_sub(2));
+                    let grid = body.y + 1 + lanes;
+                    let rows = body.height.saturating_sub(1 + lanes);
                     let (from_h, to_h) = p.hours;
                     let span = u16::from(to_h - from_h);
                     let last_top = 24u16.saturating_sub(rows.min(span).max(1));
@@ -1032,13 +1048,48 @@ mod imp {
                             buf,
                             body,
                             body.x + 1,
-                            body.y + 1 + r,
+                            grid + r,
                             &format!("{hour:02}:00"),
                             gutter,
                             skin.muted(),
                         );
                     }
                     let mut selected: Option<&Ev> = None;
+                    if lanes > 0 {
+                        put(
+                            buf,
+                            body,
+                            body.x,
+                            body.y + 1,
+                            "all day",
+                            gutter + 1,
+                            skin.muted(),
+                        );
+                    }
+                    for d in 0..7u16 {
+                        let date = crate::date_picker::days_after(start, u64::from(d));
+                        let x = body.x + gutter + 1 + d * col;
+                        let evs = all_day(date);
+                        // More than fit: scrolled to the cursor's.
+                        let at = evs
+                            .iter()
+                            .position(|(i, _)| date == day && look.event == Some(*i));
+                        let skip = at.map_or(0, |at| (at + 1).saturating_sub(usize::from(lanes)));
+                        for ((i, ev), y) in evs.into_iter().skip(skip).zip(body.y + 1..grid) {
+                            let on = date == day && look.event == Some(i);
+                            if on {
+                                selected = Some(ev);
+                            }
+                            let style = if on { skin.cursor() } else { skin.text() };
+                            let cell = Rect::new(x, y, col.saturating_sub(1), 1);
+                            buf.set_style(cell.intersection(body), style);
+                            let kind = ink.kind(&ev.kind);
+                            put(buf, body, x, y, &kind.letter, 1, ink.letter(&ev.kind));
+                            let room = col.saturating_sub(3);
+                            put_fit(buf, body, (x + 2, y), &ev.title, room, Shrink::End, style);
+                            hits.push((cell, Hit::Event(date, i)));
+                        }
+                    }
                     for d in 0..7u16 {
                         let date = crate::date_picker::days_after(start, u64::from(d));
                         let x = body.x + gutter + 1 + d * col;
@@ -1064,7 +1115,7 @@ mod imp {
                                 else {
                                     continue;
                                 };
-                                let y = body.y + 1 + r;
+                                let y = grid + r;
                                 let cell = Rect::new(x, y, col.saturating_sub(1), 1);
                                 let style = if on {
                                     skin.cursor()
@@ -1097,16 +1148,19 @@ mod imp {
                         }
                     }
                     let said = match selected {
-                        Some(ev) => format!(
-                            "{}  {}  {}  {} to {}",
-                            ink.kind(&ev.kind).word,
-                            ev.title,
-                            ev.day.format("%a %-d %b"),
-                            ev.time_text(),
-                            ev.end
-                                .map(|e| e.format("%H:%M").to_string())
-                                .unwrap_or_default()
-                        ),
+                        Some(ev) => {
+                            let mut said = format!(
+                                "{}  {}  {}  {}",
+                                ink.kind(&ev.kind).word,
+                                ev.title,
+                                ev.day.format("%a %-d %b"),
+                                ev.time_text()
+                            );
+                            if let Some(end) = ev.end {
+                                let _ = write!(said, " to {}", end.format("%H:%M"));
+                            }
+                            said
+                        }
                         None => bottom.clone(),
                     };
                     bottom_bar(buf, bottom_r, &said, &[], &ink, "hjkl H L t v");
@@ -1160,7 +1214,14 @@ mod imp {
                             skin.ink(skin.role(Role::Title)).patch(bold()),
                         );
                         y += 1;
-                        for (i, id) in ids.iter().enumerate() {
+                        // The cursor's event kept in view, past the first
+                        // ones of a day too long for the pane.
+                        let room = usize::from(body.bottom().saturating_sub(y));
+                        let skip = look
+                            .event
+                            .filter(|_| *date == day)
+                            .map_or(0, |i| (i + 1).saturating_sub(room.max(1)));
+                        for (i, id) in ids.iter().enumerate().skip(skip) {
                             if y >= body.bottom() {
                                 break;
                             }
@@ -1225,6 +1286,9 @@ mod imp {
                                 s.format("%H:%M"),
                                 e.format("%H:%M")
                             ),
+                            (Some(s), None) => {
+                                format!("{}  {}", ev.day.format("%a %-d %b"), s.format("%H:%M"))
+                            }
                             _ => format!("{}  all day", ev.day.format("%a %-d %b")),
                         },
                         skin.text(),

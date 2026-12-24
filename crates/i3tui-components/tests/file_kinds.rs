@@ -167,3 +167,40 @@ fn another_file_starts_at_its_top_with_no_search() {
     assert!(screen.contains("two00"), "{screen}");
     assert!(!screen.contains("one40"), "{screen}");
 }
+
+/// With wrap on a match wasn't marked, and `n` went to the row with the
+/// line's number, not to the line.
+#[test]
+fn a_search_finds_its_match_in_wrapped_lines() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let path = dir.path().join("long.txt");
+    let long = "some words that run on ".repeat(10);
+    let lines: Vec<String> = (0..40).map(|n| format!("{long}needle{n:02} end")).collect();
+    write(&path, lines.join("\n").as_bytes());
+    let mut t = TestApp::new(FileViewer::new().path(&path).wrap(true).into()).size(40, 14);
+    let _ = until(&mut t, "some words");
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('/'));
+    t.type_text("needle30");
+    t.press(KeyCode::Enter);
+    t.frame();
+    let row = |t: &TestApp| {
+        let screen = t.screen();
+        let found = screen.lines().take(12).enumerate().find_map(|(y, l)| {
+            let x = l.find("needle30")?;
+            Some((l[..x].chars().count(), y))
+        });
+        found.unwrap_or_else(|| panic!("not in view: {screen}"))
+    };
+    let (x, y) = row(&t);
+    let cell = |x: usize| {
+        let at = (u16::try_from(x).unwrap_or(0), u16::try_from(y).unwrap_or(0));
+        t.buffer()[at].style()
+    };
+    assert_ne!(cell(x), cell(x + 9), "marked: {}", t.screen());
+    // Unwrapped, the same line is still there.
+    t.press(KeyCode::Char('w'));
+    t.frame();
+    t.frame();
+    assert!(t.screen().contains(" 31 "), "{}", t.screen());
+}

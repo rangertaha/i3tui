@@ -98,7 +98,7 @@ A week is seven columns of hours. An event is a block in its kind's colour as ta
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-`H` and `L` go a week back and on, `j` and `k` scroll the hours. The window opens on the working day, 08:00 to 17:00 by default, and `.hours(6, 22)` changes it.
+`H` and `L` go a week back and on, `j` and `k` scroll the hours. The window opens on the working day, 08:00 to 17:00 by default, and `.hours(6, 22)` changes it. All-day events have rows of their own over the hours, three at most, and the rest come in view as you step onto them.
 
 ## Agenda
 

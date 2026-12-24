@@ -393,6 +393,10 @@ mod imp {
         pending: Pending,
         search: Search,
         hits: Vec<(usize, (usize, usize))>,
+        /// With wrap on, each drawn row's line and the bytes of it there.
+        spans: Vec<(usize, (usize, usize))>,
+        /// The line to have at the top once it's laid out again.
+        stay: Option<usize>,
         hit: usize,
         page: usize,
         rows: usize,
@@ -400,6 +404,47 @@ mod imp {
         of: Option<PathBuf>,
         /// The file whose error `on_error` heard.
         told: Option<PathBuf>,
+    }
+
+    impl Kept {
+        /// The drawn row byte `at` of line `n` is in.
+        fn row_of(&self, n: usize, at: usize) -> usize {
+            self.spans
+                .iter()
+                .rposition(|(line, (from, _))| *line == n && *from <= at)
+                .unwrap_or(n)
+        }
+
+        /// The drawn row of match `i`.
+        fn hit_row(&self, i: usize) -> usize {
+            let (n, (at, _)) = self.hits.get(i).copied().unwrap_or_default();
+            self.row_of(n, at)
+        }
+
+        /// Scrolls to the match it's on.
+        fn show_hit(&mut self) {
+            self.top = self.hit_row(self.hit).saturating_sub(self.page / 3);
+        }
+    }
+
+    /// `line` wrapped to `room` cells, as the bytes each piece takes.
+    // Bytes, to cut the line by: none of it is measured.
+    #[allow(clippy::disallowed_methods)]
+    fn pieces(line: &str, room: u16) -> Vec<(usize, usize)> {
+        let mut from = 0;
+        CellStr::new(line)
+            .wrap(room)
+            .map(String::from)
+            .map(|piece| {
+                // The spaces at a break are in neither piece.
+                let at = line
+                    .get(from..)
+                    .and_then(|rest| rest.find(piece.as_str()))
+                    .map_or(from, |skipped| from + skipped);
+                from = (at + piece.len()).min(line.len());
+                (at, from)
+            })
+            .collect()
     }
 
     #[derive(Clone)]
@@ -428,9 +473,11 @@ mod imp {
                         .map(move |r| (n, r))
                 })
                 .collect();
-            k.hit = k.hits.iter().position(|(n, _)| *n >= k.top).unwrap_or(0);
-            if let Some((n, _)) = k.hits.get(k.hit) {
-                k.top = n.saturating_sub(k.page / 3);
+            k.hit = (0..k.hits.len())
+                .find(|i| k.hit_row(*i) >= k.top)
+                .unwrap_or(0);
+            if !k.hits.is_empty() {
+                k.show_hit();
             }
         }
 
@@ -441,6 +488,7 @@ mod imp {
                 KeyCode::Char('w') if plain => {
                     let mut k = self.kept.borrow_mut();
                     k.wrap = Some(!k.wrap.unwrap_or(false));
+                    k.stay = Some(k.spans.get(k.top).map_or(k.top, |(line, _)| *line));
                     drop(k);
                     self.redraw();
                 }
@@ -474,11 +522,11 @@ mod imp {
                 KeyCode::Char('/') if plain && self.lines.is_some() => k.search.start(),
                 KeyCode::Char('n') if plain && searching => {
                     k.hit = (k.hit + 1) % k.hits.len();
-                    k.top = k.hits[k.hit].0.saturating_sub(k.page / 3);
+                    k.show_hit();
                 }
                 KeyCode::Char('N') if plain && searching => {
                     k.hit = (k.hit + k.hits.len() - 1) % k.hits.len();
-                    k.top = k.hits[k.hit].0.saturating_sub(k.page / 3);
+                    k.show_hit();
                 }
                 KeyCode::Esc if searching || !k.search.query().is_empty() => {
                     k.search.clear();
@@ -837,20 +885,24 @@ mod imp {
                             .max(3);
                         let num_w = if p.numbers { digits + 2 } else { 0 };
                         let text_w = body.width.saturating_sub(num_w + 2);
-                        // Each drawn row: its line, and the line's spans or a wrapped piece.
-                        let rows: Vec<(usize, Option<String>)> = if wrap_on {
-                            plain
-                                .iter()
-                                .enumerate()
-                                .flat_map(|(n, l)| {
-                                    let pieces: Vec<String> =
-                                        CellStr::new(l).wrap(text_w).map(String::from).collect();
-                                    pieces.into_iter().map(move |piece| (n, Some(piece)))
-                                })
-                                .collect()
+                        // Each drawn row: its line, and with wrap on the bytes
+                        // of it there.
+                        k.spans = if wrap_on {
+                            let cut = |(n, l): (usize, &String)| {
+                                pieces(l, text_w).into_iter().map(move |at| (n, at))
+                            };
+                            plain.iter().enumerate().flat_map(cut).collect()
+                        } else {
+                            Vec::new()
+                        };
+                        let rows: Vec<(usize, Option<(usize, usize)>)> = if wrap_on {
+                            k.spans.iter().map(|(n, at)| (*n, Some(*at))).collect()
                         } else {
                             (0..plain.len()).map(|n| (n, None)).collect()
                         };
+                        if let Some(line) = k.stay.take() {
+                            k.top = k.row_of(line, 0);
+                        }
                         k.rows = rows.len() + usize::from(*cut);
                         k.page = usize::from(body.height);
                         let top = k.top.min(k.rows.saturating_sub(k.page));
@@ -871,8 +923,27 @@ mod imp {
                                 .filter(|(l, _)| l == n)
                                 .map(|(_, r)| *r)
                                 .collect();
-                            if let Some(piece) = piece {
-                                put_marked(buf, body, (x, y), piece, text_w, skin.text(), &[], hit);
+                            if let Some((from, to)) = *piece {
+                                let text = plain.get(*n).and_then(|l| l.get(from..to));
+                                let text = text.unwrap_or_default();
+                                // A match over a break is marked in both rows.
+                                let marks: Vec<(usize, usize)> = marks
+                                    .iter()
+                                    .map(|(a, b)| {
+                                        (a.max(&from) - from, b.min(&to).saturating_sub(from))
+                                    })
+                                    .filter(|(a, b)| a < b)
+                                    .collect();
+                                put_marked(
+                                    buf,
+                                    body,
+                                    (x, y),
+                                    text,
+                                    text_w,
+                                    skin.text(),
+                                    &marks,
+                                    hit,
+                                );
                             } else {
                                 {
                                     let mut at = x;

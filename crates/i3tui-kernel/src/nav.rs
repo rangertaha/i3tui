@@ -350,12 +350,16 @@ impl Kernel {
 
     /// The key after `Ctrl-w`, which goes nowhere else: a direction moves
     /// the focus that way out of any component, `w` and `W` go on and
-    /// back, `p` where it was. Any other does nothing.
+    /// back, `p` where it was. Any other but Tab does nothing.
     fn window_key(&mut self, view: ViewId, key: &KeyEvent) -> bool {
         let Some(v) = self.views.get_mut(view) else {
             return false;
         };
         if !std::mem::take(&mut v.nav.window) {
+            return false;
+        }
+        // Tab goes on as ever, `Ctrl-w` forgotten.
+        if matches!(key.code, KeyCode::Tab | KeyCode::BackTab) {
             return false;
         }
         match key.code {
