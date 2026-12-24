@@ -11,7 +11,7 @@ App            workspaces   (the app's tabs)         Alt-1…9, gt gT
 
 The kernel has a key only when nothing else took it: not the focused component, nor any container on its way up, nor an `on_key_unhandled`, nor a module's keymap ([Where a key goes](events-and-focus.md#where-a-key-goes)). So a table's own `h`, a field's typing and the tiling module's Alt keys always come first. An app gets the rest with no code.
 
-`Kernel::set_tree_keys(false)` turns the kernel's keys off, for a host with its own use for what no component took. In a tiling pane it's `ComponentPane::tree_keys(false)`.
+`Kernel::set_tree_keys(false)` turns all the kernel's keys off, for a host with its own use for what no component took. In a tiling pane it's `ComponentPane::tree_keys(false)`.
 
 ## Modes
 
@@ -72,6 +72,33 @@ Element::from(panel).on(move |r: &Resize| {
 })
 ```
 
+## Tabs from inside them
+
+| keys | does |
+|---|---|
+| `gt`, `gT` | the next tab, the one before, round at the ends |
+| `3gt`, `2gT` | the third tab, two tabs back |
+| `]`, `[` | the next tab, the one before |
+
+They go to the innermost tabs round the focus, wherever in them it is. A table takes `g` for `gg` and the digits for its counts, so the kernel notes both as they go by, and `gt` works in a table while `gg` and `5j` stay the table's. Only the last key has to be left over: a [Calendar](../components/calendar.md) takes `t` for today, so in one use `]`. Where keys are typed, a field or a table's search, they're characters.
+
+A digit that picked something, a tab on the tab row say, is no count for `[` and `]`, but it's one for `gt`.
+
+`Tabs` and `Nav` take them with no code. Tabs of your own hear a `TabMove`:
+
+```rust
+Element::from(panes).on(move |to: &TabMove| {
+    if let Some(i) = to.from(at, n) {
+        pick.call(i);
+    }
+    Handled::Yes
+})
+```
+
+`cx.use_tab_keys()` says whether they come to the component now, to show them only while they work.
+
+`z` and the other `g` keys are each component's own: only a table knows its folds, its rows and what `gx` would open.
+
 ## The jump list
 
 Each view keeps where the focus has been, up to 100 places, as Neovim's jump list does. Every move the person makes is noted: a click, Tab, `Alt-l`, a focus request from a key.
@@ -123,5 +150,5 @@ One letter is one verb in every component. In Visual mode it acts on all the row
 
 :::{admonition} Not built yet
 :class: planned
-The kernel part above is built: the modes, the moves between containers, resize mode, the jump list and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page. Next are `gt` `gT` and the `g` `[` `]` `z` prefixes, `.`, marks, and a badge in the Footer that reads `cx.use_key_mode()`.
+The kernel part above is built: the modes, the moves between containers, resize mode, `gt` `gT` `[` `]` for tabs, the jump list and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page. Next are `.`, marks, and a badge in the Footer that reads `cx.use_key_mode()`.
 :::

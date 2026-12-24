@@ -709,6 +709,29 @@ mod tests {
         }
     }
 
+    /// With the tree's keys off, `[`, `]` and `gt` in tabs are the host's
+    /// alone, the tabs staying where they are.
+    #[test]
+    fn with_the_tree_s_keys_off_the_tabs_keys_are_the_host_s_alone() {
+        for (on, moved) in [(true, 3), (false, 0)] {
+            let heard = std::rc::Rc::new(std::cell::Cell::new(0));
+            let seen = std::rc::Rc::clone(&heard);
+            let tabs = ["One", "Two", "Three"]
+                .into_iter()
+                .fold(i3tui_components::Tabs::new(), |tabs, name| {
+                    tabs.tab(name, i3tui_kernel::Text::new(name))
+                })
+                .on_change(move |_| seen.set(seen.get() + 1));
+            let mut pane = ComponentPane::new("t", tabs).tree_keys(on).focus_first();
+            pane.draw_unseen(40, 5);
+            for c in ['[', ']', 'g', 't'] {
+                pane.send(Event::Key(KeyEvent::new(KeyCode::Char(c), Mods::NONE)));
+            }
+            assert_eq!(heard.get(), moved);
+            assert_eq!(pane.take_unheard().len(), 4, "the host gets them");
+        }
+    }
+
     /// Rows pushed to a pane nobody looks at are there once it's drawn
     /// unseen, so the key sent next acts on them.
     #[test]

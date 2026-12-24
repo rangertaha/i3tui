@@ -10,7 +10,7 @@ use ratatui_core::layout::Rect;
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{
     Children, Cx, Dir, Element, Handled, KeyCode, KeyMode, Layout, Limits, Mods, Resize, Size,
-    Stack, Text, component,
+    Stack, TabMove, Text, component,
 };
 
 /// Four children, two over two.
@@ -268,4 +268,132 @@ fn use_key_mode_renders_again_when_the_mode_changes() {
     t.press(KeyCode::Tab);
     t.frame();
     assert_eq!(first(&t), "V", "{}", t.screen());
+}
+
+/// What tabs round a cell are told, the cell taking the keys `takes`.
+fn told_after(takes: &'static str, tree_keys: bool, typed: &str) -> Vec<TabMove> {
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&told);
+    let inside = cell("inside").on_key(move |key| match key.code {
+        KeyCode::Char(c) if takes.contains(c) => Handled::Yes,
+        _ => Handled::No,
+    });
+    let tabs = Element::from(Stack::new().child(inside)).on(move |to: &TabMove| {
+        heard.borrow_mut().push(*to);
+        Handled::Yes
+    });
+    // Tabs round those hear nothing: the innermost has them.
+    let outer = Element::from(Stack::new().child(tabs)).on(|_: &TabMove| panic!("the outer"));
+    let mut t = TestApp::new(Stack::new().child(outer).into()).size(10, 2);
+    t.kernel_mut().set_tree_keys(tree_keys);
+    t.frame();
+    t.press(KeyCode::Tab);
+    for c in typed.chars() {
+        t.press(KeyCode::Char(c));
+    }
+    told.borrow().clone()
+}
+
+#[test]
+fn gt_and_the_brackets_reach_the_innermost_tabs() {
+    // Whether or not what has the focus takes `g` and the digits.
+    for takes in ["", "g", "g0123456789"] {
+        let told = |typed| told_after(takes, true, typed);
+        assert_eq!(told("gt"), [TabMove::Next(1)], "{takes}");
+        assert_eq!(told("gT"), [TabMove::Prev(1)], "{takes}");
+        assert_eq!(told("3gt"), [TabMove::To(2)], "{takes}");
+        assert_eq!(told("]["), [TabMove::Next(1), TabMove::Prev(1)]);
+        assert_eq!(told("ggt"), [], "{takes}");
+    }
+    // A count nothing took is the brackets' too.
+    assert_eq!(told_after("", true, "2]"), [TabMove::Next(2)]);
+    // What takes the last key keeps it.
+    assert_eq!(told_after("t[", true, "gt["), []);
+}
+
+#[test]
+fn a_field_that_leaves_a_key_switches_no_tabs() {
+    let field = Element::from(Text::new("0"))
+        .focusable(true)
+        .typing(true)
+        .key("field");
+    let tabs = Element::from(Stack::new().child(field)).on(|_: &TabMove| panic!("typed"));
+    let mut t = TestApp::new(Stack::new().child(tabs).into()).size(10, 2);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.type_text("gt[]3gT");
+}
+
+/// Every key the kernel takes, typed with its keys off: nothing moves,
+/// nothing is told, no mode and no count.
+#[test]
+fn with_the_tree_s_keys_off_the_kernel_takes_none() {
+    let moves = |on: bool, keys: &[(KeyCode, Mods)]| {
+        let mut t = grid();
+        // Somewhere to go back to.
+        t.press(KeyCode::Tab);
+        t.frame();
+        t.kernel_mut().set_tree_keys(on);
+        for (code, mods) in keys {
+            t.press_with(*code, *mods);
+        }
+        t.frame();
+        let view = t.view();
+        let left = t.with(|k| (k.key_mode(view), k.pending_count(view)));
+        at(&t) != "b" || left != (KeyMode::Normal, 0)
+    };
+    let c = KeyCode::Char;
+    let window = (c('w'), Mods::CTRL);
+    let keys: &[&[(KeyCode, Mods)]] = &[
+        &[(c('h'), Mods::ALT)],
+        &[(c('j'), Mods::ALT)],
+        &[(KeyCode::Left, Mods::ALT)],
+        &[(KeyCode::Down, Mods::ALT)],
+        &[(c('r'), Mods::ALT)],
+        &[(c('o'), Mods::CTRL)],
+        &[
+            (c('o'), Mods::CTRL),
+            (c('i'), Mods::CTRL),
+            (c('o'), Mods::CTRL),
+        ],
+        &[window, (c('h'), Mods::NONE)],
+        &[window, (c('w'), Mods::NONE)],
+        &[window, (c('W'), Mods::NONE)],
+        &[window, (c('p'), Mods::NONE)],
+        &[(c('4'), Mods::NONE)],
+    ];
+    for keys in keys {
+        assert!(moves(true, keys), "on, {keys:?}");
+        assert!(!moves(false, keys), "off, {keys:?}");
+    }
+    for typed in ["gt", "gT", "3gt", "[", "]"] {
+        assert_eq!(told_after("", true, typed).len(), 1, "on, {typed}");
+        assert_eq!(told_after("", false, typed), [], "off, {typed}");
+    }
+}
+
+#[test]
+fn with_the_tree_s_keys_off_alt_a_stays() {
+    for on in [true, false] {
+        let outer = Element::from(Stack::new().child(cell("in")))
+            .focusable(true)
+            .focus_scope()
+            .key("outer");
+        let mut t = TestApp::new(Stack::new().child(outer).into()).size(10, 2);
+        t.frame();
+        t.press(KeyCode::Tab);
+        t.frame();
+        if at(&t) != "in" {
+            t.press(KeyCode::Tab);
+            t.frame();
+        }
+        assert_eq!(at(&t), "in");
+        t.kernel_mut().set_tree_keys(on);
+        t.press_with(KeyCode::Char('a'), Mods::ALT);
+        t.frame();
+        assert_eq!(at(&t), if on { "outer" } else { "in" });
+        t.press_with(KeyCode::Char('A'), Mods::ALT);
+        t.frame();
+        assert_eq!(at(&t), "in");
+    }
 }

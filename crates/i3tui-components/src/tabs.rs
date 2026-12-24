@@ -43,6 +43,8 @@ struct RowProps {
     on_change: Option<Callback<usize>>,
     /// Switched by its owner's keys, so the row never takes focus.
     steered: bool,
+    /// Shows each tab's number and the keys that switch them.
+    numbered: bool,
 }
 
 impl Default for RowProps {
@@ -53,6 +55,7 @@ impl Default for RowProps {
             variant: Variant::Primary,
             on_change: None,
             steered: false,
+            numbered: true,
         }
     }
 }
@@ -90,6 +93,16 @@ macro_rules! row_options {
             self
         }
 
+        /// Whether each of the first nine tabs shows its number from `Lg`
+        /// up, and the row the keys that switch them at its right from
+        /// `Md` up, while they work. On by default. The keys work the
+        /// same without.
+        #[must_use]
+        pub fn numbered(mut self, numbered: bool) -> Self {
+            self.row.numbered = numbered;
+            self
+        }
+
         /// Called with a tab's index when it's chosen.
         #[must_use]
         pub fn on_change(mut self, f: impl Fn(usize) + 'static) -> Self {
@@ -110,12 +123,12 @@ impl Tabs {
         KeyAction::new("last", &["End", "G"], "the last tab"),
         KeyAction::new(
             "next-tab",
-            &["Ctrl-PageDown", "g t"],
+            &["Ctrl-PageDown", "g t", "]"],
             "the next tab, from inside it",
         ),
         KeyAction::new(
             "prev-tab",
-            &["Ctrl-PageUp", "g T"],
+            &["Ctrl-PageUp", "g T", "["],
             "the tab before, from inside it",
         ),
         KeyAction::new("pick", &["1-9"], "the tab at that place"),
@@ -203,12 +216,12 @@ impl Nav {
         KeyAction::new("last", &["End", "G"], "the last tab"),
         KeyAction::new(
             "next-tab",
-            &["Ctrl-PageDown", "g t"],
+            &["Ctrl-PageDown", "g t", "]"],
             "the next tab, from inside it",
         ),
         KeyAction::new(
             "prev-tab",
-            &["Ctrl-PageUp", "g T"],
+            &["Ctrl-PageUp", "g T", "["],
             "the tab before, from inside it",
         ),
         KeyAction::new("pick", &["1-9"], "the tab at that place"),
@@ -363,13 +376,16 @@ impl Layout for RowLayout {
 }
 
 mod imp {
-    use i3tui_kernel::{Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, Mods, Stack};
+    use i3tui_kernel::{
+        Callback, Canvas, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits,
+        Mods, Size, Stack, TabMove, leaf,
+    };
     use i3tui_layout::Breakpoint;
+    use ratatui_core::style::Style;
 
     use super::{NavProps, Part, RowLayout, RowProps, TabStyle, TabsProps};
     use crate::base::{
-        Column, Fill, Flow, Grow, HLine, Skin, Strip, VLine, bold, clicked, fire, focus_style,
-        is_char, step,
+        Column, Fill, Flow, Grow, HLine, Skin, Strip, VLine, bold, clicked, fire, focus_style, step,
     };
 
     /// The tab row, two rows tall: the tabs, then the line under the
@@ -381,8 +397,9 @@ mod imp {
         at: usize,
         p: &RowProps,
         pick: &Callback<usize>,
+        inside: bool,
     ) -> Element {
-        let numbers = skin.bp >= Breakpoint::Lg;
+        let numbers = p.numbered && skin.bp >= Breakpoint::Lg;
         let chosen = if skin.look.plain {
             focus_style().patch(bold())
         } else {
@@ -461,9 +478,12 @@ mod imp {
             })
             .hint(Part::Next),
         );
-        if skin.bp >= Breakpoint::Md {
-            let keys = Strip::new().seg("gt  1…9 ", skin.muted());
-            stack = stack.child(Element::from(keys).hint(Part::Keys));
+        if p.numbered && n > 1 && skin.bp >= Breakpoint::Md {
+            let keys = KeysHint {
+                inside,
+                style: skin.muted(),
+            };
+            stack = stack.child(leaf(keys).hint(Part::Keys));
         }
         let gap = match p.style {
             TabStyle::Tabs => 0,
@@ -484,14 +504,65 @@ mod imp {
                     }
                     return Handled::Yes;
                 }
-                match step(key) {
-                    Some(s) => {
-                        pick.call(s.from(at, n));
+                match step(key)
+                    .map(|s| s.from(at, n))
+                    .or_else(|| paged(key, at, n))
+                {
+                    Some(i) => {
+                        pick.call(i);
                         Handled::Yes
                     }
                     None => Handled::No,
                 }
             })
+    }
+
+    /// The keys that switch the tabs, each shown only while it works:
+    /// `gt` with the focus in the tabs, the digits with it on the row.
+    #[derive(Clone, PartialEq)]
+    struct KeysHint {
+        inside: bool,
+        style: Style,
+    }
+
+    impl Draw for KeysHint {
+        fn draw(&self, c: &mut Canvas<'_>, cx: &DrawCx) {
+            let text = match (self.inside, cx.focused()) {
+                (true, true) => "gt  1…9 ",
+                (true, false) => "     gt ",
+                (false, true) => "    1…9 ",
+                (false, false) => return,
+            };
+            Strip::new().seg(text, self.style).draw(c, cx);
+        }
+
+        fn measure(&self, limits: Limits) -> Size {
+            limits.clamp(Size {
+                width: 8,
+                height: 1,
+            })
+        }
+    }
+
+    /// The tab `Ctrl-PageDown` or `Ctrl-PageUp` goes to.
+    fn paged(key: &KeyEvent, at: usize, n: usize) -> Option<usize> {
+        match key.code {
+            KeyCode::PageDown if key.mods == Mods::CTRL => TabMove::Next(1).from(at, n),
+            KeyCode::PageUp if key.mods == Mods::CTRL => TabMove::Prev(1).from(at, n),
+            _ => None,
+        }
+    }
+
+    /// `el`, its tabs switched by the kernel's `gt`, `gT`, `[` and `]`
+    /// from anywhere inside it.
+    fn switched(el: Element, at: usize, n: usize, pick: &Callback<usize>) -> Element {
+        let pick = pick.clone();
+        el.on(move |to: &TabMove| {
+            if let Some(i) = to.from(at, n) {
+                pick.call(i);
+            }
+            Handled::Yes
+        })
     }
 
     /// The tabs down the left, padded to the widest.
@@ -576,8 +647,7 @@ mod imp {
             let skin = Skin::of(cx);
             let n = p.labels.len();
             let (at, pick) = picker(cx, n, &p.row);
-            // Set by a first `g`, for `g t` and `g T`.
-            let g = cx.use_ref(|| false);
+            let inside = cx.use_tab_keys() && cx.use_focus().shown();
             let mut content = Stack::new();
             for (i, body) in p.bodies.iter().enumerate() {
                 if p.keep_alive {
@@ -601,34 +671,19 @@ mod imp {
                 ])
             } else {
                 Column::of([
-                    row(&skin, &p.labels, at, &p.row, &pick).key("tabs"),
+                    row(&skin, &p.labels, at, &p.row, &pick, inside).key("tabs"),
                     content.hint(Grow),
                 ])
             };
-            el.on_key(move |key: &KeyEvent| {
-                let first_g = is_char(key, 'g') && !*g.borrow();
-                let after_g = *g.borrow();
-                *g.borrow_mut() = first_g;
-                let to = match key.code {
-                    KeyCode::PageDown if key.mods == Mods::CTRL => Some((at + 1) % n.max(1)),
-                    KeyCode::PageUp if key.mods == Mods::CTRL => {
-                        Some((at + n.max(1) - 1) % n.max(1))
-                    }
-                    KeyCode::Char('t') if after_g && key.mods.is_empty() => {
-                        Some((at + 1) % n.max(1))
-                    }
-                    KeyCode::Char('T') if after_g => Some((at + n.max(1) - 1) % n.max(1)),
-                    _ => None,
-                };
-                match to {
-                    Some(i) if n > 0 => {
-                        pick.call(i);
-                        Handled::Yes
-                    }
-                    _ if first_g => Handled::Yes,
-                    _ => Handled::No,
+            let paging = pick.clone();
+            let el = el.on_key(move |key: &KeyEvent| match paged(key, at, n) {
+                Some(i) => {
+                    paging.call(i);
+                    Handled::Yes
                 }
-            })
+                None => Handled::No,
+            });
+            switched(el, at, n, &pick)
         }
     }
 
@@ -642,7 +697,9 @@ mod imp {
         fn render(&self, cx: &mut Cx, p: &NavProps) -> Element {
             let skin = Skin::of(cx);
             let (at, pick) = picker(cx, p.labels.len(), &p.row);
-            row(&skin, &p.labels, at, &p.row, &pick)
+            let inside = cx.use_tab_keys() && cx.use_focus().shown();
+            let row = row(&skin, &p.labels, at, &p.row, &pick, inside);
+            switched(row, at, p.labels.len(), &pick)
         }
     }
 }

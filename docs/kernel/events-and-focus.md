@@ -108,7 +108,7 @@ In the chrome's default INPUT mode, any other key goes to the innermost componen
 2. If it returns `Handled::No`, its parent, and up to the root.
 3. If nothing handled it, not even Tab, each container shown in the view with an `on_key_unhandled`, in tree order, until one takes it. It's for a key that belongs to the whole app wherever focus is, a footer's `:` to its command line say: a focused input still types it, as the input takes every character first.
 4. Then the keymaps modules registered (tiling, chrome).
-5. Last, the kernel's own keys for moving round the tree: `Alt-h/j/k/l`, `Ctrl-w`, `Alt-a`, `Ctrl-o`, counts. See [Keys across the tree](keys.md).
+5. Last, the kernel's own keys for moving round the tree: `Alt-h/j/k/l`, `Ctrl-w`, `Alt-a`, `Ctrl-o`, counts, `gt`, `[` and `]`. See [Keys across the tree](keys.md).
 
 ```rust
 Element::from(bar).on_key_unhandled(|key| match key.code {

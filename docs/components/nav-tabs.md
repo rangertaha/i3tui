@@ -93,6 +93,7 @@ There are four styles. From the top: `Tabs` puts the row on a shaded bar, `Pills
 | `.vertical(b)` | `bool` | `false` | tabs down the left, like ctm's vertical tabs |
 | `.keep_alive(b)` | `bool` | `true` | hidden tabs keep their state |
 | `.variant(v)` | `Variant` | `Primary` | the selected tab's colour |
+| `.numbered(b)` | `bool` | `true` | each tab's number from `Lg` up, and the keys at the right from `Md` up; the keys work without too |
 | `.on_change(f)` | `impl Fn(usize)` | none | called when a tab is chosen |
 
 Plus the [common options](../kernel/composition.md#common-options).
@@ -132,7 +133,7 @@ The same tabs at four widths. When the labels don't fit, the row scrolls and sho
 └──────────────────────────────────────────────────────────┘
 ```
 
-`Md`, 100 columns: the keys show at the right of the bar as bare symbols, `gt  1…9`.
+`Md`, 100 columns: the keys show at the right of the bar as bare symbols, `gt  1…9`, each only while it works: `gt` with the focus in the tabs, `1…9` with it on the row.
 
 ![nav tabs md](../img/components/nav-tabs-md.svg)
 
@@ -238,10 +239,14 @@ Counts on a tab, like `Inbox  I:12` above, aren't built yet: a tab's label is te
 
 | keys | does |
 |---|---|
-| `g t`, `Ctrl+PageDown` | the next tab, anywhere in the pane |
-| `g T`, `Ctrl+PageUp` | the tab before, anywhere in the pane |
+| `Ctrl+PageDown`, `Ctrl+PageUp` | the next tab, the one before, from anywhere inside |
+| `g t`, `]` | the next tab, from anywhere inside |
+| `g T`, `[` | the tab before, from anywhere inside |
+| `3 g t` | the third tab, from anywhere inside |
 | `1`…`9` | the nth tab, when the tab row has focus |
 | `h`, `l`, `Home`, `End` | the tab before, after, the first, the last, when the tab row has focus; `j` and `k` down vertical tabs |
+
+`g t`, `g T`, `[` and `]` are the kernel's, so they work with a table focused inside, and `Kernel::set_tree_keys(false)` turns them off ([Tabs from inside them](../kernel/keys.md#tabs-from-inside-them)). The others are the tabs' own.
 
 :::{admonition} Not built yet
 :class: planned
@@ -259,8 +264,8 @@ Counts on a tab, like `Inbox  I:12` above, aren't built yet: a tab's label is te
 | `down` | `j`, `Down` | the tab below, tabs down the side |
 | `first` | `Home` | the first tab |
 | `last` | `End`, `G` | the last tab |
-| `next-tab` | `Ctrl-PageDown`, `g t` | the next tab, from inside it |
-| `prev-tab` | `Ctrl-PageUp`, `g T` | the tab before, from inside it |
+| `next-tab` | `Ctrl-PageDown`, `g t`, `]` | the next tab, from inside it |
+| `prev-tab` | `Ctrl-PageUp`, `g T`, `[` | the tab before, from inside it |
 | `pick` | `1-9` | the tab at that place |
 <!-- /actions -->
 
@@ -275,8 +280,8 @@ Counts on a tab, like `Inbox  I:12` above, aren't built yet: a tab's label is te
 | `down` | `j`, `Down` | the tab below, tabs down the side |
 | `first` | `Home` | the first tab |
 | `last` | `End`, `G` | the last tab |
-| `next-tab` | `Ctrl-PageDown`, `g t` | the next tab, from inside it |
-| `prev-tab` | `Ctrl-PageUp`, `g T` | the tab before, from inside it |
+| `next-tab` | `Ctrl-PageDown`, `g t`, `]` | the next tab, from inside it |
+| `prev-tab` | `Ctrl-PageUp`, `g T`, `[` | the tab before, from inside it |
 | `pick` | `1-9` | the tab at that place |
 <!-- /actions -->
 
