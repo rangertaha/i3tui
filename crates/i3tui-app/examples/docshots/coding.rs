@@ -196,7 +196,7 @@ fn name_of(path: &Path) -> String {
 /// The open file, written once to a folder of its own so the editor's
 /// bar names it.
 fn app_rs() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join("i3tui-docshots-coding/src");
+    let dir = crate::samples().join("coding/src");
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("app.rs");
     let _ = std::fs::write(&path, APP_RS);

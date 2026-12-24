@@ -98,7 +98,7 @@ pub use persist::{
 };
 pub use prefix::TabMove;
 pub use scroll::Scroll;
-pub use sender::Sender;
+pub use sender::{Sender, Working};
 pub use shared::{Mount, SharedId};
 pub use store::{Providers, Setter, StoreProvider};
 pub use stream::{Policy, Stream, StreamSender};

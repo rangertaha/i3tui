@@ -102,6 +102,8 @@
 
 ### Changes
 
+- DataTable: a table over a live source that showed no rows never showed the first ones to come, and one shown just as its rows came could miss them until the next change. Both follow the source now.
+- Kernel: `Sender::work` counts a component's own thread as work under way until what it gives is dropped, so `Kernel::is_idle` waits for it as it does for a task. DataTable's pages count.
 - `HandOver`: a component asks for a program on the terminal, such as an editor, with `run(command, done)`. The app parks its key reader, leaves the screen to it, waits for it to end, takes the screen back and draws it afresh, then calls `done` with how it went.
 - `DataTable::on_cursor`: told the key of the row the cursor comes to, the first included.
 - `DataTable::on_position` and `StreamTable::on_position`: told the cursor's row, from 1, and how many rows there are, as either changes.

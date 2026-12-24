@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use i3tui_components::{
-    Column, DataSource, DataTable, Dir, MemorySource, Page, Query, StreamTable, TableEvent,
-    TableLayout,
+    Changed, Column, DataSource, DataTable, Dir, MemorySource, Page, Query, StreamTable,
+    TableEvent, TableLayout, Watch,
 };
 use i3tui_kernel::KeyCode;
 use serde_json::{Map, Value, json};
@@ -89,6 +89,71 @@ impl DataSource for Held {
     fn delete(&self, key: &str) -> Result<(), String> {
         self.inner.delete(key)
     }
+}
+
+/// Rows that change by themselves, slow to watch: how many times they'd
+/// been asked for by the time they were watched.
+struct SlowToWatch {
+    inner: MemorySource,
+    asked: Arc<AtomicUsize>,
+    before: Arc<AtomicUsize>,
+}
+
+impl DataSource for SlowToWatch {
+    fn query(&self, query: &Query) -> Result<Page, String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.inner.query(query)
+    }
+    fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
+        self.inner.update(key, changes)
+    }
+    fn insert(&self, row: &Value) -> Result<Value, String> {
+        self.inner.insert(row)
+    }
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+    fn watch(&self, changed: Changed) -> Option<Watch> {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        self.before
+            .fetch_add(self.asked.load(Ordering::SeqCst), Ordering::SeqCst);
+        self.inner.watch(changed)
+    }
+}
+
+/// The rows are watched before they're first asked for: a change between
+/// the two was missed, and the table stayed as it was till the next one.
+#[test]
+fn rows_are_watched_before_theyre_asked_for() {
+    let (asked, before) = (Arc::default(), Arc::default());
+    let source = SlowToWatch {
+        inner: numbers(3),
+        asked: Arc::clone(&asked),
+        before: Arc::clone(&before),
+    };
+    let mut t = app(DataTable::new(columns(), source), 50, 8);
+    assert!(frames_until(&mut t, "of 3"), "{}", t.screen());
+    assert_eq!(before.load(Ordering::SeqCst), 0);
+    assert!(asked.load(Ordering::SeqCst) > 0);
+}
+
+/// A page on its way is work under way, so what waits for the kernel to
+/// be idle, a picture say, has the rows.
+#[test]
+fn a_page_on_its_way_keeps_the_kernel_from_idle() {
+    let gate = Arc::new(Mutex::new(()));
+    let closed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    let source = Held {
+        inner: numbers(3),
+        gate: Arc::clone(&gate),
+    };
+    let mut t = app(DataTable::new(columns(), source), 50, 8);
+    for _ in 0..5 {
+        t.frame();
+    }
+    assert!(!t.with(|k| k.is_idle()), "{}", t.screen());
+    drop(closed);
+    assert!(frames_until(&mut t, "of 3"), "{}", t.screen());
 }
 
 /// The first rows show once their page is in, with where you are.

@@ -193,10 +193,8 @@ impl Cache {
         let from = top.saturating_sub(self.page / 2) / self.page;
         let mut last = (top + height + self.page / 2).saturating_sub(1) / self.page;
         if let Some(total) = self.total {
+            // With no rows it's still page 0: rows may have come since.
             last = last.min(total.saturating_sub(1) / self.page);
-            if total == 0 {
-                return Vec::new();
-            }
         }
         let mut fetch = Vec::new();
         let held = self.held_pages();

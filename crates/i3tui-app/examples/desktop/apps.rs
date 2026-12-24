@@ -26,11 +26,15 @@ pub(crate) enum Content {
 /// The folder the desktop keeps its files in: a project for the file
 /// browser, and the notes the editor opens.
 pub(crate) fn home(content: Content) -> PathBuf {
-    let name = match content {
-        Content::Live => "i3tui-desktop",
-        Content::Fixed => "i3tui-docshots-desktop",
-    };
-    std::env::temp_dir().join(name)
+    let temp = std::env::temp_dir();
+    match content {
+        Content::Live => temp.join("i3tui-desktop"),
+        // Beside the other pictures' samples, cleared with them.
+        Content::Fixed => temp.join(format!(
+            "i3tui-docshots-samples-{}/desktop",
+            std::process::id()
+        )),
+    }
 }
 
 /// A small project, the same names and sizes each time.

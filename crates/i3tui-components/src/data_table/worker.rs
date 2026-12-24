@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
-use i3tui_kernel::Sender;
+use i3tui_kernel::{Sender, Working};
 use serde_json::Value;
 
 use super::cache::Cache;
@@ -60,16 +60,19 @@ pub(super) struct Arrived;
 /// what came back in `done` and `saved`. It ends when the table goes, as
 /// its end of the channel does.
 pub(super) struct Worker {
-    jobs: mpsc::Sender<Job>,
+    jobs: mpsc::Sender<(Job, Working)>,
+    /// Counts each job as work under way until it's answered.
+    sender: Sender,
     done: Arc<Mutex<Vec<Done>>>,
     answers: Arc<Mutex<Vec<Answer>>>,
 }
 
 impl Worker {
     pub(super) fn start(source: Arc<dyn DataSource>, sender: Sender) -> Self {
-        let (jobs, inbox) = mpsc::channel::<Job>();
+        let (jobs, inbox) = mpsc::channel::<(Job, Working)>();
         let done = Arc::new(Mutex::new(Vec::new()));
         let answers = Arc::new(Mutex::new(Vec::new()));
+        let counts = sender.clone();
         let (out, said) = (Arc::clone(&done), Arc::clone(&answers));
         std::thread::spawn(move || {
             while let Ok(job) = inbox.recv() {
@@ -79,13 +82,14 @@ impl Worker {
                 // skipped: their answers would be thrown away.
                 let newest = jobs
                     .iter()
-                    .filter_map(|job| match job {
+                    .filter_map(|(job, _)| match job {
                         Job::Fetch(g, _, _) => Some(*g),
                         _ => None,
                     })
                     .max()
                     .unwrap_or(0);
-                for job in jobs {
+                // Each counts as under way until its answer is posted.
+                for (job, _working) in jobs {
                     match job {
                         Job::Fetch(generation, _, _) if generation < newest => continue,
                         Job::Fetch(generation, index, query) => {
@@ -116,6 +120,7 @@ impl Worker {
         });
         Self {
             jobs,
+            sender: counts,
             done,
             answers,
         }
@@ -125,14 +130,12 @@ impl Worker {
     pub(super) fn fetch(&self, cache: &mut Cache, first: usize, height: usize) {
         let generation = cache.generation();
         for index in cache.wanted(first, height) {
-            let _ = self
-                .jobs
-                .send(Job::Fetch(generation, index, cache.fetch(index)));
+            self.send(Job::Fetch(generation, index, cache.fetch(index)));
         }
     }
 
     pub(super) fn send(&self, job: Job) {
-        let _ = self.jobs.send(job);
+        let _ = self.jobs.send((job, self.sender.work()));
     }
 
     pub(super) fn take(&self) -> (Vec<Done>, Vec<Answer>) {

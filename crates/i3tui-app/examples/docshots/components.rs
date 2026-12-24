@@ -2447,10 +2447,10 @@ fn diff() -> Element {
         .into()
 }
 
-/// A small project on disk, made once, for the file pictures: the same
-/// names and sizes every time.
+/// A small project on disk for the file pictures: the same names and
+/// sizes every time.
 fn project() -> std::path::PathBuf {
-    let home = std::env::temp_dir().join("i3tui-docshots");
+    let home = crate::samples().join("files");
     let root = home.join("projects/i3tui");
     let _ = std::fs::remove_dir_all(&home);
     for dir in [
@@ -2880,7 +2880,7 @@ fn inbox(unread: u64) -> Element {
 
 /// A small Rust file on disk, made once, for the editor's picture.
 fn editor() -> Element {
-    let dir = std::env::temp_dir().join("i3tui-docshots-editor");
+    let dir = crate::samples().join("editor");
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("main.rs");
     let _ = std::fs::write(&path, MAIN_RS);

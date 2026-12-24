@@ -1240,15 +1240,20 @@ mod imp {
     }
 
     /// A source whose rows change by themselves says so, at most once a
-    /// frame however often: what's here when it did.
+    /// frame however often: what's here when it did. It's watched before
+    /// the first rows are asked for, so no change falls between the two.
     fn use_watch(cx: &mut Cx, p: &Props) -> Vec<()> {
         let (said, changes) = cx.use_stream::<()>(i3tui_kernel::Stream::new());
-        cx.use_effect(p.source.clone(), move |source| {
-            let watch = source.0.watch(std::sync::Arc::new(move || {
+        let watched = cx.use_ref(|| None);
+        let same = matches!(&*watched.borrow(), Some((source, _)) if *source == p.source);
+        if !same {
+            let now = p.source.0.watch(std::sync::Arc::new(move || {
                 let _ = said.send(());
             }));
-            move || drop(watch)
-        });
+            // The old watch goes outside the borrow.
+            let old = watched.borrow_mut().replace((p.source.clone(), now));
+            drop(old);
+        }
         changes
     }
 

@@ -3,13 +3,14 @@
 // A component gets its props by reference whatever their size.
 #![allow(clippy::trivially_copy_pass_by_ref)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Cx, Element, Stack, State, Text, component};
 
 thread_local! {
     static COUNTER: Cell<Option<State<u32>>> = const { Cell::new(None) };
+    static SENDER: RefCell<Option<i3tui_kernel::Sender>> = const { RefCell::new(None) };
 }
 
 fn counter(cx: &mut Cx, _: &()) -> Element {
@@ -320,6 +321,23 @@ fn a_task_at_work_keeps_the_kernel_from_idle_and_one_waiting_doesnt() {
     assert!(t.screen().contains("got 7"), "{}", t.screen());
     let mut t = TestApp::new(component(waits_forever, ())).size(10, 1);
     assert!(idle(&mut t), "a task waiting on nothing that comes is idle");
+}
+
+fn gives_its_sender(cx: &mut Cx, _: &()) -> Element {
+    SENDER.set(Some(cx.sender()));
+    Text::new("on").into()
+}
+
+/// A component's own thread counts through its sender, as a task does.
+#[test]
+fn work_on_a_thread_of_its_own_keeps_the_kernel_from_idle_too() {
+    let mut t = TestApp::new(component(gives_its_sender, ())).size(10, 1);
+    assert!(idle(&mut t));
+    let working = SENDER.with_borrow(|s| s.as_ref().map(i3tui_kernel::Sender::work));
+    assert!(working.is_some());
+    assert!(!t.with(|k| k.is_idle()), "its thread is at work");
+    drop(working);
+    assert!(t.with(|k| k.is_idle()));
 }
 
 #[derive(Clone, Copy)]

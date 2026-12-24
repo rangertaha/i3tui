@@ -86,6 +86,17 @@ fn a_live_source_takes_a_lists_messages() {
     assert!(source.insert(&json!({"symbol": "X"})).is_err());
 }
 
+/// A table that showed no rows shows the first ones to come.
+#[test]
+fn a_table_with_no_rows_shows_the_first_to_come() {
+    let source = LiveSource::new();
+    source.apply(&schema()).unwrap();
+    let mut t = app(DataTable::new(columns(), source.clone()), 50, 8);
+    assert!(wait(&mut t, |s| s.contains("no rows")), "{}", t.screen());
+    source.apply(&quotes()).unwrap();
+    assert!(wait(&mut t, |s| s.contains("of 3")), "{}", t.screen());
+}
+
 /// Two tables show one live source, each in its own order, and both
 /// follow a change by themselves.
 #[test]

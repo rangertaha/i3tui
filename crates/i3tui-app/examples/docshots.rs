@@ -964,6 +964,12 @@ fn write_strokes(out: &mut String, lines: Lines, curves: BTreeMap<(Ink, u8), Str
     }
 }
 
+/// Where this run's sample files go: a folder of its own, so two runs at
+/// once don't pull them from under each other. Gone when it's done.
+fn samples() -> PathBuf {
+    std::env::temp_dir().join(format!("i3tui-docshots-samples-{}", std::process::id()))
+}
+
 fn main() {
     let shots = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/img/shots");
     let mut wanted: Vec<String> = std::env::args().skip(1).collect();
@@ -982,6 +988,7 @@ fn main() {
         // Said, not failed: a component may have no picture of its own.
         eprintln!("no docs picture is named with {}", wanted.join(" or "));
     }
+    let _ = std::fs::remove_dir_all(samples());
     let style_path = shots.join("../../shots/style.json");
     if !check {
         match std::fs::write(&style_path, style::json()) {
@@ -1096,6 +1103,7 @@ mod tests {
     #[test]
     fn every_picture_comes_out_the_same_twice() {
         let (one, two) = (drawn(), drawn());
+        let _ = std::fs::remove_dir_all(super::samples());
         assert_eq!(one.len(), two.len());
         for ((name, a), (_, b)) in one.iter().zip(&two) {
             assert!(a == b, "{name} came out different the second time");

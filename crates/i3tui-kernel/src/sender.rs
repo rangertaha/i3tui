@@ -62,8 +62,16 @@ impl Inbox {
     }
 }
 
-/// A task at work, from [`Inbox::work`]. It counts until it drops.
-pub(crate) struct Working(Arc<Inbox>);
+/// Work under way on a thread of a component's own, from
+/// [`Sender::work`]: the kernel isn't idle until it drops.
+#[must_use = "it counts only until it's dropped"]
+pub struct Working(Arc<Inbox>);
+
+impl fmt::Debug for Working {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Working")
+    }
+}
 
 impl Drop for Working {
     fn drop(&mut self) {
@@ -105,5 +113,15 @@ impl Sender {
     /// next frame, and is dropped then if the container is gone.
     pub fn post(&self, value: Box<dyn Any + Send>) {
         self.inbox.post(self.node, value);
+    }
+
+    /// Counts as work under way until what it gives drops, so
+    /// [`Kernel::is_idle`] waits for a thread of your own as it does for
+    /// a task. Take it before handing the thread its work, and drop it
+    /// after posting what came of it.
+    ///
+    /// [`Kernel::is_idle`]: crate::Kernel::is_idle
+    pub fn work(&self) -> Working {
+        self.inbox.work()
     }
 }
