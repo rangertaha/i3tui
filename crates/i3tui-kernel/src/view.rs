@@ -50,6 +50,8 @@ pub(crate) struct View {
     pub(crate) blurred: bool,
     /// The parts the last frame drew, in the order it drew them.
     pub(crate) parts: Vec<crate::parts::Drawn>,
+    /// Keys in flight and where the focus has been.
+    pub(crate) nav: crate::nav::Nav,
 }
 
 impl View {
@@ -65,6 +67,7 @@ impl View {
             cursor: None,
             blurred: false,
             parts: Vec::new(),
+            nav: crate::nav::Nav::default(),
         }
     }
 }

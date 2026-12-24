@@ -165,6 +165,16 @@ impl ComponentPane {
         self
     }
 
+    /// With the kernel's own keys for moving round its tree on or off
+    /// ([`Kernel::set_tree_keys`]). On by default. A host that hands on
+    /// what [`ComponentPane::take_unheard`] gives turns them off, else
+    /// such a key, a digit say, is both its program's and the tree's.
+    #[must_use]
+    pub fn tree_keys(self, on: bool) -> Self {
+        self.kernel.borrow_mut().set_tree_keys(on);
+        self
+    }
+
     /// With `wake` called from the kernel's own threads when something
     /// lands, a shell's output say, so the host draws again.
     #[must_use]
@@ -671,5 +681,55 @@ mod tests {
         let codes: Vec<KeyCode> = pane.take_unheard().iter().map(|k| k.code).collect();
         assert_eq!(codes, [KeyCode::Char('z')]);
         assert_eq!(pane.take_unheard(), Vec::<KeyEvent>::new());
+    }
+
+    /// With the tree's keys off, a digit is the host's alone: it makes no
+    /// count, so the next key comes once.
+    #[test]
+    fn with_the_tree_s_keys_off_a_digit_is_the_host_s_alone() {
+        for (on, times) in [(true, 5), (false, 1)] {
+            let heard = std::rc::Rc::new(std::cell::Cell::new(0));
+            let seen = std::rc::Rc::clone(&heard);
+            let root = i3tui_kernel::Element::from(i3tui_kernel::Text::new("a"))
+                .focusable(true)
+                .on_key(move |key| {
+                    if key.code != KeyCode::Char('j') {
+                        return i3tui_kernel::Handled::No;
+                    }
+                    seen.set(key.repeat);
+                    i3tui_kernel::Handled::Yes
+                });
+            let mut pane = ComponentPane::new("t", root).tree_keys(on).focus_first();
+            pane.draw_unseen(20, 3);
+            for c in ['5', 'j'] {
+                pane.send(Event::Key(KeyEvent::new(KeyCode::Char(c), Mods::NONE)));
+            }
+            assert_eq!(heard.get(), times);
+            assert_eq!(pane.take_unheard().len(), 1, "the digit");
+        }
+    }
+
+    /// Rows pushed to a pane nobody looks at are there once it's drawn
+    /// unseen, so the key sent next acts on them.
+    #[test]
+    fn rows_pushed_before_draw_unseen_take_the_next_key() {
+        for _ in 0..200 {
+            let (out, changes) = i3tui_components::feed_channel();
+            let picked = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+            let told = std::rc::Rc::clone(&picked);
+            let table = i3tui_components::StreamTable::new([i3tui_components::Column::new("Name")])
+                .stream(changes)
+                .autofocus(true)
+                .on_pick(move |key| key.clone_into(&mut told.borrow_mut()));
+            let mut pane = ComponentPane::new("t", table);
+            pane.draw_unseen(40, 8);
+            out.send(serde_json::json!({"rows": [
+                {"key": "a", "name": "Red"}, {"key": "b", "name": "Blue"}
+            ]}));
+            pane.draw_unseen(40, 8);
+            pane.send(Event::Key(KeyEvent::new(KeyCode::Char('j'), Mods::NONE)));
+            pane.send(Event::Key(KeyEvent::new(KeyCode::Enter, Mods::NONE)));
+            assert_eq!(*picked.borrow(), "b");
+        }
     }
 }

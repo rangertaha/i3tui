@@ -12,11 +12,19 @@ use std::task::{Context, Poll, Waker};
 use futures_core::Stream;
 use serde_json::Value;
 
+/// Takes one change where it's going, and says whether anyone still
+/// wants more.
+type Sink = Box<dyn FnMut(Value) -> bool + Send>;
+
 /// What's waiting, and who to wake when more comes.
 #[derive(Default)]
 struct Waiting {
     changes: VecDeque<Value>,
     waker: Option<Waker>,
+    /// The component reading it, handed each change as it's sent.
+    sink: Option<Sink>,
+    /// The component that read it is gone: what's sent is dropped.
+    closed: bool,
     /// Every sender dropped: the stream ends once it's read what's left.
     done: bool,
 }
@@ -42,9 +50,22 @@ pub struct FeedSender {
 
 impl FeedSender {
     /// Sends one change, `{"upsert": [...]}` or whatever the component
-    /// reading it takes. It never blocks.
+    /// reading it takes. It never blocks, and what's sent before a
+    /// frame is in it.
     pub fn send(&self, change: Value) {
         let mut waiting = self.shared.lock();
+        if waiting.closed {
+            return;
+        }
+        // Under the lock, so changes from several threads go in the one
+        // order they were sent.
+        if let Some(sink) = &mut waiting.sink {
+            if !sink(change) {
+                waiting.sink = None;
+                waiting.closed = true;
+            }
+            return;
+        }
         waiting.changes.push_back(change);
         let waker = waiting.waker.take();
         drop(waiting);
@@ -89,6 +110,17 @@ impl std::fmt::Debug for FeedSender {
 /// [`Feed::stream`]: super::Feed::stream
 pub struct FeedStream {
     shared: Arc<Shared>,
+}
+
+impl FeedStream {
+    /// Hands each change sent from now on to `sink`, on the thread that
+    /// sends it, and gives those sent before. With no thread between, a
+    /// change sent before a frame is in that frame.
+    pub(crate) fn hand_to(&self, sink: impl FnMut(Value) -> bool + Send + 'static) -> Vec<Value> {
+        let mut waiting = self.shared.lock();
+        waiting.sink = Some(Box::new(sink));
+        waiting.changes.drain(..).collect()
+    }
 }
 
 impl Stream for FeedStream {

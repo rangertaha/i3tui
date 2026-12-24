@@ -716,7 +716,7 @@ mod imp {
                 bar: skin.ink(skin.glow()),
                 right: "▾".into(),
                 left,
-                keep_caret: false,
+                keep_caret: None,
             };
             let mut narrow = Vec::new();
             if let Some(label) = field.label(p.label.as_deref()) {

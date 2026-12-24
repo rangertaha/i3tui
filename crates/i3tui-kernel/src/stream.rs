@@ -61,6 +61,14 @@ impl Stream {
         self
     }
 
+    /// Whether a producer past the buffer waits for a frame, under
+    /// [`Policy::Block`]: never send to such a stream from the thread
+    /// that draws.
+    #[must_use]
+    pub fn blocks(&self) -> bool {
+        self.policy == Policy::Block
+    }
+
     /// What happens past the buffer.
     #[must_use]
     pub fn on_overflow(mut self, policy: Policy) -> Self {

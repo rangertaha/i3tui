@@ -51,6 +51,7 @@ pub struct Builder {
     instrument: Option<Level>,
     metrics_file: Option<PathBuf>,
     intent: Option<crate::Intent>,
+    tutor: Option<crate::Tutor>,
     provides: Providers,
     config: Option<Lookup>,
     runtime: Runtime,
@@ -69,6 +70,7 @@ impl fmt::Debug for Builder {
             .field("instrument", &self.instrument)
             .field("metrics_file", &self.metrics_file)
             .field("intent", &self.intent.is_some())
+            .field("tutor", &self.tutor.is_some())
             .field("provides", &self.provides)
             .field("config", &self.config)
             .field("runtime", &self.runtime)
@@ -225,6 +227,13 @@ impl Builder {
         self
     }
 
+    /// Plays `tutor`, the game teaching the app's keys, once it's started.
+    #[must_use]
+    pub fn tutor(mut self, tutor: crate::Tutor) -> Self {
+        self.tutor = Some(tutor);
+        self
+    }
+
     /// Runs the app until `q` or `Ctrl+C` that nothing focused takes, or a
     /// signal to end. The terminal is put back however it ends, a panic
     /// included.
@@ -339,6 +348,7 @@ impl Builder {
             .browser(browser)
             .hand_over(hand_over)
             .intent(self.intent)
+            .tutor(self.tutor)
             .export(self.metrics_file.as_deref())
             .map_err(Error::MetricsFile)
     }

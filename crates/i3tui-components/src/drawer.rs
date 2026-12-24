@@ -316,10 +316,9 @@ mod imp {
         }
     }
 
-    /// The two corners of one side cut on a diagonal: a thin line in the
-    /// edge line's colour from the end of the edge out to the corner, on
-    /// the app's ground. The edge runs down the side of its cells, so the
-    /// diagonal, corner to corner, meets it.
+    /// The two corners of one side as a box's: `┌` and `└` on the left,
+    /// `┐` and `┘` on the right, in the edge line's colour on the app's
+    /// ground.
     #[derive(Clone, PartialEq)]
     struct Corners {
         /// The right side's corners, else the left's.
@@ -339,9 +338,9 @@ mod imp {
                 .fg(self.fill)
                 .bg(self.under);
             let (x, top, bottom) = if self.right {
-                (area.width - 1, "╲", "╱")
+                (area.width - 1, "┐", "┘")
             } else {
-                (0, "╱", "╲")
+                (0, "┌", "└")
             };
             c.cell((x, 0), top, style);
             c.cell((x, area.height - 1), bottom, style);
@@ -424,6 +423,16 @@ mod imp {
             seamed_panel(skin, side, framed)
         } else {
             flat_panel(skin, framed)
+        }
+    }
+
+    /// `framed` a line down, clear of the top, on a side, drawn as a
+    /// panel.
+    fn spaced(p: &Props, framed: Element) -> Element {
+        if matches!(p.edge, Edge::Left | Edge::Right) && !p.bare {
+            Column::of(vec![Strip::new().into(), framed.hint(Grow)])
+        } else {
+            framed
         }
     }
 
@@ -542,7 +551,7 @@ mod imp {
                     },
                 )
             };
-            let framed = noticed(p, &skin, framed);
+            let framed = noticed(p, &skin, spaced(p, framed));
             let framed = dimmed(edged(p, &skin, framed), p.dim.is_some());
             // Slid away, it's hidden, so the focus in it goes back to
             // what's under it, and nothing in it hears a key.

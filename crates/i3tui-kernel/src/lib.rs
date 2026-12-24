@@ -43,6 +43,7 @@ mod kernel;
 mod keymap;
 mod layout;
 mod module;
+mod nav;
 mod parts;
 mod persist;
 mod placing;
@@ -88,6 +89,7 @@ pub use kernel::Kernel;
 pub use keymap::{BadKey, KeyAction, KeyHint, Keymap};
 pub use layout::{Children, Layout, Limits, Size};
 pub use module::{Module, ModuleError, Registry, registered};
+pub use nav::{Dir, KeyMode, Resize};
 pub use parts::{Hit, PartId};
 pub use persist::{
     MAX_SHARED_ID, ModuleSnap, RestoreError, SharedSnap, Snapshot, Values, ViewSnap,

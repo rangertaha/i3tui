@@ -24,6 +24,8 @@ MenuBar::new(["FILE", "VIEW"])
 # }
 ```
 
+![Drawn by the code](../img/shots/component-menu-bar.svg)
+
 What a menu holds is asked for as it opens, by its path: the title's place, then the place of each item opened on the way. A deep tree is only read where someone opens it, and what's read is kept until the menu closes.
 
 A title with nothing under it is picked as soon as it's clicked, so a bar of plain tabs is a `MenuBar` with no `items`.

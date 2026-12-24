@@ -32,7 +32,9 @@ mod linked;
 mod run;
 pub mod testing;
 mod turn;
+mod tutor;
 
 pub use app::{App, Builder, Error};
 pub use intent::Intent;
 pub use run::{Application, Flow, RunError, browsable, clipboard_sequence, run};
+pub use tutor::{Lesson, Step, Tutor};

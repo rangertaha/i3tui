@@ -51,7 +51,22 @@ struct Inner {
     keys: std::collections::HashMap<String, Vec<(String, String)>>,
     /// The focus is to go to the guess on the next frame.
     go: bool,
+    /// The paths the focus was on, oldest first, the last where it is.
+    history: Vec<String>,
+    /// The focus is to go back one, on the next frame.
+    back: bool,
+    /// The keys typed since the focus last moved, spelled out.
+    typed: Vec<String>,
+    /// How the focus got from one place to another: by the pair of
+    /// paths, each run of keys that did it and how often.
+    ways: std::collections::HashMap<(String, String), std::collections::HashMap<String, u32>>,
 }
+
+/// The most keys kept as the way from one place to another.
+const WAY_KEYS: usize = 6;
+
+/// The most steps back kept.
+const HISTORY: usize = 64;
 
 impl std::fmt::Debug for Inner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -85,6 +100,10 @@ impl Intent {
                 told: None,
                 keys: std::collections::HashMap::new(),
                 go: false,
+                history: Vec::new(),
+                back: false,
+                typed: Vec::new(),
+                ways: std::collections::HashMap::new(),
             })),
         }
     }
@@ -193,6 +212,50 @@ impl Intent {
         self.lock().go = true;
     }
 
+    /// Moves the focus back to where it was before, on the next frame:
+    /// a step back along the way it came, the way [`Self::focus_next`]
+    /// is a step on along the way it's guessed to go.
+    pub fn focus_back(&self) {
+        self.lock().back = true;
+    }
+
+    /// How many steps back there are.
+    #[must_use]
+    pub fn steps_back(&self) -> usize {
+        self.lock().history.len().saturating_sub(1)
+    }
+
+    /// The ways on from `from`, likeliest first: where each goes, the
+    /// keys that most often took it there, and how often they did.
+    #[must_use]
+    pub fn ways_from(&self, from: &str) -> Vec<(String, String, u32)> {
+        let inner = self.lock();
+        let mut ways: Vec<(String, String, u32)> = inner
+            .ways
+            .iter()
+            .filter(|((was, _), _)| was == from)
+            .filter_map(|((_, to), runs)| {
+                let total = runs.values().sum();
+                let (keys, _) = runs
+                    .iter()
+                    .max_by_key(|(keys, n)| (**n, std::cmp::Reverse((*keys).clone())))?;
+                Some((to.clone(), keys.clone(), total))
+            })
+            .collect();
+        ways.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+        ways
+    }
+
+    /// A key that was typed, learnt as part of the way to wherever the
+    /// focus goes next.
+    pub(crate) fn typed(&self, key: &i3tui_kernel::KeyEvent) {
+        let mut inner = self.lock();
+        inner.typed.push(spell(key));
+        if inner.typed.len() > WAY_KEYS {
+            inner.typed.remove(0);
+        }
+    }
+
     /// The component the focus is on.
     #[must_use]
     pub fn current(&self) -> Option<Component> {
@@ -208,6 +271,27 @@ impl Intent {
     /// The focus is on `now`, saving the model now and then.
     pub(crate) fn focus(&self, now: Component) {
         let mut inner = self.lock();
+        if !now.path.is_empty() && inner.history.last() != Some(&now.path) {
+            // The keys that brought it here, learnt as the way here from
+            // where it was.
+            let typed = std::mem::take(&mut inner.typed);
+            if let Some(was) = inner.history.last().cloned()
+                && !typed.is_empty()
+            {
+                *inner
+                    .ways
+                    .entry((was, now.path.clone()))
+                    .or_default()
+                    .entry(typed.join(" "))
+                    .or_default() += 1;
+            }
+            // A step back lands where the history ends, so it isn't
+            // another step.
+            inner.history.push(now.path.clone());
+            if inner.history.len() > HISTORY {
+                inner.history.remove(0);
+            }
+        }
         if inner.tracker.focus(now) {
             inner.unsaved += 1;
             if inner.unsaved >= SAVE_EVERY {
@@ -225,6 +309,10 @@ impl Intent {
     ) -> Option<String> {
         let (guess, calls, go) = {
             let mut inner = self.lock();
+            if std::mem::take(&mut inner.back) && inner.history.len() > 1 {
+                inner.history.pop();
+                return inner.history.last().cloned();
+            }
             let go = std::mem::take(&mut inner.go);
             let Some(mut guess) = inner.tracker.guess() else {
                 inner.told = None;
@@ -294,6 +382,30 @@ impl Inner {
     }
 }
 
+/// A key as it's shown: `Ctrl-w`, `Shift-Tab`, `Enter`, `j`.
+pub(crate) fn spell(key: &i3tui_kernel::KeyEvent) -> String {
+    use i3tui_kernel::{KeyCode, Mods};
+    let name = match key.code {
+        KeyCode::Char(' ') => "Space".to_owned(),
+        KeyCode::Char(c) => c.to_string(),
+        KeyCode::BackTab => "Shift-Tab".to_owned(),
+        KeyCode::F(n) => format!("F{n}"),
+        other => format!("{other:?}"),
+    };
+    let mut out = String::new();
+    if key.mods.contains(Mods::CTRL) {
+        out.push_str("Ctrl-");
+    }
+    if key.mods.contains(Mods::ALT) {
+        out.push_str("Alt-");
+    }
+    // A letter's case already says Shift.
+    if key.mods.contains(Mods::SHIFT) && !matches!(key.code, KeyCode::Char(_) | KeyCode::BackTab) {
+        out.push_str("Shift-");
+    }
+    out + &name
+}
+
 /// Gives the cells in `rect` at the terminal's own ground `colour`.
 fn paint(buf: &mut Buffer, rect: Rect, colour: Color) {
     let rect = rect.intersection(buf.area);
@@ -319,6 +431,23 @@ mod tests {
 
     fn reader() -> Component {
         Component::new("Drawer").key("reader").path("root/reader")
+    }
+
+    #[test]
+    fn a_step_back_goes_where_the_focus_was() {
+        let intent = Intent::new(Model::empty());
+        let keys = |_: &str| Vec::new();
+        intent.focus_back();
+        assert_eq!(intent.after_frame(keys), None, "nowhere to go back to");
+        intent.focus(list());
+        intent.focus(reader());
+        intent.focus(reader());
+        assert_eq!(intent.steps_back(), 1, "the same place twice is one step");
+        intent.focus_back();
+        assert_eq!(intent.after_frame(keys).as_deref(), Some("root/list"));
+        // Landing there is no new step.
+        intent.focus(list());
+        assert_eq!(intent.steps_back(), 0);
     }
 
     #[test]

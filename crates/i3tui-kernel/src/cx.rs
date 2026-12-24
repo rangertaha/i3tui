@@ -26,6 +26,8 @@ use crate::tree::NodeId;
 ///
 /// It has no lifetime so a component's signature reads `cx: &mut Cx`.
 /// Hooks are keyed by call order: call them in the same order every render.
+// Independent flags, each read on its own, not states of one thing.
+#[allow(clippy::struct_excessive_bools)]
 pub struct Cx {
     pub(crate) path: Rc<str>,
     pub(crate) store: StoreId,
@@ -48,6 +50,8 @@ pub struct Cx {
     watches_focus: bool,
     /// Called [`Cx::use_window_focus`].
     watches_window: bool,
+    /// Called [`Cx::use_key_mode`].
+    watches_mode: bool,
     /// Where its last layout put it, what [`Cx::use_area`] gives.
     area: Rect,
     /// Called [`Cx::use_area`], so a new rect renders it again.
@@ -97,6 +101,7 @@ impl Cx {
             selects: Vec::new(),
             watches_focus: false,
             watches_window: false,
+            watches_mode: false,
             area,
             watches_area: false,
             parts_before: Vec::new(),
@@ -292,6 +297,19 @@ impl Cx {
     /// Whether this render called [`Cx::use_window_focus`].
     pub(crate) fn watches_window(&self) -> bool {
         self.watches_window
+    }
+
+    /// Whether this render called [`Cx::use_key_mode`].
+    pub(crate) fn watches_mode(&self) -> bool {
+        self.watches_mode
+    }
+
+    /// What keys mean now, as Neovim's modes, in the view keys go to.
+    /// Once called, the mode changing renders this container again: for
+    /// a badge saying `N`, `V`, `I`, `C` or `R`.
+    pub fn use_key_mode(&mut self) -> crate::KeyMode {
+        self.watches_mode = true;
+        with_store(self.store, |store| store.key_mode).unwrap_or_default()
     }
 
     /// Whether the terminal has the window's focus: true until a

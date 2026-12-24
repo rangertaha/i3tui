@@ -12,6 +12,7 @@ composition
 hooks
 context
 events-and-focus
+keys
 layout-protocol
 modules-and-bus
 views

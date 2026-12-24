@@ -80,6 +80,7 @@ The point is to be ready for the next component before the person gets there.
 - **Show its keys.** Once the guessed component has been drawn, `guess().keys` holds its shortcut keys and what each does, as the keymap has them after any remap. Show them as hints for the move about to happen.
 - **Show the way on.** `path(5)` gives the likeliest next components, up to five, each with the chance of getting that far, with no component twice. Show it as a path (`/drawer/reader/list`).
 - **Go there.** `focus_next()` moves the focus to the guess on the next frame, or to the first thing inside it that takes focus. Bind it to a key.
+- **Go back.** `focus_back()` moves the focus back to where it was before, a step at a time along the way it came, up to 64 steps; `steps_back()` says how many there are. With `focus_next()` it walks the path back and on.
 
 The guess is never the component that has the focus, nor one that holds it, such as the drawer around the reader you're in.
 
@@ -110,3 +111,28 @@ kernel.focus_path(view, &c.path);         // focus it, or the first thing in it
 ```
 
 `kind` is the component that names its keys, such as a `DataTable`, not the rows it draws with. Its id and key are the nearest ones from there up. In a key, three or more digits in a row count as one (`view-article-N`), so a key that holds a record's id doesn't make every record its own state.
+
+## Teach the keys
+
+`Tutor` is a game that teaches an app's keys. Each lesson lights up a part of the screen, a row, a tab, a button, a field, and shows the keys that get there. The next lesson comes only when the focus gets there, by the keys or any other way.
+
+```rust
+use i3tui::app::{App, Intent, Lesson, Tutor};
+use i3tui::intent::Model;
+
+let intent = Intent::new(Model::initial());
+let tutor = Tutor::new(vec![
+    Lesson::new("list", "j j j", "j moves down the list"),
+    Lesson::new("drawer", "Enter", "Enter opens the row"),
+])
+.learning_from(intent.clone())
+.on_step(|step| {
+    // Show it: step.lesson.says, step.lesson.keys, or None when it ends.
+});
+let app = App::new("news").intent(intent).tutor(tutor.clone());
+tutor.start();
+```
+
+- **Targets.** A lesson's target is an id, a key, or a piece of a path such as `Tabs` or `DataTable#list`. The outermost part that matches is lit: its edge on the tutor's colour (magenta by default, `.colour(c)`), bold, so what's inside still reads.
+- **What you do most.** With `.learning_from(intent)`, the intent learns the keys typed between moves of the focus, counted for each way from one component to another. The tutor teaches those first: from where the focus is, the way most taken that's on screen and was taken at least twice, with the keys that most often took it there. Up to five a game; the app's own lessons fill in the rest. `intent.ways_from(path)` gives them, likeliest first.
+- **Playing.** `start()`, `stop()`, `skip()` and `playing()`. `on_step` is told each new step, and `None` once it ends: all done or stopped. A `Step` says how many lessons were done, how many of the app's are left, and whether this one came from the model (`learnt`).

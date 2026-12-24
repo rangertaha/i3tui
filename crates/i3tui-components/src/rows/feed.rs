@@ -3,6 +3,7 @@
 //! task thread, batched by the kernel's stream once a frame, and applied
 //! by `Model::apply`, the one parser.
 
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
@@ -20,6 +21,7 @@ use i3tui_runtime::{Runtime, Subscription, unit_of};
 use serde_json::{Map, Value, json};
 
 use super::out::{Outlets, Taps, snapshot};
+use super::pushed::FeedStream;
 
 /// A source a feed reads once. Clones share it, and are equal only to
 /// each other, so a new source starts a new read.
@@ -71,9 +73,35 @@ pub enum Feed {
     JsonLines(FeedSource<Box<dyn BufRead + Send>>),
     /// Changes from any stream.
     Stream(FeedSource<Pin<Box<dyn Stream<Item = Value> + Send>>>),
+    /// Changes pushed from code through a
+    /// [`feed_channel`](super::feed_channel), as [`Feed::stream`] makes
+    /// it. No thread reads it: what's sent before a frame is in it.
+    Pushed(FeedSource<Pushed>),
     /// One change a line from a source of the app's runtime, by name, as
     /// `[sources]` in the config or `Runtime::add_source` sets it up.
     Source(SourceFeed),
+}
+
+/// A [`feed_channel`](super::feed_channel)'s stream, and what each change
+/// goes through first.
+pub struct Pushed {
+    stream: FeedStream,
+    map: Option<Map1>,
+}
+
+/// Turns one change into the one the rows take.
+type Map1 = Box<dyn FnMut(Value) -> Value + Send>;
+
+/// `stream` when it's a [`FeedStream`], else as it was.
+fn pushed<S: 'static>(stream: S) -> Result<FeedStream, S> {
+    let mut held = Some(stream);
+    if let Some(pushed) = (&mut held as &mut dyn Any)
+        .downcast_mut::<Option<FeedStream>>()
+        .and_then(Option::take)
+    {
+        return Ok(pushed);
+    }
+    held.map_or_else(|| unreachable!("only a FeedStream is taken"), Err)
 }
 
 /// A source a component is fed by: its name, and the id the component is
@@ -114,7 +142,10 @@ impl Feed {
 
     /// Changes from `stream`.
     pub fn stream(stream: impl Stream<Item = Value> + Send + 'static) -> Self {
-        Self::Stream(FeedSource::new(Box::pin(stream)))
+        match pushed(stream) {
+            Ok(stream) => Self::Pushed(FeedSource::new(Pushed { stream, map: None })),
+            Err(stream) => Self::Stream(FeedSource::new(Box::pin(stream))),
+        }
     }
 
     /// One change a line from the runtime's source `name`: `market`, or
@@ -157,10 +188,16 @@ impl Feed {
         stream: impl Stream<Item = Value> + Send + 'static,
         map: impl FnMut(Value) -> Value + Send + Unpin + 'static,
     ) -> Self {
-        Self::stream(MappedStream {
-            inner: Box::pin(stream),
-            map,
-        })
+        match pushed(stream) {
+            Ok(stream) => Self::Pushed(FeedSource::new(Pushed {
+                stream,
+                map: Some(Box::new(map)),
+            })),
+            Err(stream) => Self::stream(MappedStream {
+                inner: Box::pin(stream),
+                map,
+            }),
+        }
     }
 }
 
@@ -356,33 +393,15 @@ pub(crate) fn use_feed(
     use_feed_keeping(cx, feed, schema, buffer, taps, None)
 }
 
-/// [`use_feed`], keeping only the newest `keep` rows when it's some
-/// ([`i3tui_rows::Model::keep_last`]): said to the model before any row
-/// is taken, so the first rows roll as the rest do.
-pub(crate) fn use_feed_keeping(
-    cx: &mut Cx,
-    feed: &Feed,
-    schema: Option<&Value>,
-    buffer: Buffer,
-    taps: &Taps,
-    keep: Option<usize>,
-) -> Rc<RefCell<Fed>> {
-    let shared = cx
-        .use_ref(|| Rc::new(RefCell::new(Fed::default())))
-        .borrow()
-        .clone();
-    let (sender, batch) = cx.use_stream::<In>(buffer);
-    let reads = Arc::clone(&shared.borrow().reads);
-    let runtime = cx.use_context::<Runtime>();
-    let zone = i3tui_theme::use_zone(cx);
-    shared.borrow_mut().zone = zone;
+/// Registers the component as a user of the unit `feed` reads, so the
+/// units panel says who uses each. It's a hook.
+fn use_registered(cx: &mut Cx, feed: &Feed, runtime: Option<&Runtime>) {
     let fed_by = match feed {
         Feed::Source(source) => Some(source.clone()),
         _ => None,
     };
     let path = cx.path().to_owned();
-    // The units panel says who uses each unit.
-    cx.use_effect((runtime.clone(), fed_by), move |(runtime, fed_by)| {
+    cx.use_effect((runtime.cloned(), fed_by), move |(runtime, fed_by)| {
         let registered = runtime
             .clone()
             .zip(fed_by.clone())
@@ -398,6 +417,32 @@ pub(crate) fn use_feed_keeping(
             }
         }
     });
+}
+
+/// [`use_feed`], keeping only the newest `keep` rows when it's some
+/// ([`i3tui_rows::Model::keep_last`]): said to the model before any row
+/// is taken, so the first rows roll as the rest do.
+pub(crate) fn use_feed_keeping(
+    cx: &mut Cx,
+    feed: &Feed,
+    schema: Option<&Value>,
+    buffer: Buffer,
+    taps: &Taps,
+    keep: Option<usize>,
+) -> Rc<RefCell<Fed>> {
+    let shared = cx
+        .use_ref(|| Rc::new(RefCell::new(Fed::default())))
+        .borrow()
+        .clone();
+    let (sender, mut batch) = cx.use_stream::<In>(buffer);
+    // What was pushed before this render first read the feed.
+    let mut before = Vec::new();
+    let early = &mut before;
+    let reads = Arc::clone(&shared.borrow().reads);
+    let runtime = cx.use_context::<Runtime>();
+    let zone = i3tui_theme::use_zone(cx);
+    shared.borrow_mut().zone = zone;
+    use_registered(cx, feed, runtime.as_ref());
     // Runs only when the feed changed. A read blocked on a line can't be
     // dropped by the kernel, so the count tells it, and the batch, that
     // it's old.
@@ -407,6 +452,27 @@ pub(crate) fn use_feed_keeping(
             Feed::Rows(_) => None,
             Feed::JsonLines(reader) => reader.take().map(Source::Lines),
             Feed::Stream(stream) => stream.take().map(Source::Stream),
+            // One that makes the sender wait needs a thread to wait on.
+            Feed::Pushed(pushed) if buffer.blocks() => {
+                pushed.take().map(|Pushed { stream, map }| match map {
+                    None => Source::Stream(Box::pin(stream)),
+                    Some(map) => Source::Stream(Box::pin(MappedStream {
+                        inner: Box::pin(stream),
+                        map,
+                    })),
+                })
+            }
+            Feed::Pushed(pushed) => {
+                if let Some(pushed) = pushed.take() {
+                    let out = Out {
+                        sender: sender.clone(),
+                        reads: Arc::clone(&reads),
+                        read,
+                    };
+                    *early = pushed.hand_to(out);
+                }
+                None
+            }
             // With no runtime above there's nothing to read.
             Feed::Source(source) => runtime
                 .as_ref()
@@ -445,12 +511,15 @@ pub(crate) fn use_feed_keeping(
         }
         Feed::Rows(_) => {}
         // So the same rows given again later are applied again.
-        Feed::JsonLines(_) | Feed::Stream(_) | Feed::Source(_) => state.rows_from_code = None,
+        Feed::JsonLines(_) | Feed::Stream(_) | Feed::Pushed(_) | Feed::Source(_) => {
+            state.rows_from_code = None;
+        }
     }
     if taps.waiting() {
         let first = snapshot(&mut state.model);
         state.changes.adopt(taps, &first);
     }
+    batch.extend(before);
     if !batch.is_empty() {
         state.take(batch);
     }
@@ -465,6 +534,30 @@ enum Source {
     /// A source's lines, from an inbox that drops its oldest when the
     /// List falls behind and says how many went.
     Runtime(Subscription),
+}
+
+impl Pushed {
+    /// Sends each change on through `out` as it's pushed, and gives those
+    /// pushed before.
+    fn hand_to(self, out: Out) -> Vec<In> {
+        let Self { stream, map } = self;
+        let read = out.read;
+        // Both ends go through the one map, in the order they were sent.
+        let map = Arc::new(Mutex::new(map));
+        let through =
+            move |change: Value| match &mut *map.lock().unwrap_or_else(PoisonError::into_inner) {
+                Some(map) => map(change),
+                None => change,
+            };
+        let sent = through.clone();
+        let held = stream.hand_to(move |change| out.send(What::Change(sent(change))));
+        held.into_iter()
+            .map(|change| In {
+                read,
+                what: What::Change(through(change)),
+            })
+            .collect()
+    }
 }
 
 /// One read's way to the List.

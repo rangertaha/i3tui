@@ -879,6 +879,10 @@ A desk: the quotes have the focus, their headings and their bar; the positions b
 | `z a`, `z o`, `z c` | as nvim's folds: open or close the fold under the cursor, open it, close it (or the one the row is in) |
 | `z R`, `z M` | open every fold, close every fold; rows nested under rows and groups alike |
 | `Space` | choose the row, when multi |
+| `v` | visual mode: the rows from here to the cursor are chosen as it moves; it sends a `mode` event, `visual` or `normal` |
+| `y` | in visual mode, copy the rows chosen, as `Ctrl+c` does, and back to normal |
+| `Enter` in visual mode | a pick with the rows chosen, their keys in `values.chosen` and their cells in `values.cells`, and back to normal |
+| `Esc` in visual mode | back to normal, nothing chosen |
 | `Ctrl+c` | copy the selection as tab-separated text |
 
 :::{admonition} Not built yet
@@ -920,6 +924,8 @@ These keys aren't built yet:
 | `first-col` | `0`, `^` | the first column |
 | `last-col` | `$` | the last column |
 | `copy` | `Ctrl-c` | copy the cell |
+| `visual` | `v` | visual mode: choose the rows from here as you move |
+| `yank` | `y` | in visual mode, copy the rows chosen |
 | `pick` | `Enter` | pick the row, fold a group, or sort by a heading |
 | `choose` | `Space` | tick the row, when several can be |
 | `actions` | `a` | the row's actions |

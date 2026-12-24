@@ -143,8 +143,12 @@ pub(crate) struct Store {
     pub(crate) shown_chain: Vec<NodeId>,
     /// No view has the window's focus, what `Cx::use_window_focus` reads.
     pub(crate) window_blurred: bool,
+    /// What keys mean now, in the view keys go to.
+    pub(crate) key_mode: crate::KeyMode,
     /// Nodes that asked for focus, applied in order.
     pub(crate) focus_requests: Vec<NodeId>,
+    /// Those of them that wait while nothing in them can take focus.
+    pub(crate) focus_waits: Vec<NodeId>,
     /// Events raised with `emit`, waiting for the end of the pass.
     pub(crate) emitted: Vec<crate::emit::Emitted>,
     /// Events raised with `emit_latest` this frame, the latest of each

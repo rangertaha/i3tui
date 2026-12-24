@@ -44,6 +44,8 @@ pub(crate) struct Hosted {
     export: Option<crate::export::Export>,
     /// Told where the focus is after each frame, and paints its guess.
     intent: Option<crate::Intent>,
+    /// The game teaching the keys, played after each frame once started.
+    tutor: Option<crate::Tutor>,
 }
 
 impl Hosted {
@@ -73,12 +75,19 @@ impl Hosted {
             hand_over: i3tui_kernel::HandOver::new(),
             export: None,
             intent: None,
+            tutor: None,
         }
     }
 
     /// Telling `intent` where the focus is after each frame.
     pub(crate) fn intent(mut self, intent: Option<crate::Intent>) -> Self {
         self.intent = intent;
+        self
+    }
+
+    /// Playing `tutor` after each frame.
+    pub(crate) fn tutor(mut self, tutor: Option<crate::Tutor>) -> Self {
+        self.tutor = tutor;
         self
     }
 
@@ -221,6 +230,10 @@ impl Turned for Hosted {
                 self.kernel.focus_path(self.view, &path);
             }
         }
+        if let Some(tutor) = &self.tutor {
+            tutor.after_frame(&self.kernel, self.view);
+            tutor.paint(frame.buffer_mut(), &self.kernel);
+        }
     }
 
     fn take_clipboard(&mut self) -> Option<String> {
@@ -247,6 +260,9 @@ impl Turned for Hosted {
         };
         // Double clicks are timed by the kernel's clock.
         self.advance(now);
+        if let (Event::Key(key), Some(intent)) = (&event, &self.intent) {
+            intent.typed(key);
+        }
         self.kernel.event(self.view, event);
         if self.quit.get() || self.runtime.quit_confirmed() {
             self.exiting = true;

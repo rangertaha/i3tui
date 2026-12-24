@@ -197,7 +197,7 @@ impl Element {
     }
 }
 
-fn handler_for(ty: TypeId) -> impl Fn(&Node) -> Option<&Handler<dyn Any>> {
+pub(crate) fn handler_for(ty: TypeId) -> impl Fn(&Node) -> Option<&Handler<dyn Any>> {
     move |node| {
         node.on()
             .iter()

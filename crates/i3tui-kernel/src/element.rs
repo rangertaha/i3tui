@@ -102,6 +102,8 @@ pub(crate) struct Attrs {
     pub(crate) keys_id: Option<Rc<str>>,
     /// Hears keys as pressed, see [`Element::typing`].
     pub(crate) typing: bool,
+    /// What keys mean while the focus is in it, see [`Element::key_mode`].
+    pub(crate) key_mode: Option<crate::KeyMode>,
     /// Out of reach of the keymaps around it, see [`Element::keys_apart`].
     pub(crate) keys_apart: bool,
     /// The name a transparent wrapper is named by among its siblings,
@@ -232,6 +234,16 @@ impl Element {
     #[must_use]
     pub fn typing(mut self, on: bool) -> Self {
         self.attrs.typing = on;
+        self
+    }
+
+    /// Says what keys mean while the focus is on this element or inside
+    /// it: [`crate::KeyMode::Visual`] while it chooses, `Command` for a
+    /// command line. The outermost on the focus's way that says wins;
+    /// [`Element::typing`] says `Input`. `None` says nothing.
+    #[must_use]
+    pub fn key_mode(mut self, mode: impl Into<Option<crate::KeyMode>>) -> Self {
+        self.attrs.key_mode = mode.into();
         self
     }
 

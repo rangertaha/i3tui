@@ -1,0 +1,271 @@
+//! Moving round the component tree by keys: `Alt-h/j/k/l` and `Ctrl-w`
+//! by where things are, `Alt-a`/`Alt-Shift-a` up and down the tree, the jump
+//! list, counts, and the key modes.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use ratatui_core::layout::Rect;
+
+use i3tui_kernel::testing::TestApp;
+use i3tui_kernel::{
+    Children, Cx, Dir, Element, Handled, KeyCode, KeyMode, Layout, Limits, Mods, Resize, Size,
+    Stack, Text, component,
+};
+
+/// Four children, two over two.
+struct Grid;
+
+impl Layout for Grid {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let (w, h) = (area.width / 2, area.height / 2);
+        for i in 0..children.len() {
+            let (col, row) = (i % 2, i / 2);
+            let (col, row) = (
+                u16::try_from(col).unwrap_or(0),
+                u16::try_from(row).unwrap_or(0),
+            );
+            out.push(Rect::new(area.x + col * w, area.y + row * h, w, h));
+        }
+    }
+}
+
+fn cell(name: &str) -> Element {
+    Element::from(Text::new(name)).focusable(true).key(name)
+}
+
+fn grid() -> TestApp {
+    let root = ["a", "b", "c", "d"]
+        .into_iter()
+        .fold(Stack::new(), |s, name| s.child(cell(name)));
+    let mut t = TestApp::new(Element::from(root).layout(Grid)).size(20, 4);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.frame();
+    t
+}
+
+fn at(t: &TestApp) -> String {
+    let path = t.focused().unwrap_or_default();
+    path.rsplit('#').next().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn alt_and_the_arrow_keys_move_by_where_things_are() {
+    let mut t = grid();
+    assert_eq!(at(&t), "a");
+    let go = |t: &mut TestApp, code, mods| {
+        t.press_with(code, mods);
+        t.frame();
+        at(t)
+    };
+    assert_eq!(go(&mut t, KeyCode::Char('l'), Mods::ALT), "b");
+    assert_eq!(go(&mut t, KeyCode::Char('j'), Mods::ALT), "d");
+    assert_eq!(go(&mut t, KeyCode::Left, Mods::ALT), "c");
+    assert_eq!(go(&mut t, KeyCode::Char('k'), Mods::ALT), "a");
+    // Nothing that way: it stays.
+    assert_eq!(go(&mut t, KeyCode::Char('h'), Mods::ALT), "a");
+    // Neovim's way.
+    t.press_with(KeyCode::Char('w'), Mods::CTRL);
+    assert_eq!(go(&mut t, KeyCode::Char('l'), Mods::NONE), "b");
+    t.press_with(KeyCode::Char('w'), Mods::CTRL);
+    assert_eq!(go(&mut t, KeyCode::Char('j'), Mods::NONE), "d");
+}
+
+#[test]
+fn a_container_that_takes_the_key_comes_first() {
+    let took = Rc::new(Cell::new(false));
+    let heard = Rc::clone(&took);
+    let a = cell("a").on_key(move |key| {
+        if key.code == KeyCode::Char('l') && key.mods == Mods::ALT {
+            heard.set(true);
+            Handled::Yes
+        } else {
+            Handled::No
+        }
+    });
+    let root = Stack::new()
+        .child(a)
+        .child(cell("b"))
+        .child(cell("c"))
+        .child(cell("d"));
+    let mut t = TestApp::new(Element::from(root).layout(Grid)).size(20, 4);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.press_with(KeyCode::Char('l'), Mods::ALT);
+    t.frame();
+    assert!(took.get());
+    assert_eq!(at(&t), "a", "it stayed");
+}
+
+#[test]
+fn alt_a_goes_up_the_tree_and_alt_shift_a_back_down() {
+    let inner = Stack::new().child(cell("one")).child(cell("two"));
+    let outer = Element::from(inner)
+        .focusable(true)
+        .focus_scope()
+        .key("outer");
+    let mut t = TestApp::new(Stack::new().child(outer).into()).size(10, 2);
+    t.frame();
+    for _ in 0..4 {
+        if at(&t) == "two" {
+            break;
+        }
+        t.press(KeyCode::Tab);
+        t.frame();
+    }
+    assert_eq!(at(&t), "two");
+    let start = at(&t);
+    t.press_with(KeyCode::Char('a'), Mods::ALT);
+    t.frame();
+    assert_eq!(at(&t), "outer");
+    t.press_with(KeyCode::Char('A'), Mods(Mods::ALT.0 | Mods::SHIFT.0));
+    t.frame();
+    assert_eq!(at(&t), start, "back where it was inside");
+}
+
+#[test]
+fn ctrl_o_goes_back_where_the_focus_was_and_ctrl_i_on_again() {
+    let mut t = grid();
+    t.press_with(KeyCode::Char('l'), Mods::ALT);
+    t.press_with(KeyCode::Char('j'), Mods::ALT);
+    t.frame();
+    assert_eq!(at(&t), "d");
+    let press = |t: &mut TestApp, c| {
+        t.press_with(KeyCode::Char(c), Mods::CTRL);
+        t.frame();
+        at(t)
+    };
+    assert_eq!(press(&mut t, 'o'), "b");
+    assert_eq!(press(&mut t, 'o'), "a");
+    assert_eq!(press(&mut t, 'i'), "b");
+    assert_eq!(press(&mut t, 'i'), "d");
+}
+
+#[test]
+fn a_count_comes_with_the_key_after_it() {
+    let heard = Rc::new(Cell::new(0u16));
+    let got = Rc::clone(&heard);
+    let list = cell("list").on_key(move |key| {
+        if key.code == KeyCode::Char('j') {
+            got.set(key.repeat);
+            return Handled::Yes;
+        }
+        Handled::No
+    });
+    let mut t = TestApp::new(Stack::new().child(list).into()).size(10, 2);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('1'));
+    t.press(KeyCode::Char('2'));
+    let view = t.view();
+    assert_eq!(t.with(|k| k.pending_count(view)), 12);
+    t.press(KeyCode::Char('j'));
+    assert_eq!(heard.get(), 12);
+    t.press(KeyCode::Char('j'));
+    assert_eq!(heard.get(), 1, "used once");
+}
+
+#[test]
+fn the_outermost_that_says_decides_the_mode() {
+    let field = Element::from(Text::new("field"))
+        .focusable(true)
+        .typing(true)
+        .key("field");
+    let line = Element::from(Stack::new().child(field)).key_mode(KeyMode::Command);
+    let rows = Element::from(Text::new("rows"))
+        .focusable(true)
+        .key_mode(KeyMode::Visual)
+        .key("rows");
+    let root = Stack::new().child(line).child(rows).child(cell("plain"));
+    let mut t = TestApp::new(root.into()).size(10, 3);
+    t.frame();
+    let view = t.view();
+    let mode = |t: &mut TestApp| t.with(|k| k.key_mode(view));
+    assert_eq!(mode(&mut t), KeyMode::Normal, "nothing focused");
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert_eq!(mode(&mut t), KeyMode::Command, "a field in a command line");
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert_eq!(mode(&mut t), KeyMode::Visual);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert_eq!(mode(&mut t), KeyMode::Normal);
+}
+
+#[test]
+fn resize_mode_tells_hjkl_to_what_takes_it_and_esc_leaves() {
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&told);
+    let panel = Element::from(Stack::new().child(cell("inside"))).on(move |r: &Resize| {
+        heard.borrow_mut().push(r.0);
+        Handled::Yes
+    });
+    let mut t = TestApp::new(Stack::new().child(panel).into()).size(10, 2);
+    t.frame();
+    t.press(KeyCode::Tab);
+    let view = t.view();
+    t.press_with(KeyCode::Char('r'), Mods::ALT);
+    assert_eq!(t.with(|k| k.key_mode(view)), KeyMode::Resize);
+    t.press(KeyCode::Char('l'));
+    t.press(KeyCode::Char('h'));
+    t.press(KeyCode::Char('x'));
+    t.press(KeyCode::Esc);
+    assert_eq!(*told.borrow(), [Dir::Right, Dir::Left]);
+    assert_eq!(t.with(|k| k.key_mode(view)), KeyMode::Normal);
+}
+
+/// One line each.
+struct Lines;
+
+impl Layout for Lines {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        for i in 0..children.len() {
+            let y = area.y + u16::try_from(i).unwrap_or(0);
+            out.push(Rect::new(area.x, y, area.width, 1));
+        }
+    }
+}
+
+// A component's props come by reference.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn badge(cx: &mut Cx, (): &()) -> Element {
+    Text::new(cx.use_key_mode().badge()).into()
+}
+
+#[test]
+fn use_key_mode_renders_again_when_the_mode_changes() {
+    let rows = Element::from(Text::new("rows"))
+        .focusable(true)
+        .key_mode(KeyMode::Visual);
+    let root = Element::from(
+        Stack::new()
+            .child(component(badge, ()))
+            .child(Element::from(Text::new("")).focusable(true))
+            .child(rows),
+    );
+    let mut t = TestApp::new(root.layout(Lines)).size(10, 3);
+    t.frame();
+    let first = |t: &TestApp| {
+        t.screen()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    assert_eq!(first(&t), "N");
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert_eq!(first(&t), "V", "{}", t.screen());
+}

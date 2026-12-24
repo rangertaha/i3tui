@@ -57,6 +57,8 @@ pub struct Kernel {
     pub(crate) view_ids: Vec<ViewId>,
     /// Room to list the shown modals in, kept for the same reason.
     pub(crate) shown_modals: Vec<NodeId>,
+    /// See [`Kernel::set_tree_keys`].
+    pub(crate) tree_keys: bool,
     /// A frame was drawn, so it's too late to restore.
     pub(crate) framed: bool,
     /// What modules save in snapshots, by module name.
@@ -106,6 +108,7 @@ impl Default for Kernel {
             view_order: Vec::new(),
             view_ids: Vec::new(),
             shown_modals: Vec::new(),
+            tree_keys: true,
             framed: false,
             module_data: BTreeMap::new(),
             unplaced: Vec::new(),
@@ -333,6 +336,7 @@ impl Kernel {
             // What the layout gave room renders before it's drawn.
             self.tree.wake();
             self.settle_focus();
+            self.share_mode();
             self.reveal_late(view);
             if self.tree.stale.is_empty()
                 && !self.tree.has_dirty()
@@ -627,7 +631,7 @@ impl Kernel {
                 // Kept on a failed render too, so a change to what it read
                 // tries it again.
                 let (reads, selects) = cx.take_reads();
-                let watches = (cx.watches_focus(), cx.watches_window());
+                let watches = (cx.watches_focus(), cx.watches_window(), cx.watches_mode());
                 let watched_area = cx.watched_area();
                 let parts_seen = cx.take_parts();
                 // Not finished after a panic: the hooks it didn't reach
@@ -643,7 +647,7 @@ impl Kernel {
                 self.tree.set_reads(id, reads, selects);
                 let node = self.tree.node_mut(id);
                 node.renders += 1;
-                (node.watches_focus, node.watches_window) = watches;
+                (node.watches_focus, node.watches_window, node.watches_mode) = watches;
                 node.area_seen = watched_area;
                 let reads_now = !parts_seen.is_empty();
                 node.parts_seen = parts_seen;

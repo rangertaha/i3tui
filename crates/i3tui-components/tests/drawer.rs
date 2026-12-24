@@ -401,7 +401,8 @@ fn bare_it_draws_no_frame() {
     let framed = Drawer::new(Text::new("PANEL")).share(50).open(true);
     let mut t = app(framed, 40, 4);
     t.frame();
-    assert_eq!(rows_with(&t, "PANEL"), [1], "framed: {}", t.screen());
+    // A line under the outline's top, and a blank one clear of it.
+    assert_eq!(rows_with(&t, "PANEL"), [2], "framed: {}", t.screen());
     let bare = Drawer::new(Text::new("PANEL"))
         .title("Title")
         .share(50)
@@ -599,8 +600,8 @@ fn closed_it_gives_the_focus_back_and_opens_again() {
     );
 }
 
-/// Without its outline, what's in it starts at the panel's edge, and no
-/// edge is drawn.
+/// Without its outline, what's in it starts at the panel's side, a line
+/// down, and no edge is drawn.
 #[test]
 fn without_its_outline_its_body_fills_it() {
     let drawer = Drawer::new(Text::new("body"))
@@ -613,7 +614,7 @@ fn without_its_outline_its_body_fills_it() {
     t.advance(Duration::from_millis(400));
     t.frame();
     let screen = t.screen();
-    let first = screen.lines().next().unwrap_or_default();
+    let first = screen.lines().nth(1).unwrap_or_default();
     assert!(first.contains("body"), "{screen}");
     assert_eq!(first.find("body"), Some(20), "{screen}");
     assert!(!screen.contains(['▔', '▁', '▏', '▕']), "{screen}");
@@ -635,15 +636,15 @@ fn a_seam_draws_a_line_where_it_meets_the_content() {
     for line in screen.lines().take(6) {
         assert_eq!(line.chars().nth(20), Some('▏'), "{screen}");
     }
-    let first = screen.lines().next().unwrap_or_default();
+    let first = screen.lines().nth(1).unwrap_or_default();
     assert_eq!(first.chars().position(|c| c == 'b'), Some(21), "{screen}");
     assert!(!screen.contains(['▔', '▁', '▕']), "{screen}");
 }
 
-/// Cut corners: the top and bottom of its inner side cut away, each a
-/// thin diagonal in the edge's colour.
+/// Cut corners: the top and bottom of its inner side drawn as a box's,
+/// in the edge's colour.
 #[test]
-fn cut_corners_trim_the_inner_side_on_a_diagonal() {
+fn cut_corners_draw_the_inner_side_as_a_box() {
     let drawer = Drawer::new(Text::new("panel"))
         .over(Text::new("content"))
         .share(50)
@@ -654,9 +655,9 @@ fn cut_corners_trim_the_inner_side_on_a_diagonal() {
     t.frame();
     let buf = t.buffer();
     let x = (0..40u16)
-        .find(|&x| buf[(x, 0)].symbol() == "╱")
+        .find(|&x| buf[(x, 0)].symbol() == "┌")
         .unwrap_or_else(|| panic!("no cut on row 0:\n{}", t.screen()));
-    assert_eq!(buf[(x, 9)].symbol(), "╲", "{}", t.screen());
+    assert_eq!(buf[(x, 9)].symbol(), "└", "{}", t.screen());
     assert_ne!(buf[(x, 0)].fg, buf[(x, 0)].bg, "{}", t.screen());
 }
 
@@ -677,7 +678,7 @@ fn a_notice_is_one_line_at_the_foot_in_a_thin_box() {
     // outline's foot.
     assert!(rows[7].contains("saved"), "{screen}");
     assert!(rows[6].contains("┌─") && rows[8].contains("└─"), "{screen}");
-    assert!(rows[1].contains("panel"), "{screen}");
+    assert!(rows[2].contains("panel"), "{screen}");
     // Empty, there's none.
     let drawer = Drawer::new(Text::new("panel"))
         .share(50)
@@ -687,4 +688,25 @@ fn a_notice_is_one_line_at_the_foot_in_a_thin_box() {
     t.advance(Duration::from_secs(1));
     t.frame();
     assert!(!t.screen().contains('─'), "{}", t.screen());
+}
+
+/// On a side its content starts a line down, clear of the top; on the
+/// top or bottom edge it doesn't.
+#[test]
+fn on_a_side_its_content_starts_a_line_down() {
+    let row_of = |edge: Edge| {
+        let drawer = Drawer::new(Text::new("body"))
+            .over(Text::new("under"))
+            .edge(edge)
+            .cells(4)
+            .outline(false)
+            .open(true);
+        let mut t = app(drawer, 40, 8);
+        t.advance(Duration::from_secs(1));
+        t.frame();
+        rows_with(&t, "body")
+    };
+    assert_eq!(row_of(Edge::Right), [1]);
+    assert_eq!(row_of(Edge::Left), [1]);
+    assert_eq!(row_of(Edge::Bottom), [4]);
 }

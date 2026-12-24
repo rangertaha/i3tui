@@ -32,6 +32,7 @@ It covers its share of its own area, not the screen: put it where the content it
 - `.open(true)` slides it in, `.open(false)` slides it away, and one shown open slides in as it first shows. It slides for 150 ms, and with reduced motion it's there or gone at once.
 - Open, it takes the focus, so its keys work at once. A field in it with `.autofocus(true)` gets the focus once it has slid in, before then it has no room.
 - Slid away, it gives the focus back to what's under it.
+- On a side, its content starts one line below its top, a blank line clear of the edge.
 - A click outside it, the focus leaving it (Tab past its last field, a click on a focusable outside) or `Esc` calls `on_close` with why: `CloseReason::Esc` or `CloseReason::Outside`. Set `open(false)` there. A click outside goes no further: it doesn't press what's under it.
 - Closed, what's inside it keeps its state, so it opens again where you left it.
 
@@ -49,7 +50,7 @@ It covers its share of its own area, not the screen: put it where the content it
 | `.bare(on)` | `bool` | `false` | no frame nor title: what's in it draws its own |
 | `.outline(on)` | `bool` | `true` | off: no outline and no space inside it, so what's in it fills the panel to its edge |
 | `.seam(on)` | `bool` | `false` | without the outline, a line all the same where it meets the content: down the left of a drawer on the right, along the top of one at the bottom |
-| `.cut_corners(on)` | `bool` | `false` | a drawer on the left or right: the top and bottom corners of its inner side cut away on a diagonal, each a thin diagonal in the edge line's colour (`╱` and `╲`) that meets the edge |
+| `.cut_corners(on)` | `bool` | `false` | a drawer on the left or right: the top and bottom corners of its inner side drawn as a box's, `┌` and `└` (or `┐` and `┘`), in the edge line's colour |
 | `.notice(text, variant)` | `String`, `Variant` | none | one line at its foot in a thin box, in the variant's colour: what just happened in it, a save or what went wrong; empty text shows none |
 | `.dim(share)` | `Option<u16>` | `None` | open but not in use: slides to `share` percent, draws dimmed and leaves the content its clicks, as an nvim window you moved away from |
 | `.refocus(n)` | `u64` | `0` | each time it changes, the open drawer takes the focus back |

@@ -12,11 +12,11 @@ use i3tui_components::{
     Calendar, Candles, Card, Chart, Check, Collapse, Column, DataTable, Date, DatePicker, Dialog,
     DialogSize, Diff, Dir, Divider, Drawer, Edge, Editor, Entry, Feed, FileBrowser, FileViewer,
     Footer, Form, Graph, Heatmap, History, Input, InputKind, Inspector, Kanban, Kbd, Kind, Ladder,
-    Layers, Link, List, LogView, Look, Markdown, Menu, MenuItem, Modal, Nav, Navbar, Offcanvas,
-    Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Segment, Select,
-    Series, Span, Sparks, Spinner, SpinnerStyle, StatusLine, Step, Stepper, StreamTable, Switch,
-    TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tint, Toast, Toasts,
-    Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
+    Layers, Link, List, LogView, Look, Markdown, Menu, MenuBar, MenuItem, Modal, Nav, Navbar,
+    Offcanvas, Ohlc, OrderTicket, Pagination, Placeholder, Progress, Qr, Radio, Range, Segment,
+    Select, Series, Span, Sparks, Spinner, SpinnerStyle, StatusLine, Step, Stepper, StreamTable,
+    Switch, TabStyle, Tabs, TagInput, Terminal, Textarea, TickerTape, Timeline, Timer, Tint, Toast,
+    Toasts, Tooltip, Tree, Treemap, UseForm, WithTooltip, use_toasts, validate,
 };
 use i3tui_kernel::{
     Cx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, Provider, Text, ViewId, Viewport,
@@ -143,7 +143,7 @@ pub fn pictures() -> Vec<Picture> {
     ];
     all.extend(live());
     all.extend(charts());
-    all.extend(navigation());
+    all.extend(navigation().into_iter().chain(menus()));
     all.extend(lines_and_links().into_iter().chain(window_manager()));
     all.extend(forms().into_iter().chain(more_forms()));
     all.extend(files_and_text());
@@ -601,6 +601,27 @@ fn window_manager() -> Vec<Picture> {
 }
 
 /// The second wave: navigation, and what floats over the page.
+fn menus() -> Vec<Picture> {
+    vec![
+        shot(
+            "component-menu",
+            "Menu: a file menu, the cursor on Save, each item's key at the right",
+            menu(),
+            32,
+            5,
+            Script::default(),
+        ),
+        shot(
+            "component-menu-bar",
+            "Menu bar: the FILE menu open under its title, over the page",
+            menu_bar(),
+            48,
+            6,
+            Script::default(),
+        ),
+    ]
+}
+
 fn navigation() -> Vec<Picture> {
     let theme = Theme::default();
     let one = |name, title, root: Element, width, height| Picture {
@@ -660,14 +681,6 @@ fn navigation() -> Vec<Picture> {
             status_line(),
             64,
             1,
-            Script::default(),
-        ),
-        shot(
-            "component-menu",
-            "Menu: a file menu, the cursor on Save, each item's key at the right",
-            menu(),
-            32,
-            5,
             Script::default(),
         ),
         shot(
@@ -1820,6 +1833,23 @@ fn menu() -> Element {
     ])
     .selected(1)
     .into()
+}
+
+fn menu_bar() -> Element {
+    MenuBar::new(["FILE", "EDIT", "VIEW"])
+        .open(Some(0))
+        .current(Some(0))
+        .end("notes.md")
+        .items(|_: &[usize]| {
+            vec![
+                MenuItem::new("Open").hint("o"),
+                MenuItem::new("Save").hint("s"),
+                MenuItem::new("Recent").more(true),
+                MenuItem::new("Quit").hint("q"),
+            ]
+        })
+        .body(Text::new("the page"))
+        .into()
 }
 
 fn drawer() -> Element {

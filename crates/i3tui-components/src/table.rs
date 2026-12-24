@@ -444,6 +444,12 @@ impl StreamTable {
         KeyAction::new("last-col", &["$"], "the last column"),
         KeyAction::new("copy", &["Ctrl-c"], "copy the cell"),
         KeyAction::new(
+            "visual",
+            &["v"],
+            "visual mode: choose the rows from here as you move",
+        ),
+        KeyAction::new("yank", &["y"], "in visual mode, copy the rows chosen"),
+        KeyAction::new(
             "pick",
             &["Enter"],
             "pick the row, fold a group, or sort by a heading",
@@ -1855,6 +1861,12 @@ mod imp {
                     self.copy();
                     return Some(Handled::Yes);
                 }
+                // Visual mode's yank: what it chose, then back to normal.
+                KeyCode::Char('y') if none && self.in_visual() => {
+                    self.copy();
+                    self.visual(false);
+                    return Some(Handled::Yes);
+                }
                 KeyCode::Char('h') | KeyCode::Left if none && self.fold(false) => {
                     return Some(Handled::Yes);
                 }
@@ -2378,14 +2390,17 @@ mod imp {
                 on_event: p.on_event.as_ref(),
                 on_pick: p.on_pick.as_ref(),
             };
+            // Commands are taken before the rows and done after them, so
+            // one sent after some rows, from any thread, finds them there.
+            let (to_me, commands) = cx.use_stream::<serde_json::Value>(i3tui_kernel::Stream::new());
+            let waited = p.control.as_ref().map(|control| control.connect(to_me));
             let frame = use_rows(cx, &wiring, p.sort.as_ref(), Own::default);
             let position_told = cx.use_ref(|| None::<(usize, usize)>);
-            let (to_me, commands) = cx.use_stream::<serde_json::Value>(i3tui_kernel::Stream::new());
-            if let Some(control) = &p.control {
+            if let Some(waited) = waited {
                 // The code's sort first, so a view put back wins over it.
                 frame.kept.borrow_mut().sort_given(p.sort.as_ref());
                 let ctl = frame.ctl(None, None, p.multi);
-                for command in control.connect(to_me).iter().chain(&commands) {
+                for command in waited.iter().chain(&commands) {
                     ctl.command(command);
                 }
             }

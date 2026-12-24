@@ -1,0 +1,127 @@
+# Keys across the tree
+
+One set of keys works at every level of the component tree. Neovim's keys work inside a component: modes, motions, and *count verb* actions. i3's keys work between components: focus, move, resize, and up and down the tree. `$mod` is Alt, as in the [tiling module](../customize/keys.md#the-alt-keys).
+
+```text
+App            workspaces   (the app's tabs)         Alt-1…9, gt gT
+ └ Window      containers   (list, drawer, footer)   Alt-h/j/k/l, Ctrl-w, Alt-a
+    └ Component  buffer     (table, tabs, form)       [ ]  z  g
+       └ Item    line/word  (row, cell, field, tab)   h j k l, w b, gg G
+```
+
+The kernel has a key only when nothing else took it: not the focused component, nor any container on its way up, nor an `on_key_unhandled`, nor a module's keymap ([Where a key goes](events-and-focus.md#where-a-key-goes)). So a table's own `h`, a field's typing and the tiling module's Alt keys always come first. An app gets the rest with no code.
+
+`Kernel::set_tree_keys(false)` turns the kernel's keys off, for a host with its own use for what no component took. In a tiling pane it's `ComponentPane::tree_keys(false)`.
+
+## Modes
+
+`Kernel::key_mode(view)` says what keys mean now, as one of `KeyMode`'s five:
+
+| mode | badge | comes from |
+|---|---|---|
+| `Normal` | `N` | the default: keys move and act |
+| `Visual` | `V` | a container on the focus's way with `.key_mode(KeyMode::Visual)`, a table choosing rows say |
+| `Input` | `I` | a container on the focus's way with `.typing(true)` or `.key_mode(KeyMode::Input)` |
+| `Command` | `C` | `.key_mode(KeyMode::Command)`, for a command line |
+| `Resize` | `R` | `Alt-r`, until `Esc` or `Enter` |
+
+The outermost container on the focus's way that sets a mode wins, so a command line made of a text field is `Command`, not `Input`. When none does, the view's mode name decides ([`Kernel::set_mode`](views.md)): `visual`, `insert` or `input`, `command`. Resize mode is the view's mode `resize`.
+
+A component shows the mode with `cx.use_key_mode()`. It renders again each time the mode changes:
+
+```rust
+fn badge(cx: &mut Cx, (): &()) -> Element {
+    Text::new(format!(" {} ", cx.use_key_mode().badge())).into()
+}
+```
+
+A component that chooses says so while it does, and the badge follows:
+
+```rust
+Element::from(rows).key_mode(choosing.then_some(KeyMode::Visual))
+```
+
+## Between containers
+
+| keys | does |
+|---|---|
+| `Alt-h` `Alt-j` `Alt-k` `Alt-l`, or Alt and an arrow | the focus to what's next to it that way on screen |
+| `Ctrl-w h` `Ctrl-w j` `Ctrl-w k` `Ctrl-w l` | the same, Neovim's way |
+| `Ctrl-w w`, `Ctrl-w W` | the next stop, the one before, as Tab and Shift-Tab |
+| `Ctrl-w p` | back to the last place |
+| `Alt-a` | up to the container round the focus that takes it |
+| `Alt-Shift-a` | back down: where the focus was inside, else the first thing in it |
+| `Alt-r` | resize mode |
+
+A move by where things are goes to the nearest focusable that lines up with the focus that way. With none lined up, it goes to the nearest. What's inside the focus and what's behind an open modal are never candidates. In a modal it works inside the modal.
+
+`Kernel::focus_toward(view, Dir::Right)`, `focus_parent` and `focus_child` do the same from code. Each says whether it moved.
+
+### Resize mode
+
+In resize mode `h j k l` aren't typed anywhere. Each is told as `Resize(Dir)` to the focus and up through the containers it's in, until one takes it: narrower, shorter, taller, wider. `Esc` or `Enter` leave the mode. Any other key goes nowhere while in it, so a stray `d` deletes nothing.
+
+```rust
+Element::from(panel).on(move |r: &Resize| {
+    match r.0 {
+        Dir::Left => narrower.call(()),
+        Dir::Right => wider.call(()),
+        _ => return Handled::No,
+    }
+    Handled::Yes
+})
+```
+
+## The jump list
+
+Each view keeps where the focus has been, up to 100 places, as Neovim's jump list does. Every move the person makes is noted: a click, Tab, `Alt-l`, a focus request from a key.
+
+| keys | does |
+|---|---|
+| `Ctrl-o` | back to where the focus was |
+| `Ctrl-i` | on again |
+
+A place that's gone is skipped. Most terminals send `Ctrl-i` as Tab, and tell them apart only with the kitty keyboard protocol, so there it's Tab. `Kernel::jump_back` and `jump_ahead` do it from code.
+
+## Counts
+
+Digits typed in Normal mode that nothing took make a count. The next key comes as if it had been pressed that many times, `5` then `j` say. It's the same `KeyEvent::repeat` that a key held down faster than frames are drawn gives, so every handler that moves by `repeat` takes a count with no code. `0` is a count only after another digit, so it's still free for "first column". `Esc` drops the count. `Kernel::pending_count(view)` says what's typed so far, for a footer to show.
+
+## Inside a component
+
+These are Neovim's. Components take them as their own keys, so they show in the footer and in [the help](../components/footer.md):
+
+| keys | does |
+|---|---|
+| `j` `k`, `h` `l` | row down, up; cell left, right; on a fold, close or open it |
+| `w` `b`, `0` `$` | next, previous column; first, last |
+| `gg` `G` | first, last row |
+| `Ctrl-d` `Ctrl-u`, `Ctrl-f` `Ctrl-b` | half a page, a page |
+| `zz` `zt` `zb` | the cursor row to the middle, top, bottom |
+| `za` `zo` `zc` `zR` `zM` | folds |
+| `v`, `V`, `Ctrl-v` | Visual: rows, the group, a block of cells |
+| `/`, `n` `N`, `*` | filter; next, previous match; more like the value under the cursor |
+| `Enter`, `Esc` | open or go in; back out, or close the innermost thing |
+
+### Verbs
+
+One letter is one verb in every component. In Visual mode it acts on all the rows chosen.
+
+| key | verb | key | verb |
+|---|---|---|---|
+| `Enter` | open, pick | `y` `yy` | copy the selection, the row |
+| `o` `O` | new below, new | `p` | paste |
+| `e` | edit in a form | `d` `dd` | delete, after asking |
+| `i` `a` | edit the field in place | `u` `Ctrl-r` | undo, redo |
+| `r` | reload | `.` | the last action again |
+| `s` | share (FDC3 broadcast) | `gx` | open outside |
+| `f` | follow, unfollow | `K` | details on what's under the cursor |
+
+### Input mode
+
+`Ctrl-a` `Ctrl-e` go to the start or the end. `Ctrl-w` deletes a word, `Ctrl-u` deletes to the start. `Tab` completes, or goes to the next field. `Ctrl-x Ctrl-e` opens the field in `$EDITOR`. `Esc` goes to Normal and stays in the form, so `j` `k` walk its fields.
+
+:::{admonition} Not built yet
+:class: planned
+The kernel part above is built: the modes, the moves between containers, resize mode, the jump list and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page. Next are `gt` `gT` and the `g` `[` `]` `z` prefixes, `.`, marks, and a badge in the Footer that reads `cx.use_key_mode()`.
+:::

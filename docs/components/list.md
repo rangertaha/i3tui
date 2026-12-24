@@ -323,7 +323,7 @@ Make a `Feed` once and keep it, in state or a struct, and pass clones of it. Clo
 - The cursor stays on its row by key, wherever the row moves.
 - A line that doesn't read is skipped and counted in the menu's Sources tab, and the lines after it still count.
 
-To push changes from your own code, on any thread, `feed_channel()` gives a sender and the stream to feed: `send.send(json!({"upsert": [...]}))` never blocks, and the stream ends when the last sender is dropped.
+To push changes from your own code, on any thread, `feed_channel()` gives a sender and the stream to feed: `send.send(json!({"upsert": [...]}))` never blocks, what's sent before a frame is in it, and the stream ends when the last sender is dropped. For a StreamTable with `.on_overflow(Policy::Block)` a thread reads it instead, a moment later.
 
 ```rust
 # use i3tui::components::{Feed, List, feed_channel};

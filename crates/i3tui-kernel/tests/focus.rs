@@ -1688,3 +1688,34 @@ fn nothing_behind_an_open_modal_hears_unhandled_keys() {
     t.press(KeyCode::Char(':'));
     assert_eq!(take_log(), ["bar unhandled :"]);
 }
+
+/// A modal whose content renders only once an effect has run.
+fn late(cx: &mut Cx, _: &()) -> Element {
+    let ready = cx.use_state(|| false);
+    cx.use_effect((), move |()| ready.set(true));
+    if ready.get() {
+        rows(vec![item("m1"), item("m2")])
+    } else {
+        Text::new("wait").into()
+    }
+}
+
+#[test]
+fn a_modal_whose_content_comes_late_hands_it_the_focus() {
+    fn root(_: &mut Cx, _: &()) -> Element {
+        rows(vec![
+            item("a"),
+            Element::from(Stack::new().child(component(late, ())))
+                .key("modal")
+                .modal(true),
+        ])
+    }
+    let mut t = TestApp::new(component(root, ())).size(10, 4);
+    t.frame();
+    t.frame();
+    assert!(focused(&t).ends_with("Text#m1"), "{}", focused(&t));
+    // Only the first time: moved on, it stays there.
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert!(focused(&t).ends_with("Text#m2"), "{}", focused(&t));
+}

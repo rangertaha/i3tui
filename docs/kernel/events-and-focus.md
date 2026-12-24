@@ -108,6 +108,7 @@ In the chrome's default INPUT mode, any other key goes to the innermost componen
 2. If it returns `Handled::No`, its parent, and up to the root.
 3. If nothing handled it, not even Tab, each container shown in the view with an `on_key_unhandled`, in tree order, until one takes it. It's for a key that belongs to the whole app wherever focus is, a footer's `:` to its command line say: a focused input still types it, as the input takes every character first.
 4. Then the keymaps modules registered (tiling, chrome).
+5. Last, the kernel's own keys for moving round the tree: `Alt-h/j/k/l`, `Ctrl-w`, `Alt-a`, `Ctrl-o`, counts. See [Keys across the tree](keys.md).
 
 ```rust
 Element::from(bar).on_key_unhandled(|key| match key.code {
@@ -194,7 +195,7 @@ A scope remembers the last container under it that had focus. `request()` on the
 
 A focused container that gets hidden, for example by `.hidden_below(Sm)`, passes focus to the visible focusable before it, else the one after it. When it shows again, it gets focus back, and scrolls that moved to show the sibling go back. If it was in view when it hid, it's scrolled into view. If you had scrolled it out of view, it stays where you left it.
 
-An open modal takes focus as it shows: its first focusable, else itself. When it closes, focus goes back to where it was before, through the same placement of a shared container, and is scrolled to only if it was in view then. A modal that hides while still open, at a width with no room for it say, gives focus back to where it was inside it once it shows again. A control in a modal that only shows outside the modal counts as hidden, so focus stays in the modal.
+An open modal takes focus as it shows: its first focusable, else itself until something in it can take it, a form whose fields render a pass later say. When it closes, focus goes back to where it was before, through the same placement of a shared container, and is scrolled to only if it was in view then. A modal that hides while still open, at a width with no room for it say, gives focus back to where it was inside it once it shows again. A control in a modal that only shows outside the modal counts as hidden, so focus stays in the modal.
 
 ### The cursor
 

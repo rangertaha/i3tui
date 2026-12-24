@@ -37,6 +37,8 @@ struct Props {
     hints: Vec<(String, String)>,
     small: Option<String>,
     variant: Option<Variant>,
+    /// The mode it's in, at the far left, in its variant's colour.
+    mode: Option<(String, Variant)>,
     cut: bool,
     /// A thin line on a row of its own above it.
     top: bool,
@@ -118,6 +120,7 @@ impl Footer {
                 right: Slot::default(),
                 hints: Vec::new(),
                 small: None,
+                mode: None,
                 variant: None,
                 cut: false,
                 top: false,
@@ -181,6 +184,15 @@ impl Footer {
     #[must_use]
     pub const fn cut_corners(mut self, on: bool) -> Self {
         self.props.cut = on;
+        self
+    }
+
+    /// The mode the app is in, `N` or `V` say, at the far left on its
+    /// variant's colour. Empty shows none.
+    #[must_use]
+    pub fn mode(mut self, mode: impl Into<String>, variant: Variant) -> Self {
+        let mode = mode.into();
+        self.props.mode = (!mode.trim().is_empty()).then_some((mode, variant));
         self
     }
 
@@ -783,7 +795,8 @@ mod imp {
             bar: ground.patch(skin.ink(skin.glow())),
             right: String::new(),
             left,
-            keep_caret: true,
+            // Waiting for a key, a prompt; typing, the caret.
+            keep_caret: Some(">"),
         }
     }
 
@@ -830,12 +843,21 @@ mod imp {
                     .map(|(i, el)| el.key(format!("{key}{i}")));
                 Flow::row(GAP).of(parts)
             };
-            let mut left: Vec<Element> = p
-                .left
-                .iter()
-                .enumerate()
-                .map(|(i, el)| el.key(format!("left{i}")))
-                .collect();
+            let mut left: Vec<Element> = Vec::new();
+            if let Some((mode, variant)) = &p.mode {
+                let colour = skin.variant(*variant);
+                let style = Style::new()
+                    .bg(colour)
+                    .fg(skin.role(Role::Ground))
+                    .patch(bold());
+                left.push(Element::from(Strip::new().seg(format!(" {mode} "), style)).key("mode"));
+            }
+            left.extend(
+                p.left
+                    .iter()
+                    .enumerate()
+                    .map(|(i, el)| el.key(format!("left{i}"))),
+            );
             let opener = p.line.on.then(|| {
                 let (el, opener) = line(cx, p, &skin, ground);
                 left.push(el);

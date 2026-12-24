@@ -529,7 +529,7 @@ pub(crate) fn name_of(model: &Model, path: &[String]) -> String {
 fn status(feed: &Feed) -> &'static str {
     match feed {
         Feed::Rows(_) => "rows from code",
-        Feed::JsonLines(_) | Feed::Stream(_) | Feed::Source(_) => "live",
+        Feed::JsonLines(_) | Feed::Stream(_) | Feed::Pushed(_) | Feed::Source(_) => "live",
     }
 }
 

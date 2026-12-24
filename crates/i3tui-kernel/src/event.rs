@@ -565,18 +565,19 @@ impl Kernel {
     /// Runs the modules' keymaps in order until one handles `key`. One
     /// that panics counts as handled. It has no box to show in, so it's
     /// recorded by module name.
-    fn fall_back(&mut self, key: &KeyEvent) {
+    fn fall_back(&mut self, key: &KeyEvent) -> Handled {
         let fallbacks = self.fallbacks.clone();
         for (module, handler) in fallbacks {
             match guard(|| handler(key)) {
                 Ok(Handled::No) => {}
-                Ok(Handled::Yes) => return,
+                Ok(Handled::Yes) => return Handled::Yes,
                 Err(message) => {
                     self.tree.instr.module_failed(module, &message);
-                    return;
+                    return Handled::Yes;
                 }
             }
         }
+        Handled::No
     }
 
     /// Where a key or paste starts in `view`, and the last container it
@@ -612,6 +613,11 @@ impl Kernel {
     }
 
     fn key(&mut self, view: ViewId, key: &KeyEvent) {
+        let mut key = *key;
+        if self.before_key(view, &mut key) == Handled::Yes {
+            return;
+        }
+        let key = &key;
         let Some((from, modal)) = self.typing_target(view) else {
             return;
         };
@@ -629,9 +635,14 @@ impl Kernel {
             }
             return;
         }
-        if modal.is_none() && self.unhandled_key(view, key) == Handled::No {
-            self.fall_back(key);
+        if modal.is_none()
+            && (self.unhandled_key(view, key) == Handled::Yes
+                || self.fall_back(key) == Handled::Yes)
+        {
+            return;
         }
+        // Last, moving round the tree: in a modal too, inside it.
+        let _ = self.nav_key(view, key);
     }
 
     /// Offers `key`, which nothing on focus's way took, to each container

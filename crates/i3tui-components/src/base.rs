@@ -479,7 +479,7 @@ impl i3tui_kernel::Component for Wrapped {
             .is_some_and(|s| s.0);
         cx.use_effect(p.autofocus && roomy && !sliding, move |on: &bool| {
             if *on {
-                focus.request();
+                focus.request_when_ready();
             }
         });
         let set = match &p.id {

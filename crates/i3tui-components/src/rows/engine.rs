@@ -291,6 +291,9 @@ pub(crate) struct Kept<H> {
     /// The rows `f` keeps.
     pub(crate) filter: Option<Filter>,
     pub(crate) checked: HashSet<String>,
+    /// Visual mode's anchor: the row `v` was pressed on. The rows from
+    /// it to the cursor are the chosen ones while it's on.
+    pub(crate) visual: Option<String>,
     pub(crate) flashes: Flashes,
     /// New rows and when they came.
     pub(crate) news: HashMap<String, Duration>,
@@ -333,6 +336,7 @@ impl<H> Kept<H> {
             texts_for: Times::default(),
             filter: None,
             checked: HashSet::new(),
+            visual: None,
             flashes: Flashes::default(),
             news: HashMap::new(),
             sort: sort.map(|(field, dir)| (vec![field.clone()], *dir)),
@@ -496,7 +500,19 @@ impl<H: Host> Ctl<H> {
             let mut kept = self.kept.borrow_mut();
             let kept = &mut *kept;
             let order = kept.own.order(kept.found.as_ref(), &mut fed.model);
-            kept.win.go(&*order, place)
+            let moved = kept.win.go(&*order, place);
+            // In visual mode, what's chosen runs from the anchor to here.
+            if let Some(anchor) = kept.visual.clone() {
+                let from = order.place(&anchor).unwrap_or(0);
+                let to = kept.win.at();
+                kept.checked = (from.min(to)..=from.max(to))
+                    .filter_map(|n| order.key(n))
+                    // A group's own line is no row to choose.
+                    .filter(|key| !key.starts_with('\u{1}'))
+                    .map(ToOwned::to_owned)
+                    .collect();
+            }
+            moved
         };
         if let Some(key) = moved {
             fire(self.on_select.as_ref(), key);
@@ -504,11 +520,75 @@ impl<H: Host> Ctl<H> {
         self.redraw();
     }
 
-    /// Sends a pick for the cursor's row.
+    /// Visual mode on, from the cursor's row, or off, what it chose let
+    /// go; said in a `mode` event, `visual` or `normal`.
+    pub(crate) fn visual(&self, on: bool) {
+        {
+            let mut kept = self.kept.borrow_mut();
+            if on {
+                let Some(key) = kept.win.cursor().map(ToOwned::to_owned) else {
+                    return;
+                };
+                kept.checked = HashSet::from([key.clone()]);
+                kept.visual = Some(key);
+            } else {
+                if kept.visual.take().is_none() {
+                    return;
+                }
+                kept.checked.clear();
+            }
+        }
+        self.emit(ListEvent {
+            event: "mode".to_owned(),
+            state: Some(if on { "visual" } else { "normal" }.to_owned()),
+            ..ListEvent::default()
+        });
+        self.redraw();
+    }
+
+    /// Whether `code` is visual mode's: `v` with rows to choose, Esc
+    /// while it's on.
+    fn visual_wants(&self, code: KeyCode, rows: usize) -> bool {
+        match code {
+            KeyCode::Char('v') => rows > 0 || self.in_visual(),
+            _ => self.in_visual(),
+        }
+    }
+
+    /// `v` turns visual mode on or off; Esc only off.
+    fn visual_key(&self, v: bool) {
+        let on = v && !self.in_visual();
+        self.visual(on);
+    }
+
+    /// Whether visual mode is on.
+    pub(crate) fn in_visual(&self) -> bool {
+        self.kept.borrow().visual.is_some()
+    }
+
+    /// Sends a pick for the cursor's row; in visual mode with the rows
+    /// chosen, in `values.chosen`, and visual mode ends.
     pub(crate) fn pick(&self) {
+        let visual = self.in_visual();
         let event = {
-            let fed = self.fed.borrow();
+            let mut fed = self.fed.borrow_mut();
             let kept = self.kept.borrow();
+            let chosen: Option<Value> = visual.then(|| {
+                let model = &mut fed.model;
+                model.resort();
+                let keys: Vec<String> = (0..model.len())
+                    .filter_map(|n| model.sorted_key(n))
+                    .filter(|key| kept.checked.contains(*key))
+                    .cloned()
+                    .collect();
+                let cells: Vec<Value> = keys
+                    .iter()
+                    .filter_map(|key| model.get(key))
+                    .map(cells_of)
+                    .collect();
+                json!({ "chosen": keys, "cells": cells })
+            });
+            let fed = &*fed;
             let Some(row) = kept.win.cursor().and_then(|key| fed.model.get(key)) else {
                 return;
             };
@@ -519,9 +599,13 @@ impl<H: Host> Ctl<H> {
                 path: kept.own.cursor_column().into_iter().collect(),
                 context: row.context.clone(),
                 cells: Some(cells_of(row)),
+                values: chosen,
                 ..ListEvent::default()
             }
         };
+        if visual {
+            self.visual(false);
+        }
         let key = event.row.clone().unwrap_or_default();
         if let Some(context) = event
             .context
@@ -1063,6 +1147,9 @@ impl<H: Host> Ctl<H> {
             }
             KeyCode::Char('N') if plain && searching && n > 0 => {
                 self.go(if at == 0 { last } else { at - 1 });
+            }
+            KeyCode::Esc | KeyCode::Char('v') if none && self.visual_wants(key.code, n) => {
+                self.visual_key(key.code == KeyCode::Char('v'));
             }
             KeyCode::Esc if none && searching => {
                 self.kept.borrow_mut().query.clear();

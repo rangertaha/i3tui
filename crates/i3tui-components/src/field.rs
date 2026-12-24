@@ -653,8 +653,9 @@ pub(crate) struct TextLine {
     /// The first cell in view, kept between frames.
     pub(crate) left: Shared<crate::reading::Scroll>,
     /// Draws its caret without the focus too, as a line that stays open
-    /// while you look elsewhere (the footer's) does.
-    pub(crate) keep_caret: bool,
+    /// while you look elsewhere (the footer's) does: this glyph, empty and
+    /// unfocused, a prompt say.
+    pub(crate) keep_caret: Option<&'static str>,
 }
 
 impl Draw for TextLine {
@@ -664,7 +665,7 @@ impl Draw for TextLine {
             return;
         }
         // The caret: where the focus is, or always for a line that keeps it.
-        let focused = cx.focused() || self.keep_caret;
+        let focused = cx.focused() || self.keep_caret.is_some();
         let rw = width(&self.right).get();
         let end = if rw > 0 && rw + 2 < area.width {
             write(c, (area.right() - rw, area.y), &self.right, rw, self.muted);
@@ -693,7 +694,11 @@ impl Draw for TextLine {
                     x + shown.min(room - 1)
                 };
                 if self.placeholder.is_empty() {
-                    write(c, (at, area.y), "▏", 1, self.bar);
+                    let caret = match self.keep_caret {
+                        Some(glyph) if !cx.focused() => glyph,
+                        _ => "▏",
+                    };
+                    write(c, (at, area.y), caret, 1, self.bar);
                 } else {
                     c.style(
                         Rect::new(x, area.y, 1, 1),

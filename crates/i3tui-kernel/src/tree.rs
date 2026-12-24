@@ -110,6 +110,11 @@ pub(crate) struct Node {
     pub(crate) keys_id: Option<Rc<str>>,
     /// Hears keys as pressed, no remap.
     pub(crate) typing: bool,
+    /// What keys mean while the focus is in it.
+    pub(crate) key_mode: Option<crate::KeyMode>,
+    /// Called `use_key_mode` in its last render, so it renders again when
+    /// the mode changes.
+    pub(crate) watches_mode: bool,
     /// Out of reach of the keymaps of the components around it.
     pub(crate) keys_apart: bool,
     /// The root the app gave its view.
@@ -185,6 +190,8 @@ impl Node {
             transparent: false,
             keys_id: None,
             typing: false,
+            key_mode: None,
+            watches_mode: false,
             keys_apart: false,
             user_root: false,
             scroll: None,
@@ -238,6 +245,7 @@ impl Node {
         self.transparent = attrs.transparent;
         self.keys_id = attrs.keys_id.take();
         self.typing = attrs.typing;
+        self.key_mode = attrs.key_mode;
         self.keys_apart = attrs.keys_apart;
         self.user_root = attrs.user_root;
         self.pause_when_hidden = attrs.pause_when_hidden;

@@ -525,7 +525,7 @@ mod imp {
                     bar: skin.ink(skin.glow()),
                     right: count.clone(),
                     left,
-                    keep_caret: false,
+                    keep_caret: None,
                 }
             } else {
                 TextLine {
@@ -538,7 +538,7 @@ mod imp {
                     bar: skin.ink(skin.glow()),
                     right: "▾".into(),
                     left,
-                    keep_caret: false,
+                    keep_caret: None,
                 }
             };
             let small = skin.bp < Breakpoint::Sm;

@@ -66,6 +66,17 @@ impl Focus {
         let node = self.node;
         with_store(self.store, |store| store.focus_requests.push(node));
     }
+
+    /// Moves focus here as [`Self::request`] does, or, with nothing here
+    /// able to take it yet, a table still waiting for its rows say, once
+    /// something can. Focus that went elsewhere by then stays there.
+    pub fn request_when_ready(&self) {
+        let node = self.node;
+        with_store(self.store, |store| {
+            store.focus_requests.push(node);
+            store.focus_waits.push(node);
+        });
+    }
 }
 
 impl Element {
@@ -158,6 +169,14 @@ pub(crate) struct ViewFocus {
     /// The open modal drawn on top, the last in tree order. Keys, clicks
     /// and Tab stay in it, whichever opened last.
     pub(crate) top: Option<NodeId>,
+    /// A modal that took focus itself as it opened, nothing in it taking
+    /// any yet, and how much had changed when it was last looked through.
+    /// The first thing in it that takes focus gets it.
+    pub(crate) bare: Option<(NodeId, u64)>,
+    /// What asked for focus with nothing in it able to take it, and how
+    /// much had changed when it was last looked through. It gets focus
+    /// once something can, unless anything else has it by then.
+    pub(crate) asked: Option<(NodeId, u64)>,
     /// Focus that moved since the last frame, to scroll into view again
     /// after each layout of the next one, as rows may change height.
     pub(crate) unrevealed: Option<NodeId>,
@@ -757,6 +776,55 @@ impl Kernel {
         true
     }
 
+    /// Where `target` is drawn: the outermost node whose id or key is
+    /// `target`, else whose path holds it (`Tabs`, `DataTable#list`).
+    /// `None` when there's none, or it's not drawn.
+    #[must_use]
+    pub fn rect_of_target(&self, target: &str) -> Option<ratatui_core::layout::Rect> {
+        let named = |node: &crate::tree::Node| {
+            node.keys_id.as_deref() == Some(target)
+                || node.key.as_ref().is_some_and(|k| k.to_string() == target)
+        };
+        let drawn = || {
+            self.tree
+                .nodes()
+                .map(|(_, node)| node)
+                .filter(|node| !node.transparent && !node.rect.is_empty())
+        };
+        let outermost = |a: &&crate::tree::Node, b: &&crate::tree::Node| {
+            // The fewest steps down is the outermost.
+            a.path
+                .matches('/')
+                .count()
+                .cmp(&b.path.matches('/').count())
+        };
+        drawn()
+            .filter(|node| named(node))
+            .min_by(outermost)
+            .or_else(|| {
+                drawn()
+                    .filter(|node| node.path.contains(target))
+                    .min_by(outermost)
+            })
+            .map(|node| node.rect)
+    }
+
+    /// Whether the focus in `view` is on `target` or inside it, as
+    /// [`Self::rect_of_target`] finds a target.
+    #[must_use]
+    pub fn focus_in(&self, view: ViewId, target: &str) -> bool {
+        let Some(focus) = self.views.get(view).and_then(|v| v.focus.node) else {
+            return false;
+        };
+        std::iter::successors(Some(focus), |n| self.tree.get(*n).and_then(|n| n.parent))
+            .filter_map(|n| self.tree.get(n))
+            .any(|node| {
+                node.keys_id.as_deref() == Some(target)
+                    || node.key.as_ref().is_some_and(|k| k.to_string() == target)
+                    || node.path.contains(target)
+            })
+    }
+
     /// Where the container at `path` was last laid out, on the screen.
     #[must_use]
     pub fn rect_of(&self, path: &str) -> Option<ratatui_core::layout::Rect> {
@@ -1133,6 +1201,12 @@ impl Kernel {
         if focus.node == node && focus.trail == trail {
             return;
         }
+        let was = focus
+            .node
+            .and_then(|n| self.tree.get(n))
+            .filter(|_| by_user)
+            .map(|n| n.path.to_string());
+        let focus = &mut self.views[view].focus;
         focus.node = node;
         focus.unrevealed = None;
         focus.gave = None;
@@ -1159,6 +1233,9 @@ impl Kernel {
             }
         }
         self.remember_in_scopes(view);
+        if node.is_some() {
+            self.note_jump(view, was);
+        }
         let new = &self.views[view].focus.trail;
         let changed: Vec<NodeId> = old
             .iter()
@@ -1293,6 +1370,8 @@ impl Kernel {
             std::mem::take(&mut store.focus_requests)
         })
         .unwrap_or_default();
+        let waits = with_store(self.store, |store| std::mem::take(&mut store.focus_waits))
+            .unwrap_or_default();
         for node in requests {
             // A shared container may be shown in several views. A request
             // from it moves focus only in the view whose event is being
@@ -1335,6 +1414,8 @@ impl Kernel {
                     .find(|(target, q)| self.tree.shown_at(root, *target, *q));
                 if let Some(target) = target {
                     self.focus_stop(view, target, true);
+                } else if waits.contains(&node) && self.views[view].focus.node.is_none() {
+                    self.views[view].focus.asked = Some((node, self.tree.changes()));
                 }
             }
         }
@@ -1373,6 +1454,7 @@ impl Kernel {
         self.take_focus_requests();
         let gone = self.tree.take_gone();
         for view in views.iter().copied() {
+            self.answer_asked(view);
             let root = self.views[view].root;
             let top = self.top_modal(view);
             self.give_back(view, root, top);
@@ -1624,6 +1706,7 @@ impl Kernel {
         let Some(top) = top else {
             return;
         };
+        self.fill_bare(view, root, top);
         let focus = &self.views[view].focus;
         let inside = focus
             .node
@@ -1648,10 +1731,68 @@ impl Kernel {
                 self.move_focus_along(view, node, false, Some(trail), None, true);
                 return;
             }
-            match self.tree.focusables(root, top).first() {
-                Some(target) => self.focus_stop(view, *target, false),
-                None => self.set_focus(view, Some(top), false),
+            if let Some(target) = self.tree.focusables(root, top).first() {
+                self.focus_stop(view, *target, false);
+            } else {
+                self.set_focus(view, Some(top), false);
+                self.views[view].focus.bare = Some((top, self.tree.changes()));
             }
+        }
+    }
+
+    /// Gives focus to what asked for it and had nothing to take it, once
+    /// it does. Focus that went anywhere meanwhile is left there.
+    fn answer_asked(&mut self, view: ViewId) {
+        let focus = &self.views[view].focus;
+        let Some((node, seen)) = focus.asked else {
+            return;
+        };
+        if focus.node.is_some() || self.tree.get(node).is_none() {
+            self.views[view].focus.asked = None;
+            return;
+        }
+        let changes = self.tree.changes();
+        if seen == changes {
+            return;
+        }
+        let root = self.views[view].root;
+        let target = self
+            .tree
+            .focusables(root, node)
+            .into_iter()
+            .find(|(target, q)| self.tree.shown_at(root, *target, *q));
+        if let Some(target) = target {
+            self.views[view].focus.asked = None;
+            self.focus_stop(view, target, true);
+        } else {
+            self.views[view].focus.asked = Some((node, changes));
+        }
+    }
+
+    /// Hands focus on from a modal that opened with nothing in it to
+    /// focus, a form whose fields render a pass later say, to the first
+    /// thing that takes it once there is one. Only while focus is still
+    /// on the modal itself.
+    fn fill_bare(&mut self, view: ViewId, root: NodeId, top: NodeId) {
+        let focus = &self.views[view].focus;
+        let Some((bare, seen)) = focus.bare else {
+            return;
+        };
+        if focus.node != Some(bare) {
+            self.views[view].focus.bare = None;
+            return;
+        }
+        // Looked through only after a change, so a steady frame with
+        // such a modal open allocates nothing.
+        let changes = self.tree.changes();
+        if bare != top || seen == changes {
+            return;
+        }
+        if let Some(target) = self.tree.focusables(root, top).first().copied() {
+            self.views[view].focus.bare = None;
+            self.focus_stop(view, target, false);
+        } else {
+            self.views[view].focus.bare = Some((bare, changes));
         }
     }
 }

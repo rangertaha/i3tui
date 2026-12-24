@@ -808,3 +808,114 @@ fn a_pick_tells_the_cursors_column() {
         "{events:?}"
     );
 }
+
+/// An action with a field opens its form with the focus on the field:
+/// typed into, `Ctrl+s` sends it with the value.
+#[test]
+fn an_action_s_form_takes_typing_and_ctrl_s_sends_it() {
+    use i3tui_kernel::{KeyCode, Mods};
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<serde_json::Value>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let table = StreamTable::new([])
+        .schema(
+            json!({"columns": ["name"], "actions": [{"key": "e", "name": "Edit",
+            "fields": [{"name": "name", "label": "Name", "from": "name"}]}]}),
+        )
+        .rows([json!({"key": "a", "name": "Red"})])
+        .autofocus(true)
+        .on_event(move |e| {
+            seen.borrow_mut()
+                .push(serde_json::to_value(e).unwrap_or_default());
+        });
+    let mut t = app(table, 80, 24);
+    assert!(frames_until(&mut t, "Red"), "{}", t.screen());
+    for key in [KeyCode::Char('a'), KeyCode::Char('e')] {
+        t.press(key);
+        t.frame();
+    }
+    assert!(t.screen().contains("Name"), "the form: {}", t.screen());
+    t.press(KeyCode::Char('X'));
+    t.frame();
+    t.press_with(KeyCode::Char('s'), Mods::CTRL);
+    t.frame();
+    let action = events
+        .borrow()
+        .iter()
+        .find(|e| e["event"] == "action")
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(
+        action["values"]["name"],
+        "RedX",
+        "focus {:?}\n{}",
+        t.focused(),
+        t.screen()
+    );
+}
+
+/// What's pushed before a frame is in it, however busy the machine is:
+/// the first rows as the table mounts, later ones, and a command sent
+/// after the row it's about.
+#[test]
+fn rows_pushed_before_a_frame_are_in_that_frame() {
+    let row = |key: &str, ticker: &str| {
+        json!({"upsert": [{"key": key, "symbol": ticker,
+            "context": {"type": "fdc3.instrument", "id": {"ticker": ticker}}}]})
+    };
+    for _ in 0..200 {
+        let (out, changes) = i3tui_components::feed_channel();
+        let control = i3tui_components::TableControl::new();
+        let picked = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let told = std::rc::Rc::clone(&picked);
+        out.send(json!({"schema": {"columns": [{"key": "symbol", "name": "Symbol"}]}}));
+        out.send(row("1", "MSFT"));
+        let table = StreamTable::new(Vec::new())
+            .stream(changes)
+            .control(control.clone())
+            .autofocus(true)
+            .on_pick(move |key| told.borrow_mut().push(key.to_owned()));
+        let mut t = app(table, 40, 8);
+        t.frame();
+        assert!(t.screen().contains("MSFT"), "{}", t.screen());
+        t.press(i3tui_kernel::KeyCode::Enter);
+        out.send(row("2", "AAPL"));
+        control.send(json!({"go": {"type": "fdc3.instrument", "id": {"ticker": "AAPL"}}}));
+        t.frame();
+        assert!(t.screen().contains("AAPL"), "{}", t.screen());
+        t.press(i3tui_kernel::KeyCode::Enter);
+        t.frame();
+        assert_eq!(*picked.borrow(), ["1", "2"], "{}", t.screen());
+    }
+}
+
+/// A table with `.autofocus(true)` that mounts empty takes the focus as
+/// its first rows come, but not from a field gone to meanwhile.
+#[test]
+fn an_empty_table_takes_its_autofocus_once_rows_come() {
+    use i3tui_kernel::{Element, KeyCode, Stack};
+    for elsewhere in [false, true] {
+        let (out, changes) = i3tui_components::feed_channel();
+        let page = Stack::new()
+            .child(Element::from(i3tui_components::Input::new("")).key("field"))
+            .child(
+                Element::from(
+                    StreamTable::new([i3tui_components::Column::new("Name")])
+                        .stream(changes)
+                        .autofocus(true),
+                )
+                .key("table"),
+            );
+        let mut t = app(page, 40, 12);
+        t.frame();
+        if elsewhere {
+            t.press(KeyCode::Tab);
+            t.frame();
+        }
+        out.send(json!({"rows": [{"key": "a", "name": "Red"}]}));
+        t.frame();
+        t.frame();
+        let at = t.focused().unwrap_or_default();
+        let want = if elsewhere { "#field" } else { "#table" };
+        assert!(at.contains(want), "{at}\n{}", t.screen());
+    }
+}
