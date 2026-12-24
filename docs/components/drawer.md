@@ -51,7 +51,7 @@ It covers its share of its own area, not the screen: put it where the content it
 | `.outline(on)` | `bool` | `true` | off: no outline and no space inside it, so what's in it fills the panel to its edge |
 | `.seam(on)` | `bool` | `false` | without the outline, a line all the same where it meets the content: down the left of a drawer on the right, along the top of one at the bottom |
 | `.cut_corners(on)` | `bool` | `false` | a drawer on the left or right: the top and bottom corners of its inner side cut on a thin diagonal, `╱` and `╲` (on the left's, `╲` and `╱`), in the edge line's colour |
-| `.top_line(on)` | `bool` | `false` | a drawer on the left or right without the outline: a bright line along its top in the edge line's colour, on the row kept clear there; it joins the cut corner |
+| `.top_line(on)` | `bool` | `false` | without the outline, a bright line along its top in the edge line's colour, where it meets what's above it, a navbar say: on the left or right on the row kept clear there, joining the cut corner; from the top or bottom on its first row |
 | `.notice(text, variant)` | `String`, `Variant` | none | one line at its foot in a thin box, in the variant's colour: what just happened in it, a save or what went wrong; empty text shows none |
 | `.dim(share)` | `Option<u16>` | `None` | open but not in use: slides to `share` percent, draws dimmed and leaves the content its clicks, as an nvim window you moved away from |
 | `.refocus(n)` | `u64` | `0` | each time it changes, the open drawer takes the focus back |

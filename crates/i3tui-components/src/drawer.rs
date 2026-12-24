@@ -174,9 +174,10 @@ impl Drawer {
         self
     }
 
-    /// A bright line along the top of a drawer on the left or right, in
-    /// its edge's colour, on the row kept clear there: it stands out from
-    /// what's above, and joins the cut corner. Off unless set; one with
+    /// A bright line along its top in its edge's colour, so it stands out
+    /// from what's above, a navbar say. A drawer on the left or right has
+    /// it on the row kept clear there, joining the cut corner; one from
+    /// the top or bottom gives it its first row. Off unless set; one with
     /// an outline has one already.
     #[must_use]
     pub const fn top_line(mut self, line: bool) -> Self {
@@ -268,7 +269,7 @@ mod imp {
 
     use super::{CloseReason, Props, between, share_of, shown};
     use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
-    use crate::layer::{Edge, flat_panel, panel, seamed_panel};
+    use crate::layer::{Edge, Lines, flat_panel, panel, seamed_panel};
 
     use crate::rows::SLIDE;
 
@@ -307,7 +308,7 @@ mod imp {
     }
 
     /// `framed` on its panel: none when bare, its outline, a seam on the
-    /// side it meets the content, or flat.
+    /// side it meets the content, a line along its top, or flat.
     fn edged(p: &Props, skin: &Skin, framed: Element) -> Element {
         let edged = plain_edged(p, skin, framed);
         // Its inner side's corners and its top trimmed, when asked; only
@@ -456,18 +457,20 @@ mod imp {
 
     /// `framed` on its panel, as `edged` puts it, before any corner's cut.
     fn plain_edged(p: &Props, skin: &Skin, framed: Element) -> Element {
+        // One on a side has its line over the row kept clear, from `edged`.
+        let top = p.top_line && matches!(p.edge, Edge::Top | Edge::Bottom);
         if p.bare {
             framed
         } else if p.outline {
             panel(skin, skin.glow(), framed)
-        } else if p.seam {
-            let side = match p.edge {
+        } else if p.seam || top {
+            let side = p.seam.then_some(match p.edge {
                 Edge::Left => Edge::Right,
                 Edge::Right => Edge::Left,
                 Edge::Top => Edge::Bottom,
                 Edge::Bottom => Edge::Top,
-            };
-            seamed_panel(skin, side, framed)
+            });
+            seamed_panel(skin, Lines { side, top }, framed)
         } else {
             flat_panel(skin, framed)
         }

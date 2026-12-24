@@ -445,9 +445,24 @@ pub(crate) fn flat_panel(skin: &Skin, content: Element) -> Element {
         .into()
 }
 
-/// A panel with no outline but one line, on its `side`: where a drawer
-/// meets what it slides over. What's in it fills the rest.
-pub(crate) fn seamed_panel(skin: &Skin, side: Edge, content: Element) -> Element {
+/// The lines of a panel with no outline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Lines {
+    /// Where a drawer meets what it slides over.
+    pub(crate) side: Option<Edge>,
+    /// Along its top.
+    pub(crate) top: bool,
+}
+
+impl Lines {
+    /// Whether one runs along the top: its own, or its side's.
+    fn along_top(self) -> bool {
+        self.top || self.side == Some(Edge::Top)
+    }
+}
+
+/// A panel with no outline but its `lines`. What's in it fills the rest.
+pub(crate) fn seamed_panel(skin: &Skin, lines: Lines, content: Element) -> Element {
     let edge = if skin.look.plain {
         Style::new()
     } else {
@@ -460,19 +475,19 @@ pub(crate) fn seamed_panel(skin: &Skin, side: Edge, content: Element) -> Element
                     edge: None,
                     ..Panel::new(skin, skin.shade())
                 },
-                side,
+                lines,
                 edge,
             }))
             .child(content),
     )
-    .layout(Seamed(side))
+    .layout(Seamed(lines))
 }
 
-/// The ground of a seamed panel, and its line.
+/// The ground of a seamed panel, and its lines.
 #[derive(Clone, PartialEq)]
 struct Seam {
     panel: Panel,
-    side: Edge,
+    lines: Lines,
     edge: Style,
 }
 
@@ -484,11 +499,15 @@ impl Draw for Seam {
             return;
         }
         let (right, bottom) = (area.width - 1, area.height - 1);
-        match self.side {
-            Edge::Left => (0..=bottom).for_each(|y| c.cell((0, y), "▏", self.edge)),
-            Edge::Right => (0..=bottom).for_each(|y| c.cell((right, y), "▕", self.edge)),
-            Edge::Top => (0..=right).for_each(|x| c.cell((x, 0), "▔", self.edge)),
-            Edge::Bottom => (0..=right).for_each(|x| c.cell((x, bottom), "▁", self.edge)),
+        match self.lines.side {
+            Some(Edge::Left) => (0..=bottom).for_each(|y| c.cell((0, y), "▏", self.edge)),
+            Some(Edge::Right) => (0..=bottom).for_each(|y| c.cell((right, y), "▕", self.edge)),
+            Some(Edge::Bottom) => (0..=right).for_each(|x| c.cell((x, bottom), "▁", self.edge)),
+            Some(Edge::Top) | None => {}
+        }
+        // Last, so it has the corners, as the outline's top has.
+        if self.lines.along_top() {
+            (0..=right).for_each(|x| c.cell((x, 0), "▔", self.edge));
         }
     }
 
@@ -498,9 +517,9 @@ impl Draw for Seam {
 }
 
 /// A seamed panel's place: the ground over it all, what's in it off the
-/// line.
+/// lines.
 #[derive(Clone, Copy, PartialEq)]
-struct Seamed(Edge);
+struct Seamed(Lines);
 
 impl Layout for Seamed {
     fn measure(&self, limits: Limits, _children: &mut Children<'_>) -> Size {
@@ -508,26 +527,20 @@ impl Layout for Seamed {
     }
 
     fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
-        let inside = match self.0 {
-            Edge::Left => Rect {
-                x: area.x.saturating_add(1).min(area.right()),
-                width: area.width.saturating_sub(1),
-                ..area
-            },
-            Edge::Right => Rect {
-                width: area.width.saturating_sub(1),
-                ..area
-            },
-            Edge::Top => Rect {
-                y: area.y.saturating_add(1).min(area.bottom()),
-                height: area.height.saturating_sub(1),
-                ..area
-            },
-            Edge::Bottom => Rect {
-                height: area.height.saturating_sub(1),
-                ..area
-            },
-        };
+        let mut inside = area;
+        match self.0.side {
+            Some(Edge::Left) => {
+                inside.x = area.x.saturating_add(1).min(area.right());
+                inside.width = area.width.saturating_sub(1);
+            }
+            Some(Edge::Right) => inside.width = area.width.saturating_sub(1),
+            Some(Edge::Bottom) => inside.height = area.height.saturating_sub(1),
+            Some(Edge::Top) | None => {}
+        }
+        if self.0.along_top() {
+            inside.y = area.y.saturating_add(1).min(area.bottom());
+            inside.height = inside.height.saturating_sub(1);
+        }
         out.push(area);
         out.extend((1..children.len()).map(|_| inside));
     }

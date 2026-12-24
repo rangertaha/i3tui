@@ -84,6 +84,29 @@ The box shows while the word after `:` is all that's typed; a space after it, or
 
 It hears its key through [`on_key_unhandled`](../kernel/events-and-focus.md#where-a-key-goes): only keys nothing on focus's way took reach it.
 
+## The mode
+
+`.mode_badge(true)` shows what keys mean now at the far left, by the [key mode](../kernel/keys.md#modes) of what has the focus. It changes by itself:
+
+| letter | mode | variant |
+|---|---|---|
+| `N` | normal | `Primary` |
+| `V` | visual | `Warning` |
+| `I` | input | `Success` |
+| `C` | command, while the footer's own line is open too | `Info` |
+| `R` | resize | `Danger` |
+
+```rust
+# use i3tui::components::Footer;
+# let _ =
+Footer::new()
+    .mode_badge(true)
+    .hint("q", "quit")
+# ;
+```
+
+An app with modes of its own gives the text and the colour with `.mode("REC", Variant::Danger)`, which wins when both are given.
+
 ## Narrow
 
 When the row is short the right gives way first, then the centre. The left always shows: its key hints drop from the last, each whole or not at all, then what's left is cut at the right edge.
@@ -109,6 +132,7 @@ A side given way gets no room, so Tab passes the links in it.
 | `.cut_corners(on)` | `bool` | `false` | its top right corner cut on a diagonal: `╲` on the top line, else `◣` |
 | `.border_top(on)` | `bool` | `false` | a thin line over the bar in the glow lifted toward white: the footer reaches one row up and underlines that row, text and all, so lay it over the last row of what's above and the bar stays one row |
 | `.mode(text, variant)` | `String`, `Variant` | none | the mode the app is in, `N` or `V` say, at the far left on the variant's colour; empty shows none |
+| `.mode_badge(on)` | `bool` | `false` | what keys mean now, at the far left: the [key mode's](../kernel/keys.md#modes) letter on a colour of its own, following the mode by itself; a mode given with `.mode` shows in its place |
 | `.placeholder(t)` | `impl Into<String>` | none | shown, muted, while the line is empty |
 | `.value(t)` | `impl Into<String>` | | what the line holds, set from outside |
 | `.open_on(key)` | `char` | `:` | a key that opens the line from anywhere; give several for several |
@@ -146,7 +170,7 @@ Open, the line edits as an [Input](../forms/input.md) does.
 
 ## Accessibility
 
-With `NO_COLOR` the bar has no ground and the parts keep their places; key hints keep their bold, and links their underline.
+With `NO_COLOR` the bar has no ground and the parts keep their places; the mode badge is its letter in bold; key hints keep their bold, and links their underline.
 
 ## Made from
 

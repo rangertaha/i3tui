@@ -21,8 +21,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use i3tui_components::{Footer, Link};
-use i3tui_kernel::{KeyCode, Text};
-use i3tui_theme::{Role, Theme};
+use i3tui_kernel::{Element, KeyCode, KeyMode, Mods, Text};
+use i3tui_theme::{Role, Theme, Variant};
 use ratatui_core::style::Modifier;
 
 /// The row `y` of the screen as drawn, trailing spaces kept.
@@ -445,4 +445,92 @@ fn border_top_underlines_the_row_above_the_bar() {
         );
         assert!(!bar.modifier.contains(Modifier::UNDERLINED), "{x}");
     }
+}
+
+/// The badge's cell with its letter, and the colour it's on.
+fn badge(t: &TestApp) -> (String, ratatui_core::style::Color) {
+    let cell = &t.buffer()[(2, 2)];
+    (cell.symbol().to_owned(), cell.bg)
+}
+
+/// The badge follows the key mode by itself, a colour for each.
+#[test]
+fn the_mode_badge_follows_the_key_mode() {
+    let theme = Theme::default();
+    let mut seen = Vec::new();
+    for (mode, letter, variant) in [
+        (KeyMode::Normal, "N", Variant::Primary),
+        (KeyMode::Visual, "V", Variant::Warning),
+        (KeyMode::Input, "I", Variant::Success),
+        (KeyMode::Command, "C", Variant::Info),
+        (KeyMode::Resize, "R", Variant::Danger),
+    ] {
+        let page = page().key_mode(mode);
+        let mut t = over(page, Footer::new().mode_badge(true), 40);
+        t.frame();
+        let shown = badge(&t);
+        assert_eq!(shown, (letter.to_owned(), theme.variant(variant)));
+        assert!(!seen.contains(&shown.1), "{letter} has another's colour");
+        seen.push(shown.1);
+    }
+    // The same footer, as resize mode comes and goes.
+    let mut t = over(page(), Footer::new().mode_badge(true), 40);
+    t.press_with(KeyCode::Char('r'), Mods::ALT);
+    t.frame();
+    assert_eq!(badge(&t).0, "R");
+    t.press(KeyCode::Esc);
+    t.frame();
+    assert_eq!(badge(&t).0, "N");
+}
+
+/// While its own line is open the mode is Command, not Input, and goes
+/// back as it closes.
+#[test]
+fn the_open_line_reads_as_command() {
+    let heard = Heard::default();
+    let mut t = over(page(), with_line(&heard).mode_badge(true), 40);
+    t.frame();
+    assert_eq!(badge(&t).0, "N");
+    t.press(KeyCode::Char(':'));
+    t.type_text("q");
+    t.frame();
+    assert_eq!(badge(&t).0, "C", "{}", row(&t, 2));
+    t.press(KeyCode::Esc);
+    t.frame();
+    assert_eq!(badge(&t).0, "N");
+}
+
+/// Off unless asked for, and a mode given wins over it.
+#[test]
+fn a_mode_given_wins_over_the_badge() {
+    let mut t = over(page(), Footer::new().left(Text::new("app")), 40);
+    t.frame();
+    assert!(row(&t, 2).starts_with(" app"), "{}", row(&t, 2));
+    let given = Footer::new().mode("REC", Variant::Danger).mode_badge(true);
+    let mut t = over(page(), given, 40);
+    t.frame();
+    assert_eq!(row(&t, 2).trim(), "REC");
+    // An empty one is none given.
+    let empty = Footer::new().mode("", Variant::Danger).mode_badge(true);
+    let mut t = over(page(), empty, 40);
+    t.frame();
+    assert_eq!(row(&t, 2).trim(), "N");
+}
+
+/// With no colour the badge is its letter, bold.
+#[test]
+fn without_colour_the_badge_is_bold() {
+    let look = i3tui_components::Look {
+        plain: true,
+        still: true,
+    };
+    let root: Element = i3tui_kernel::Provider::new(look)
+        .child(Footer::new().mode_badge(true))
+        .into();
+    let mut t = TestApp::new(root).size(20, 1);
+    t.frame();
+    let cell = &t.buffer()[(2, 0)];
+    assert_eq!(cell.symbol(), "N");
+    assert_eq!(cell.bg, ratatui_core::style::Color::Reset);
+    assert!(cell.modifier.contains(Modifier::BOLD));
 }
