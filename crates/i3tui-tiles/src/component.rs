@@ -828,6 +828,17 @@ pub trait Component<A: App = NoApp> {
         None
     }
 
+    /// What keys mean in it just now, for the mode shown on the bar, the
+    /// pane's corner and the status line while it has the focus: a table
+    /// in it choosing rows is `VISUAL`. Only shown: the keymap its keys
+    /// are read through is its mode's ([`PaneCtx::set_mode`]). `Normal`,
+    /// the default, shows nothing of its own. One that wraps a
+    /// [`crate::ComponentPane`] hands on
+    /// [`crate::ComponentPane::key_mode`].
+    fn shown_mode(&self) -> i3tui_kernel::KeyMode {
+        i3tui_kernel::KeyMode::Normal
+    }
+
     /// Whether it takes every key as it is pressed, in the mode it is in
     /// now (a terminal): i3tui then hands it each key that is not a `$mod`
     /// key ([`Component::key`]) before its own plain keys (`:`, Space,

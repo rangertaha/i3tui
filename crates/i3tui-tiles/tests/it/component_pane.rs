@@ -669,3 +669,69 @@ fn a_url_asked_for_in_a_pane_comes_out_as_tiling_s_browse() {
             .all(|e| !matches!(e, i3tui_tiles::Effect::Browse(_)))
     );
 }
+
+/// A box whose keys mean what the key pressed last says: `v` chooses,
+/// `t` types, `c` a command, `x` as ever.
+fn moody(cx: &mut Cx, _: &()) -> Element {
+    use i3tui_kernel::{KeyCode, KeyMode};
+    let mode = cx.use_state(|| KeyMode::Normal);
+    Element::from(Text::new("moody"))
+        .focusable(true)
+        .key_mode(Some(mode.get()).filter(|mode| *mode != KeyMode::Normal))
+        .on_key(move |key: &i3tui_kernel::KeyEvent| {
+            mode.set(match key.code {
+                KeyCode::Char('v') => KeyMode::Visual,
+                KeyCode::Char('t') => KeyMode::Input,
+                KeyCode::Char('c') => KeyMode::Command,
+                KeyCode::Char('x') => KeyMode::Normal,
+                _ => return Handled::No,
+            });
+            Handled::Yes
+        })
+}
+
+fn tell(m: &mut Manager, command: &str) {
+    if let Err(err) = m.command(command) {
+        panic!("{command}: {err:?}");
+    }
+}
+
+/// The bar's mode follows the tree in the focused pane, and it's only
+/// shown: the keys still go to the tree, and tiling's own mode stays.
+#[test]
+fn the_mode_shown_follows_the_focused_pane_s_tree() {
+    let mut m = hosting(|| ComponentPane::new("moody", component(moody, ())).focus_first());
+    let _ = screen(&mut m, 60, 12);
+    assert_eq!(m.chip(), "COMMAND");
+    press(&mut m, "i");
+    let typing = m.mode().to_owned();
+    assert_eq!(m.chip(), "INPUT", "tiling's own, the tree in Normal");
+    for (key, chip) in [
+        ("v", "VISUAL"),
+        ("t", "INPUT"),
+        ("c", "COMMAND"),
+        ("v", "VISUAL"),
+    ] {
+        press(&mut m, key);
+        let drawn = screen(&mut m, 60, 12);
+        assert_eq!(m.chip(), chip, "{key}");
+        assert!(drawn.contains(chip), "{chip} is drawn:\n{drawn}");
+        assert_eq!(m.mode(), typing, "{key}: tiling's mode stays");
+    }
+    // Under tiling's VISUAL it isn't said twice, and in RESIZE tiling
+    // has the keys, so it says that.
+    tell(&mut m, "mode visual");
+    assert_eq!(m.chip(), "VISUAL");
+    tell(&mut m, "mode resize");
+    assert_eq!(m.chip(), "RESIZE");
+    tell(&mut m, "mode input");
+    press(&mut m, "x");
+    let _ = screen(&mut m, 60, 12);
+    assert_eq!(m.chip(), "INPUT");
+    // Another pane, its tree as ever, has its own.
+    press(&mut m, "v");
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "$mod+Return");
+    let _ = screen(&mut m, 60, 12);
+    assert_ne!(m.chip(), "VISUAL");
+}

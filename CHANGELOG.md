@@ -103,6 +103,7 @@
 
 ### Changes
 
+- Tiling: the mode on the bar, the pane's corner and the status line follows the tree in the focused pane: `VISUAL` while its table chooses rows, `INPUT` while a field in it takes text. It's shown only, so the same keys go to the same places. `Component::shown_mode` says it for a pane of your own, and `ComponentPane::key_mode` reads it.
 - StreamTable takes the keys every component is getting: `z z`, `z t` and `z b` scroll the cursor's row to the middle, the top and the bottom, `y y` copies it as `Ctrl-c` does, and `*` shows only the rows with the same value as the cell under the cursor. `z` and `y` are now taken in every StreamTable, and wait for a second key. A count typed before a `z` no longer goes to the next move.
 - Runtime: an app that quits, or a config that drops a unit, just as that unit's program starts now waits for it to end, and `stop_all` waits longer for one that ignores TERM. Either could leave it running.
 - DataTable: a table over a live source that showed no rows never showed the first ones to come, and one shown just as its rows came could miss them until the next change. Both follow the source now.

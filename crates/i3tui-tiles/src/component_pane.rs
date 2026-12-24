@@ -210,6 +210,13 @@ impl ComponentPane {
         self.view
     }
 
+    /// What keys mean in its tree now: `Visual` while a table in it
+    /// chooses rows, `Input` while a field takes text.
+    #[must_use]
+    pub fn key_mode(&self) -> i3tui_kernel::KeyMode {
+        self.kernel.borrow().key_mode(self.view)
+    }
+
     /// Runs `f` on its kernel, its clock set to now first.
     pub fn with_kernel<R>(&self, f: impl FnOnce(&mut Kernel) -> R) -> R {
         let mut kernel = self.kernel.borrow_mut();
@@ -358,6 +365,10 @@ impl<A: App> Component<A> for ComponentPane {
             .borrow()
             .cursor(self.view)
             .map_or(CursorShape::Bar, |at| at.shape)
+    }
+
+    fn shown_mode(&self) -> i3tui_kernel::KeyMode {
+        self.key_mode()
     }
 
     fn raw_keys(&self) -> bool {

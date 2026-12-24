@@ -942,8 +942,9 @@ impl<A: App> Manager<A> {
 
     /// What the bar's chip says: the mode that is on (`COMMAND`, `INPUT`,
     /// `VISUAL`, a config's own), the focused pane's under it when that
-    /// is not its first (`VISUAL › SCROLL`), `PREFIX`, or what an overlay
-    /// taking the keys says.
+    /// is not its first (`VISUAL › SCROLL`), else what the focused pane's
+    /// component says keys mean in it ([`Component::shown_mode`]),
+    /// `PREFIX`, or what an overlay taking the keys says.
     #[must_use]
     pub fn chip(&self) -> String {
         let overlay = self.overlay.as_ref().map(|overlay| overlay.chip());
@@ -952,8 +953,23 @@ impl<A: App> Manager<A> {
             .focused()
             .and_then(|id| self.pane_mode(id))
             .filter(|(_, _, default)| !default)
-            .map(|(word, ..)| word);
+            .map(|(word, ..)| word)
+            .or_else(|| self.component_mode());
         bar::chip(&self.mode, self.prefix_pending, overlay, pane.as_deref())
+    }
+
+    /// What the focused pane's component says keys mean in it, when that's
+    /// not `Normal`. None while tiling's own mode takes the keys, RESIZE
+    /// or a config's, and none where it would only say VISUAL twice.
+    fn component_mode(&self) -> Option<String> {
+        use crate::config::{DEFAULT_MODE, INPUT_MODE, VISUAL_MODE};
+        if ![DEFAULT_MODE, INPUT_MODE, VISUAL_MODE].contains(&self.mode.as_str()) {
+            return None;
+        }
+        let pane = self.panes.get(&self.tree.focused()?)?;
+        let mode = pane.instance.shown_mode();
+        let same = mode == i3tui_kernel::KeyMode::Visual && self.mode == VISUAL_MODE;
+        (mode != i3tui_kernel::KeyMode::Normal && !same).then(|| mode.name().to_uppercase())
     }
 
     /// How many times a pane kept its cells rather than drawing: the

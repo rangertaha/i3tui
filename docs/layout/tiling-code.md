@@ -58,6 +58,7 @@ says only what it has:
 | `render` | draws into the pane's inside (required) |
 | `keymaps`, `act` | its modes and their keys, and what each action does |
 | `click`, `select`, `released`, `scroll`, `mouse` | the mouse: a click, a selection, the wheel, or every mouse event for a program that reads them |
+| `shown_mode` | what keys mean in it just now (`Visual`, `Input`, `Command`), shown as the mode on the bar, the pane's corner and the status line. It changes no keymap. A pane that wraps a `ComponentPane` hands on its `key_mode()` |
 | `raw_keys`, `key`, `paste`, `takes_paste` | keys and pastes taken whole, as a terminal takes them |
 | `commands`, `complete`, `run` | its own commands for the command line, with completions |
 | `status`, `position`, `hints`, `legend` | what its status line, help and the leader show of it |
