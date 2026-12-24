@@ -60,6 +60,7 @@ pub mod testing;
 mod tree;
 mod view;
 mod virtual_list;
+mod walk;
 mod wrappers;
 
 pub use browser::Browser;

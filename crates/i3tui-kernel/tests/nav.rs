@@ -76,6 +76,123 @@ fn alt_and_the_arrow_keys_move_by_where_things_are() {
     assert_eq!(go(&mut t, KeyCode::Char('j'), Mods::NONE), "d");
 }
 
+/// Side by side, each as wide as the next.
+struct Across;
+
+impl Layout for Across {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let n = u16::try_from(children.len().max(1)).unwrap_or(1);
+        let w = area.width / n;
+        out.extend((0..n).map(|i| Rect::new(area.x + i * w, area.y, w, area.height)));
+    }
+}
+
+/// One over the other, each as tall as the next.
+struct Over;
+
+impl Layout for Over {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+        let n = u16::try_from(children.len().max(1)).unwrap_or(1);
+        let h = area.height / n;
+        out.extend((0..n).map(|i| Rect::new(area.x, area.y + i * h, area.width, h)));
+    }
+}
+
+fn split(layout: impl Layout, children: impl IntoIterator<Item = Element>) -> Element {
+    let stack = children.into_iter().fold(Stack::new(), Stack::child);
+    Element::from(stack).layout(layout)
+}
+
+/// `root` with the focus on its first stop, and what `keys` go through.
+fn walk(root: Element, keys: &str) -> Vec<String> {
+    let mut t = TestApp::new(root).size(40, 12);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.frame();
+    keys.chars()
+        .map(|c| {
+            t.press(KeyCode::Char(c));
+            t.frame();
+            at(&t)
+        })
+        .collect()
+}
+
+/// `h j k l` that nothing takes walk the tree as in i3: into a column
+/// where the focus last was in it, whatever is level with where it was.
+#[test]
+fn hjkl_go_back_into_a_container_where_the_focus_last_was() {
+    let root = || {
+        split(
+            Across,
+            [
+                split(Over, ["a", "b", "c"].map(cell)),
+                split(Over, ["x", "y", "z"].map(cell)),
+            ],
+        )
+    };
+    // Never in there: what's level. Then where it was last.
+    assert_eq!(walk(root(), "jl"), ["b", "y"]);
+    assert_eq!(walk(root(), "ljjhjl"), ["x", "y", "z", "a", "b", "z"]);
+    // The outer edge: it stays.
+    assert_eq!(walk(root(), "khjjj"), ["a", "a", "b", "c", "c"]);
+}
+
+/// Of what's side by side along the move, the nearest is entered, however
+/// lately the focus was further in.
+#[test]
+fn a_move_enters_at_the_near_edge() {
+    let root = split(Across, [cell("a"), split(Across, ["x", "y"].map(cell))]);
+    assert_eq!(walk(root, "llhhl"), ["x", "y", "x", "a", "x"]);
+}
+
+/// Out of a container in a container, to what's beside the outer one.
+#[test]
+fn a_move_goes_up_as_far_as_it_must() {
+    let inner = split(Over, [split(Across, ["a", "b"].map(cell)), cell("c")]);
+    let root = split(Over, [split(Across, [inner, cell("side")]), cell("foot")]);
+    assert_eq!(
+        walk(root, "lljhjkkh"),
+        ["b", "side", "foot", "foot", "foot", "side", "side", "b"]
+    );
+}
+
+/// A row of tabs over its pane: down goes in, up goes to what's above,
+/// and up from the pane comes back to the row.
+#[test]
+fn from_a_row_of_tabs_down_goes_in_and_up_goes_above() {
+    let pane = split(Over, ["one", "two"].map(cell));
+    let tabs = split(Over, [cell("row"), pane]);
+    let root = split(Over, [cell("above"), tabs, cell("below")]);
+    assert_eq!(
+        walk(root, "jjjjkkkk"),
+        ["row", "one", "two", "below", "two", "one", "row", "above"]
+    );
+}
+
+/// The keys are a component's while it takes them, and typing is typing.
+#[test]
+fn hjkl_stay_where_they_mean_something() {
+    let field = Element::from(Text::new("field"))
+        .focusable(true)
+        .typing(true)
+        .key("field");
+    assert_eq!(
+        walk(split(Across, [field, cell("b")]), "lj"),
+        ["field", "field"]
+    );
+    let choosing = cell("rows").key_mode(KeyMode::Visual);
+    assert_eq!(walk(split(Across, [choosing, cell("b")]), "l"), ["rows"]);
+}
+
 #[test]
 fn a_container_that_takes_the_key_comes_first() {
     let took = Rc::new(Cell::new(false));

@@ -1233,7 +1233,8 @@ impl Kernel {
             }
         }
         self.remember_in_scopes(view);
-        if node.is_some() {
+        if let Some(node) = node {
+            self.note_recent(view, node);
             self.note_jump(view, was);
         }
         let new = &self.views[view].focus.trail;

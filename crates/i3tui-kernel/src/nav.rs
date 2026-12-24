@@ -6,8 +6,8 @@
 //! module's keymap (the tiling module's), took the key, so a table's own
 //! `h` or a field's typing always come first:
 //!
-//! - `Alt-h/j/k/l` (or the arrows), and `Ctrl-w h/j/k/l`: the focus to
-//!   what's next to it that way on screen.
+//! - `h/j/k/l` or the arrows, alone or with Alt, and `Ctrl-w h/j/k/l`:
+//!   the focus that way through the tree, as i3 does, see `walk.rs`.
 //! - `Alt-a`, `Alt-Shift-a`: the focus up to the container it's in, or
 //!   down to what's inside, where it last was there.
 //! - `Ctrl-o`, `Ctrl-i`: back and on through where the focus has been.
@@ -22,8 +22,6 @@
 //! See docs/kernel/keys.md.
 
 use std::any::TypeId;
-
-use ratatui_core::layout::Rect;
 
 use crate::Kernel;
 use crate::event::{Handled, KeyCode, KeyEvent, Mods};
@@ -111,6 +109,9 @@ impl Dir {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Resize(pub Dir);
 
+/// The most containers remembered as having had the focus.
+const RECENT: usize = 256;
+
 /// The most places the jump list keeps.
 const JUMPS: usize = 100;
 
@@ -127,11 +128,14 @@ pub(crate) struct Nav {
     /// The container `Alt-a` went up to and what it came up from, where
     /// `Alt-Shift-a` goes back down to.
     came_up: Option<(NodeId, NodeId)>,
+    /// What had the focus, each once, the latest last: where a move into
+    /// a container goes back to.
+    pub(crate) recent: Vec<NodeId>,
 }
 
 impl Kernel {
     /// Whether the kernel's own keys for moving round the tree are on:
-    /// `Alt-h/j/k/l`, `Ctrl-w`, `Alt-a`, `Alt-r`, `Ctrl-o`, counts, `gt`,
+    /// `h/j/k/l` alone and with Alt, `Ctrl-w`, `Alt-a`, `Alt-r`, `Ctrl-o`, counts, `gt`,
     /// `gT`, `[`, `]`, `.`, `m` and `'`. On by default. A host that has
     /// its own use for the keys no component took turns them off; moving
     /// from code still works. Off, a count, `g`, `Ctrl-w` or resize mode
@@ -180,43 +184,6 @@ impl Kernel {
     #[must_use]
     pub fn pending_count(&self, view: ViewId) -> u32 {
         self.views.get(view).map_or(0, |v| v.nav.count)
-    }
-
-    /// Moves the focus in `view` to what takes it next to the focus that
-    /// way on screen: the nearest that lines up with it, else the nearest.
-    /// Whether it moved.
-    pub fn focus_toward(&mut self, view: ViewId, dir: Dir) -> bool {
-        let Some(root) = self.views.get(view).map(|v| v.root) else {
-            return false;
-        };
-        let trail = self.views[view].focus.trail.clone();
-        let from = trail
-            .first()
-            .and_then(|id| self.tree.get(*id))
-            .map(|node| node.rect)
-            .filter(|rect| !rect.is_empty());
-        let Some(from) = from else {
-            return false;
-        };
-        let modal = self.top_modal(view);
-        let best = self
-            .tree
-            .nodes()
-            .filter(|(id, node)| node.focusable && !node.rect.is_empty() && !trail.contains(id))
-            .filter(|(id, _)| self.tree.can_focus(root, *id) && self.tree.shown_in(root, *id))
-            .filter_map(|(id, node)| {
-                let up = self.tree.trail(Some(root), id);
-                // Not what's inside the focus, and not behind a modal.
-                if trail.first().is_some_and(|f| up.contains(f))
-                    || modal.is_some_and(|m| !up.contains(&m))
-                {
-                    return None;
-                }
-                Some((score(from, node.rect, dir)?, id))
-            })
-            .min_by_key(|(score, _)| *score)
-            .map(|(_, id)| id);
-        self.land(view, best)
     }
 
     /// Moves the focus in `view` up to the nearest container round it
@@ -311,12 +278,26 @@ impl Kernel {
         }
     }
 
-    fn land(&mut self, view: ViewId, to: Option<NodeId>) -> bool {
+    pub(crate) fn land(&mut self, view: ViewId, to: Option<NodeId>) -> bool {
         let Some(to) = to else {
             return false;
         };
         self.set_focus(view, Some(to), true);
         true
+    }
+
+    /// Notes that `node` has the focus in `view` now, for a move back into
+    /// what it's in.
+    pub(crate) fn note_recent(&mut self, view: ViewId, node: NodeId) {
+        let Some(v) = self.views.get_mut(view) else {
+            return;
+        };
+        let recent = &mut v.nav.recent;
+        recent.retain(|id| *id != node);
+        recent.push(node);
+        if recent.len() > RECENT {
+            recent.remove(0);
+        }
     }
 
     /// Notes that the person moved the focus in `view` from `was`, for the
@@ -395,6 +376,7 @@ impl Kernel {
         if !self.tree_keys {
             return Handled::No;
         }
+        let mode = self.key_mode(view);
         let Some(v) = self.views.get_mut(view) else {
             return Handled::No;
         };
@@ -450,6 +432,11 @@ impl Kernel {
                 };
                 let _ = self.focus_toward(view, dir);
             }
+            // Nothing has a use for it here: at a list's last row, say, or
+            // on a row of tabs. Elsewhere than Normal mode it's no move.
+            code if none
+                && mode == KeyMode::Normal
+                && Dir::of(code).is_some_and(|dir| self.focus_toward(view, dir)) => {}
             _ => return self.repeat_key(view, key),
         }
         Handled::Yes
@@ -481,42 +468,4 @@ impl Kernel {
             }
         }
     }
-}
-
-/// How good a move from `from` to `to` that way is, lower is better;
-/// none when `to` isn't that way at all. What lines up with `from` comes
-/// before what doesn't, then the nearer, then the more in line.
-fn score(from: Rect, to: Rect, dir: Dir) -> Option<(bool, i32, i32)> {
-    let (fx0, fx1, fy0, fy1) = edges(from);
-    let (tx0, tx1, ty0, ty1) = edges(to);
-    // Doubled centres, so they stay whole.
-    let (fcx, fcy, tcx, tcy) = (fx0 + fx1, fy0 + fy1, tx0 + tx1, ty0 + ty1);
-    let (gap, that_way) = match dir {
-        Dir::Right => (tx0 - fx1, tcx > fcx && tx0 > fx0),
-        Dir::Left => (fx0 - tx1, tcx < fcx && tx1 < fx1),
-        Dir::Down => (ty0 - fy1, tcy > fcy && ty0 > fy0),
-        Dir::Up => (fy0 - ty1, tcy < fcy && ty1 < fy1),
-    };
-    if !that_way {
-        return None;
-    }
-    let (across, off) = match dir {
-        Dir::Left | Dir::Right => (apart(fy0, fy1, ty0, ty1), (tcy - fcy).abs()),
-        Dir::Up | Dir::Down => (apart(fx0, fx1, tx0, tx1), (tcx - fcx).abs()),
-    };
-    Some((across > 0, gap.max(0) + across, off))
-}
-
-fn edges(r: Rect) -> (i32, i32, i32, i32) {
-    (
-        i32::from(r.left()),
-        i32::from(r.right()),
-        i32::from(r.top()),
-        i32::from(r.bottom()),
-    )
-}
-
-/// How far apart two spans are, `0` when they overlap.
-fn apart(a0: i32, a1: i32, b0: i32, b1: i32) -> i32 {
-    (b0 - a1).max(a0 - b1).max(0)
 }
