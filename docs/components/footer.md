@@ -106,6 +106,7 @@ A side given way gets no room, so Tab passes the links in it.
 | `.hint(key, does)` | `(impl Into<String>, impl Into<String>)` | | a key and what it does, after the left's content |
 | `.small(t)` | `impl Into<String>` | none | a muted line under the bar, centred: a copyright, a version |
 | `.variant(v)` | `Variant` | none | `Light` or `Dark`, the bar's ground |
+| `.cut_corners(on)` | `bool` | `false` | its top right and bottom left corners cut on a diagonal, `◣` and `◥` |
 | `.placeholder(t)` | `impl Into<String>` | none | shown, muted, while the line is empty |
 | `.value(t)` | `impl Into<String>` | | what the line holds, set from outside |
 | `.open_on(key)` | `char` | `:` | a key that opens the line from anywhere; give several for several |

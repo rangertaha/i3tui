@@ -639,3 +639,23 @@ fn a_seam_draws_a_line_where_it_meets_the_content() {
     assert_eq!(first.chars().position(|c| c == 'b'), Some(21), "{screen}");
     assert!(!screen.contains(['▔', '▁', '▕']), "{screen}");
 }
+
+/// Cut corners: the top and bottom of its inner side trimmed by one
+/// diagonal cell each.
+#[test]
+fn cut_corners_trim_the_inner_side_on_a_diagonal() {
+    let drawer = Drawer::new(Text::new("panel"))
+        .over(Text::new("content"))
+        .share(50)
+        .cut_corners(true)
+        .open(true);
+    let mut t = app(drawer, 40, 10);
+    t.advance(Duration::from_secs(1));
+    t.frame();
+    let buf = t.buffer();
+    let x = (0..40u16)
+        .find(|&x| buf[(x, 0)].symbol() == "╱")
+        .unwrap_or_else(|| panic!("no diagonal on row 0:\n{}", t.screen()));
+    assert_eq!(buf[(x, 9)].symbol(), "╲", "{}", t.screen());
+    assert_ne!(buf[(x, 1)].symbol(), "╱", "{}", t.screen());
+}

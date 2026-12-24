@@ -33,6 +33,7 @@ struct Props {
     bare: bool,
     outline: bool,
     seam: bool,
+    cut: bool,
     dim: Option<u16>,
     refocus: u64,
     on_close: Option<Callback<CloseReason>>,
@@ -60,6 +61,7 @@ impl Drawer {
                 bare: false,
                 outline: true,
                 seam: false,
+                cut: false,
                 dim: None,
                 refocus: 0,
                 on_close: None,
@@ -156,6 +158,15 @@ impl Drawer {
     #[must_use]
     pub const fn seam(mut self, seam: bool) -> Self {
         self.props.seam = seam;
+        self
+    }
+
+    /// Trims the two corners on the side it meets the content with a
+    /// diagonal three cells each way: the top and bottom left of one that
+    /// slides in from the right. Off unless set.
+    #[must_use]
+    pub const fn cut_corners(mut self, cut: bool) -> Self {
+        self.props.cut = cut;
         self
     }
 
@@ -274,6 +285,70 @@ mod imp {
     /// `framed` on its panel: none when bare, its outline, a seam on the
     /// side it meets the content, or flat.
     fn edged(p: &Props, skin: &Skin, framed: Element) -> Element {
+        let edged = plain_edged(p, skin, framed);
+        // Its inner side's corners trimmed, when asked and it's tall
+        // and wide enough; only a drawer from the left or right has one.
+        let inner = match p.edge {
+            Edge::Right => Some(false),
+            Edge::Left => Some(true),
+            Edge::Top | Edge::Bottom => None,
+        };
+        match inner {
+            Some(right) if p.cut => {
+                Element::from(Stack::new().child(edged).child(i3tui_kernel::leaf(Corners {
+                    right,
+                    line: skin.ink(skin.glow()),
+                })))
+            }
+            _ => edged,
+        }
+    }
+
+    /// Two corners of one side cut on a diagonal 3 cells across: the
+    /// cells past it cleared, the diagonal drawn in the outline's colour.
+    #[derive(Clone, PartialEq)]
+    struct Corners {
+        /// The right side's corners, else the left's.
+        right: bool,
+        line: ratatui_core::style::Style,
+    }
+
+    /// How many cells across and down a cut corner takes.
+    const CUT: u16 = 1;
+
+    impl i3tui_kernel::Draw for Corners {
+        fn draw(&self, c: &mut i3tui_kernel::Canvas<'_>, _: &i3tui_kernel::DrawCx) {
+            let area = c.area();
+            if area.width < CUT * 2 || area.height < CUT * 2 {
+                return;
+            }
+            let clear = ratatui_core::style::Style::reset();
+            for d in 0..CUT {
+                for e in 0..CUT - d {
+                    // `d` in from the side, `e` in from the top or bottom:
+                    // on the diagonal when they make CUT - 1.
+                    let x = if self.right { area.width - 1 - d } else { d };
+                    let on = d + e == CUT - 1;
+                    let (top, bottom) = (e, area.height - 1 - e);
+                    let (up, down) = if self.right {
+                        ("╲", "╱")
+                    } else {
+                        ("╱", "╲")
+                    };
+                    if on {
+                        c.cell((x, top), up, self.line);
+                        c.cell((x, bottom), down, self.line);
+                    } else {
+                        c.cell((x, top), " ", clear);
+                        c.cell((x, bottom), " ", clear);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `framed` on its panel, as `edged` puts it, before any corner's cut.
+    fn plain_edged(p: &Props, skin: &Skin, framed: Element) -> Element {
         if p.bare {
             framed
         } else if p.outline {

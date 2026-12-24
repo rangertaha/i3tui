@@ -201,11 +201,20 @@ pub(crate) struct Filter {
     pub(crate) path: Vec<String>,
     pub(crate) value: Option<Value>,
     pub(crate) any_of: Vec<Value>,
+    /// With it, those whose field is from the one to the other, both in:
+    /// times as times, numbers as numbers, else as text.
+    pub(crate) between: Option<(Value, Value)>,
 }
 
 impl Filter {
     fn keeps(&self, row: &Row) -> bool {
         let here = value_at(row, &self.path).filter(|v| !v.is_null());
+        if let Some((from, to)) = &self.between {
+            return here.is_some_and(|v| {
+                order(from, v).is_some_and(std::cmp::Ordering::is_le)
+                    && order(v, to).is_some_and(std::cmp::Ordering::is_le)
+            });
+        }
         if !self.any_of.is_empty() {
             return here.is_some_and(|v| self.any_of.contains(v));
         }
@@ -218,10 +227,35 @@ impl Filter {
     /// What the header says of it: `author.desk = Rates`.
     pub(crate) fn text(&self) -> String {
         let name = self.path.join(".");
+        if let Some((from, to)) = &self.between {
+            return format!(
+                "{name} {} – {}",
+                field_text(Some(from), "—"),
+                field_text(Some(to), "—")
+            );
+        }
         match &self.value {
             Some(value) => format!("{name} = {}", field_text(Some(value), "—")),
             None => format!("has {name}"),
         }
+    }
+}
+
+/// How `a` stands to `b`: as times when both read as RFC 3339, as numbers
+/// when both are, else as text. None when they can't be put in order.
+fn order(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
+    match (a, b) {
+        (Value::Number(_), Value::Number(_)) => {
+            Some(i3tui_rows::number_of(a)?.cmp(&i3tui_rows::number_of(b)?))
+        }
+        (Value::String(x), Value::String(y)) => {
+            let time = |t: &str| chrono::DateTime::parse_from_rfc3339(t).ok();
+            match (time(x), time(y)) {
+                (Some(x), Some(y)) => Some(x.cmp(&y)),
+                _ => Some(x.cmp(y)),
+            }
+        }
+        _ => None,
     }
 }
 
@@ -399,6 +433,11 @@ pub(crate) trait Host: Sized + 'static {
 
     /// What a built in field action does to the view.
     fn field_view(_kept: &mut Kept<Self>, _does: &Does, _path: &[String], _value: &Value) {}
+
+    /// The column the cursor's in, by key, for a host that has one.
+    fn cursor_column(&self) -> Option<String> {
+        None
+    }
 }
 
 /// What the handlers share.
@@ -476,6 +515,8 @@ impl<H: Host> Ctl<H> {
             ListEvent {
                 event: "pick".to_owned(),
                 row: Some(row.key.clone()),
+                // The column the cursor's in, so a pick can mean the cell.
+                path: kept.own.cursor_column().into_iter().collect(),
                 context: row.context.clone(),
                 cells: Some(cells_of(row)),
                 ..ListEvent::default()
@@ -1306,11 +1347,13 @@ pub(crate) fn use_rows<H: Host>(
     let focus = cx.use_focus();
     let now = cx.now();
     let (desktop, heard) = use_channel(cx);
+    let clipboard = cx.use_context::<i3tui_kernel::Clipboard>();
     {
         let mut sinks = sinks.borrow_mut();
         sinks.on_pick = wiring.on_pick.cloned();
         sinks.on_event = wiring.on_event.cloned();
         sinks.source = source;
+        sinks.clipboard = clipboard;
         let mut st = kept.borrow_mut();
         if st.writer.as_ref() != wiring.events_to {
             st.writer = wiring.events_to.cloned();

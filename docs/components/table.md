@@ -676,13 +676,16 @@ control.send(json!({"inputs": [{"name": "quotes.py", "detail": "pid 4120", "live
 | `{"hide": "price"}` | hides the column, or shows it again, with a `columns` event |
 | `{"menu": "alerts"}` | opens the menu on that tab: `columns`, `sort`, `alerts` or `sources` |
 | `{"go": context}` | the cursor to the row with that FDC3 context |
+| `{"between": {"field", "from", "to"}}` | only the rows whose field is from one to the other, both in: RFC 3339 times as times, numbers as numbers, else as text. `{"between": null}`, or `Esc`, shows them all again |
 | `{"view": {"order", "hidden", "sort"}}` | a view put back, as the `columns` and `sort` events gave it |
 | `{"notes": [["Feed", "imux stream -p 3 feed"]]}` | lines at the top of the Sources tab |
 | `{"inputs": [{"name", "detail", "live"}]}` | the programs feeding it, on the Sources tab, `●` before a live one |
 
 A column the table doesn't have is passed over. `Enter` on an input sends a `source` event with the input's place as `value`, and `e` sends the same with `state` `edit`, so the host can show that program or open its script.
 
-A pick and an action on a row carry the row's `cells` too, and an action its `name` and the `intent` it raised.
+A pick and an action on a row carry the row's `cells` too, and an action its `name` and the `intent` it raised. A pick's `path` holds the key of the column the cursor was in, so `Enter` can mean the cell as well as the row.
+
+`Ctrl+c` puts what it copies on the app's clipboard as well as sending the `copy` event.
 
 ## Variants
 

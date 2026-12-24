@@ -567,6 +567,7 @@ mod imp {
                     .filter(|l| levels.shows(**l))
                     .map(|l| json!(l.name()))
                     .collect(),
+                between: None,
             });
             st.sort_model(model, false);
             let touched = model.take_touched();

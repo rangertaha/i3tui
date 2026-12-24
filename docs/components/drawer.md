@@ -49,6 +49,7 @@ It covers its share of its own area, not the screen: put it where the content it
 | `.bare(on)` | `bool` | `false` | no frame nor title: what's in it draws its own |
 | `.outline(on)` | `bool` | `true` | off: no outline and no space inside it, so what's in it fills the panel to its edge |
 | `.seam(on)` | `bool` | `false` | without the outline, a line all the same where it meets the content: down the left of a drawer on the right, along the top of one at the bottom |
+| `.cut_corners(on)` | `bool` | `false` | a drawer on the left or right: the top and bottom corners of its inner side cut by a one-cell diagonal, `╱` and `╲` |
 | `.dim(share)` | `Option<u16>` | `None` | open but not in use: slides to `share` percent, draws dimmed and leaves the content its clicks, as an nvim window you moved away from |
 | `.refocus(n)` | `u64` | `0` | each time it changes, the open drawer takes the focus back |
 | `.open(b)` | `bool` | `false` | slid in or not |

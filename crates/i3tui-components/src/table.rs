@@ -1749,6 +1749,10 @@ mod imp {
     }
 
     impl Host for Own {
+        fn cursor_column(&self) -> Option<String> {
+            self.col.clone()
+        }
+
         const TABS: &'static [Tab] = &[Tab::Columns, Tab::Sort, Tab::Alerts, Tab::Sources];
 
         fn order<'a>(

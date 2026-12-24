@@ -1437,6 +1437,24 @@ fn a_grouped_table_copies_in_the_order_shown() {
     );
 }
 
+/// Ctrl+c in a table puts the text on the app's clipboard itself, not
+/// only out as an event the app has to copy.
+#[test]
+fn a_tables_copy_reaches_the_clipboard() {
+    use i3tui_kernel::{KeyCode, Mods};
+    let clipboard = i3tui_kernel::Clipboard::new();
+    let page: i3tui_kernel::Element = i3tui_kernel::Provider::new(clipboard.clone())
+        .child(grouped_table())
+        .into();
+    let mut t = app(page, 40, 16);
+    t.click(5, 3);
+    t.press(KeyCode::Char('G'));
+    t.press_with(KeyCode::Char('c'), Mods::CTRL);
+    let text = clipboard.take().unwrap_or_default();
+    assert!(text.contains('S'), "copied: {text:?}\n{}", t.screen());
+    assert!(text.contains('\t') || text.lines().count() >= 2, "{text:?}");
+}
+
 /// A card moved down while a search hides some cards goes below the next
 /// card shown, not to a place among the hidden ones where it doesn't
 /// move at all.

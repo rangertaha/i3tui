@@ -700,3 +700,52 @@ fn a_tables_vim_motions_reach_the_edges_of_the_view() {
     t.frame();
     assert!(t.screen().contains("1/40"), "{}", t.screen());
 }
+
+/// A range sent keeps only the rows from one value to the other, both
+/// in; null shows them all again.
+#[test]
+fn a_range_sent_keeps_the_rows_between() {
+    let control = i3tui_components::TableControl::new();
+    let mut t = controlled(&control);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    control.send(json!({"between": {"field": "name", "from": "b", "to": "c"}}));
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("berry"), "{screen}");
+    assert!(
+        !screen.contains("apple") && !screen.contains("cherry"),
+        "{screen}"
+    );
+    control.send(json!({"between": null}));
+    t.frame();
+    assert_eq!(names_in_order(&t, &NAMES), ["apple", "berry", "cherry"]);
+}
+
+/// A pick tells the column the cursor's in, so Enter can mean the cell.
+#[test]
+fn a_pick_tells_the_cursors_column() {
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<serde_json::Value>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let table = StreamTable::new([
+        i3tui_components::Column::new("Name"),
+        i3tui_components::Column::new("Price"),
+    ])
+    .rows(NAMES.map(|name| json!({"key": name, "name": name, "price": 1})))
+    .autofocus(true)
+    .on_event(move |e| {
+        seen.borrow_mut()
+            .push(serde_json::to_value(e).unwrap_or_default());
+    });
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    t.press(i3tui_kernel::KeyCode::Char('l'));
+    t.press(i3tui_kernel::KeyCode::Enter);
+    t.frame();
+    let events = events.borrow();
+    let pick = events.iter().rev().find(|e| e["event"] == "pick");
+    assert_eq!(
+        pick.map(|e| e["path"].clone()),
+        Some(json!(["price"])),
+        "{events:?}"
+    );
+}

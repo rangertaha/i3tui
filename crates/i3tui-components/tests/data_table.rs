@@ -1104,6 +1104,7 @@ fn a_layout_given_back_shows_the_table_as_it_was() {
         order: vec!["n".into(), "name".into()],
         sort: Some("n".into()),
         descending: true,
+        narrowed: false,
     };
     let mut t = app(DataTable::new(columns(), numbers(3)).layout(layout), 40, 6);
     assert!(frames_until(&mut t, "row 2"), "{}", t.screen());
@@ -1187,4 +1188,28 @@ fn a_table_reports_its_fetches_and_rows_as_metrics() {
     assert!(m.histograms["fetch"].count >= 1);
     assert!((m.gauges["rows_total"] - 50.0).abs() < f64::EPSILON);
     assert!(m.spans["rows"].count >= 1);
+}
+
+/// The filter row: `f`, letters into the cursor's column's box, shown
+/// as typed; Enter asks the source for only the rows that match.
+#[test]
+fn the_filter_row_shows_what_is_typed_and_filters_the_rows() {
+    let mut t = app(DataTable::new(columns(), numbers(20)), 50, 10);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('f'));
+    t.type_text("row 1");
+    t.frame();
+    assert!(
+        t.screen().contains("row 1▏") || t.screen().contains("row 1"),
+        "{}",
+        t.screen()
+    );
+    t.press(KeyCode::Enter);
+    assert!(frames_until(&mut t, "row 10"), "{}", t.screen());
+    assert!(
+        !t.screen().contains("row 2 "),
+        "only rows with `row 1`:\n{}",
+        t.screen()
+    );
 }

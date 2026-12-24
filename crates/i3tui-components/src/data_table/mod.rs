@@ -31,6 +31,11 @@ pub struct TableLayout {
     pub sort: Option<String>,
     /// Whether that sort goes down.
     pub descending: bool,
+    /// Whether a search or a filter narrows the rows now: so an empty
+    /// table can say nothing matches rather than that there's nothing.
+    /// Told, never saved or given back.
+    #[serde(default, skip)]
+    pub narrowed: bool,
 }
 
 impl TableLayout {
@@ -39,6 +44,7 @@ impl TableLayout {
             order: view.order.clone(),
             sort: view.sort.as_ref().map(|(key, _)| key.clone()),
             descending: matches!(view.sort, Some((_, Dir::Desc))),
+            narrowed: !view.filters.is_empty() || !view.search.is_empty(),
         }
     }
 }
@@ -517,25 +523,37 @@ impl Grid {
     fn filter_row(&self, c: &mut Canvas<'_>, y: u16, row: &FilterRow) {
         let width = c.area().width;
         let mut x = 0u16;
+        let mut here = None;
         for (n, (text, w)) in row.boxes.iter().zip(&self.widths).enumerate() {
             let room = (*w).min(width.saturating_sub(x));
             if room == 0 {
                 break;
             }
-            let here = n == row.at;
-            let style = if here { row.focus } else { row.field };
-            write(c, (x, y), &" ".repeat(usize::from(room)), room, style);
-            if text.is_empty() && !here {
-                write(c, (x, y), "≈", room, row.muted.patch(style));
+            if n == row.at {
+                here = Some((x, room, text));
             } else {
-                write_fit(c, (x, y), text, room, Shrink::End, style);
-            }
-            if here {
-                let before = text.get(..row.cursor).unwrap_or(text);
-                let at = i3tui_text::cells::width(before).get().min(room - 1);
-                write(c, (x + at, y), "▏", 1, row.caret.patch(style));
+                write(c, (x, y), &" ".repeat(usize::from(room)), room, row.field);
+                if text.is_empty() {
+                    write(c, (x, y), "≈", room, row.muted.patch(row.field));
+                } else {
+                    write_fit(c, (x, y), text, room, Shrink::End, row.field);
+                }
             }
             x = x.saturating_add(*w).saturating_add(1);
+        }
+        // The box typed in last, over its neighbours when what's typed
+        // is wider than its column, so all of it shows.
+        if let Some((x, room, text)) = here {
+            let need = i3tui_text::cells::width(text).get().saturating_add(1);
+            let room = room.max(need).min(width.saturating_sub(x));
+            write(c, (x, y), &" ".repeat(usize::from(room)), room, row.focus);
+            let before = text.get(..row.cursor).unwrap_or(text);
+            let shown = i3tui_text::cells::width(before).get();
+            // Past the room, the end of what's typed shows.
+            let skip = shown.saturating_sub(room.saturating_sub(1));
+            let (_, tail) = i3tui_text::cells::CellStr::new(text).split(skip);
+            write(c, (x, y), tail.as_str(), room, row.focus);
+            write(c, (x + shown - skip, y), "▏", 1, row.caret.patch(row.focus));
         }
     }
 }
@@ -666,7 +684,16 @@ fn status(
     stale: bool,
 ) -> String {
     let at = view.row;
-    let name = |n: usize| columns.get(n).map_or("", |c| c.name.as_str());
+    // A column without a name, like a mark's, by its key.
+    let name = |n: usize| {
+        columns.get(n).map_or("", |c| {
+            if c.name.trim().is_empty() {
+                c.key.as_str()
+            } else {
+                c.name.as_str()
+            }
+        })
+    };
     if let Some(prompt) = &view.prompt {
         // The cursor where it is in the line, not always at its end.
         return match prompt {
@@ -1162,10 +1189,15 @@ mod imp {
     fn first_view(p: &Props) -> View {
         let mut view = first_order(p);
         // The cursor starts in the column asked for, as shown.
-        if let Some(key) = &p.start_column {
-            let shown = ordered(&p.columns, &view.order);
-            view.col = shown.iter().position(|c| &c.key == key).unwrap_or(0);
-        }
+        let shown = ordered(&p.columns, &view.order);
+        view.col = match &p.start_column {
+            Some(key) => shown.iter().position(|c| &c.key == key).unwrap_or(0),
+            // Not on a mark's column, one with no name: the first named.
+            None => shown
+                .iter()
+                .position(|c| !c.name.trim().is_empty())
+                .unwrap_or(0),
+        };
         view
     }
 

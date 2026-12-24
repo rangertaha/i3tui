@@ -87,12 +87,24 @@ pub(crate) struct Sinks {
     pub(crate) on_pick: Option<Callback<String>>,
     /// The source it's fed by: each event goes back down to it too.
     pub(crate) source: Option<i3tui_runtime::SourceRef>,
+    /// The app's clipboard, where a `copy` puts its text.
+    pub(crate) clipboard: Option<i3tui_kernel::Clipboard>,
 }
 
 /// Sends `e` to each of `sinks`.
 pub(crate) fn emit(sinks: &Sinks, e: ListEvent) {
     if let (Some(on_pick), "pick", Some(row)) = (&sinks.on_pick, e.event.as_str(), &e.row) {
         on_pick.call(row.clone());
+    }
+    // A copy goes on the clipboard itself, not only out as an event.
+    if let (Some(clipboard), "copy") = (&sinks.clipboard, e.event.as_str())
+        && let Some(text) = e
+            .values
+            .as_ref()
+            .and_then(|v| v.get("text"))
+            .and_then(serde_json::Value::as_str)
+    {
+        clipboard.copy(text);
     }
     let mut events_to = sinks.events_to.borrow_mut();
     if let Some(w) = events_to.as_mut() {

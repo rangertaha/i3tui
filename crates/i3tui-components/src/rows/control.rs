@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use i3tui_kernel::StreamSender;
 use serde_json::{Value, json};
 
-use super::engine::{Ctl, Host};
+use super::engine::{Ctl, Filter, Host};
 use super::out::ListEvent;
 use crate::list::Dir;
 
@@ -36,6 +36,9 @@ struct Inner {
 /// - `{"menu": "columns"}`: opens the menu on that tab (`columns`, `sort`,
 ///   `view`, `sources`)
 /// - `{"go": context}`: the cursor to the row with that FDC3 context
+/// - `{"between": {"field", "from", "to"}}`: only the rows whose field is
+///   from one to the other, both in: times as times, numbers as numbers.
+///   `{"between": null}` shows them all again
 /// - `{"view": {"order", "hidden", "sort"}}`: a view put back, as the
 ///   `columns` and `sort` events gave it
 /// - `{"notes": [["Feed", "imux stream -p 3 feed"], ...]}`: lines above the
@@ -131,11 +134,33 @@ impl<H: Host> Ctl<H> {
                 .collect();
             self.redraw();
         }
+        if let Some(between) = command.get("between") {
+            self.between(between);
+        }
         let go = &command["go"];
         if !go.is_null() {
             self.kept.borrow_mut().follow = Some(go.clone());
             self.redraw();
         }
+    }
+
+    /// Keeps the rows `between` takes in, or with null, all of them.
+    fn between(&self, between: &Value) {
+        let field = between["field"].as_str().filter(|f| !f.is_empty());
+        let (from, to) = (&between["from"], &between["to"]);
+        let mut kept = self.kept.borrow_mut();
+        kept.filter = match field {
+            Some(field) if !from.is_null() && !to.is_null() => Some(Filter {
+                path: field.split('.').map(str::to_owned).collect(),
+                value: None,
+                any_of: Vec::new(),
+                between: Some((from.clone(), to.clone())),
+            }),
+            _ => None,
+        };
+        kept.win.fall_back(0);
+        drop(kept);
+        self.redraw();
     }
 
     fn has_column(&self, key: &str) -> bool {

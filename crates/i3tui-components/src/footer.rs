@@ -37,6 +37,7 @@ struct Props {
     hints: Vec<(String, String)>,
     small: Option<String>,
     variant: Option<Variant>,
+    cut: bool,
     line: Line,
     report: Reporter,
 }
@@ -116,6 +117,7 @@ impl Footer {
                 hints: Vec::new(),
                 small: None,
                 variant: None,
+                cut: false,
                 line: Line::default(),
                 report: Reporter::default(),
             },
@@ -168,6 +170,14 @@ impl Footer {
     #[must_use]
     pub fn variant(mut self, variant: Variant) -> Self {
         self.props.variant = Some(variant);
+        self
+    }
+
+    /// Cuts its top right and bottom left corners off on a diagonal, as
+    /// a tab of a ship's console is. Off by default.
+    #[must_use]
+    pub const fn cut_corners(mut self, on: bool) -> Self {
+        self.props.cut = on;
         self
     }
 
@@ -354,7 +364,7 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::{GAP, Line, Props, Sides};
-    use crate::base::{Align, Fill, Flow, Grow, Shared, Skin, Strip, bold, fire};
+    use crate::base::{Align, Flow, Grow, Shared, Skin, Strip, bold, fire};
     use crate::field::{TextLine, is_plain, press};
     use crate::layer::{Anchor, Floating, Place, Placement, Want, Z, panel, use_layer};
 
@@ -823,7 +833,10 @@ mod imp {
                 left.push(hints.key("hints"));
             }
             let mut stack = Stack::new()
-                .child(Fill(ground))
+                .child(leaf(Ground {
+                    style: ground,
+                    cut: p.cut,
+                }))
                 .child(Flow::row(GAP).of(left))
                 .child(side(&p.center, "center"))
                 .child(side(&p.right, "right"));
@@ -839,6 +852,29 @@ mod imp {
                 Some(Opener(open)) => el.on_key_unhandled(move |key| open(key)),
                 None => el,
             }
+        }
+    }
+
+    /// The footer's ground, its top right and bottom left corners cut off
+    /// on a diagonal when `cut`: the cells at the ends, kept clear of
+    /// the sides, drawn as half a cell each.
+    #[derive(Clone, PartialEq)]
+    struct Ground {
+        style: Style,
+        cut: bool,
+    }
+
+    impl Draw for Ground {
+        fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
+            let area = c.area();
+            c.style(area, self.style);
+            if !self.cut || area.width < 3 || area.height == 0 {
+                return;
+            }
+            // The ground's colour on what's behind it: the half that stays.
+            let half = Style::new().fg(self.style.bg.unwrap_or(ratatui_core::style::Color::Reset));
+            c.cell((area.width - 1, 0), "◣", half);
+            c.cell((0, area.height - 1), "◥", half);
         }
     }
 
