@@ -103,6 +103,11 @@
 
 ### Changes
 
+- FileBrowser: read again (`r`, `zh`) it stays scrolled where it was. The cursor stays on its entry from view to view. In the tree `/` filters the lines and `Enter` opens the match, a double click opens a file, and a folder that can't be read says so. Set-user, set-group and sticky show in the permissions, and `PathJumped` isn't sent for a jump refused.
+- FileViewer: a log, a table and Markdown say when the file was cut, a file that fails again calls `on_error` again, and a file is laid out once, not on each draw.
+- Terminal: lines scrolled back to stay in place as more come in. A password field keeps nothing to undo or paste back.
+- RestSource: a service that gives fewer rows at a time than asked for no longer leaves blank rows, and a row added and answered with nothing is taken as added.
+- Kanban: a click on a tab of a narrow board shows its column, where it folded it away. Graph: only nodes added are new when a feed sends all its rows again. Treemap: `/` searches labels and names, and an instrument heard on the channel opens the group it's folded in. Timeline: a long label takes half the width at most. Markdown: the outline scrolls with the text.
 - Calendar: all-day events show in the week, in rows over the hours, and the agenda scrolls to the cursor on a day longer than the pane.
 - FileViewer: with wrap on, a search marks its matches and `n` and `N` go to them, and `w` keeps the line at the top.
 - `Tab` after `Ctrl-w` goes on to the next stop. It did nothing.

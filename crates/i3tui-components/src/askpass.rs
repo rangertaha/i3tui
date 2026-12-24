@@ -70,11 +70,18 @@ impl Askpass {
 
     /// Hands sudo `password`, then blanks it where it lies. A wrong one,
     /// sudo asks again.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "bytes to have room for, not cells"
+    )]
     pub(crate) fn answer(&self, password: &mut String) {
         let (lock, wake) = &*self.link;
         let mut shared = lock.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(pipe) = shared.asking.take() {
-            let mut line = std::mem::take(password);
+            // Room for the newline too: a string that grows moves, and
+            // leaves the password where it was.
+            let mut line = String::with_capacity(password.len() + 1);
+            line.push_str(password);
             line.push('\n');
             let _ = rustix::io::write(&pipe, line.as_bytes());
             blank(&mut line);

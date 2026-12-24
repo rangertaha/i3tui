@@ -441,8 +441,14 @@ mod imp {
                     })
                     .collect();
                 let current = heads.iter().rposition(|(r, _, _)| *r <= top).unwrap_or(0);
-                for (i, ((_, level, text), y)) in
-                    heads.iter().zip(inner.y + 2..inner.y + rows_h).enumerate()
+                // Longer than the pane, it scrolls to the heading you're at.
+                let lines = usize::from(rows_h.saturating_sub(2));
+                let above = (current + 1).saturating_sub(lines);
+                for ((i, (_, level, text)), y) in heads
+                    .iter()
+                    .enumerate()
+                    .skip(above)
+                    .zip(inner.y + 2..inner.y + rows_h)
                 {
                     let indent = u16::from(level.saturating_sub(1)) * 2;
                     let style = if i == current {

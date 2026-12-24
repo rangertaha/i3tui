@@ -427,6 +427,72 @@ mod imp {
         }
     }
 
+    /// A text file laid out: a view of its kind, or numbered lines.
+    #[derive(Clone)]
+    enum Laid {
+        Nothing,
+        View(Element),
+        Lines(Rc<Document>, Rc<Vec<String>>),
+    }
+
+    /// `text` as its `kind` is shown.
+    fn lay_out(text: &str, kind: &str, name: &str) -> Laid {
+        match kind {
+            "md" | "markdown" => Laid::View(Markdown::new(text).border(Border::None).into()),
+            "log" => Laid::View(LogView::new(text.lines()).border(Border::None).into()),
+            "csv" | "tsv" => Laid::View(sheet(text, if kind == "tsv" { '\t' } else { ',' })),
+            _ => {
+                if kind == "json"
+                    && let Ok(value) = serde_json::from_str::<serde_json::Value>(text)
+                {
+                    let root = name.rsplit_once('.').map_or(name, |(n, _)| n);
+                    let view = Inspector::new(value).title(root).border(Border::None);
+                    return Laid::View(view.into());
+                }
+                // Numbered lines, coloured by kind with the `highlight`
+                // feature.
+                let doc = i3tui_content::preview::of_text(text, Some(kind));
+                let plain = text.lines().map(ToOwned::to_owned).collect();
+                Laid::Lines(Rc::new(doc), Rc::new(plain))
+            }
+        }
+    }
+
+    /// Rows of fields split at `sep` as a table, the first its headings.
+    fn sheet(text: &str, sep: char) -> Element {
+        let mut rows = fields(text, sep).into_iter();
+        let head = rows.next().unwrap_or_default();
+        let columns: Vec<Column> = head
+            .iter()
+            .enumerate()
+            .map(|(i, h)| Column::new(h.to_uppercase()).key(format!("c{i}")))
+            .collect();
+        let values: Vec<serde_json::Value> = rows
+            .enumerate()
+            .map(|(n, row)| {
+                let mut v = json!({ "key": n });
+                for (i, cell) in row.into_iter().enumerate() {
+                    v[format!("c{i}")] = json!(cell);
+                }
+                v
+            })
+            .collect();
+        StreamTable::new(columns)
+            .rows(values)
+            .border(Border::None)
+            .headings(crate::Headings::Always)
+            .bar(false)
+            .into()
+    }
+
+    /// What says a file was too big to read whole.
+    fn cut_said() -> String {
+        format!(
+            "cut: the first {} read",
+            i3tui_rows::num::size(super::VIEW as u64)
+        )
+    }
+
     /// `line` wrapped to `room` cells, as the bytes each piece takes.
     // Bytes, to cut the line by: none of it is measured.
     #[allow(clippy::disallowed_methods)]
@@ -635,6 +701,12 @@ mod imp {
                 Task::Done(r) => r.clone(),
                 Task::Pending => None,
             };
+            // Laid out once a read, not on each draw: a big file takes a while.
+            let of = read_now.as_ref().map(|r| Arc::as_ptr(r).addr());
+            let laid = cx.use_memo((path.clone(), of), || match read_now.as_deref() {
+                Some(Read::Text { text, .. }) => lay_out(text, &kind, &name),
+                _ => Laid::Nothing,
+            });
             let failed = matches!(read_now.as_deref(), Some(Read::Failed(_)));
             let edge = u16::from(p.border != Border::None);
             let title = cut_middle(&name, area.width.saturating_sub(6));
@@ -756,6 +828,8 @@ mod imp {
             );
             let ctl_lines;
             let mut child: Option<Element> = None;
+            // A row under a view of its own, that the file was cut.
+            let mut cut_row = 0;
             let mut k = kept.borrow_mut();
             match read_now.as_deref() {
                 None => {
@@ -821,63 +895,19 @@ mod imp {
                     }
                     ctl_lines = None;
                 }
-                Some(Read::Text { text, cut, .. }) => match kind.as_str() {
-                    "md" | "markdown" => {
-                        child = Some(Markdown::new(text.clone()).border(Border::None).into());
+                Some(Read::Text { cut, .. }) => match &laid {
+                    Laid::Nothing => ctl_lines = None,
+                    Laid::View(view) => {
+                        child = Some(view.clone());
+                        if *cut && body.height > 1 {
+                            cut_row = 1;
+                            let y = body.bottom() - 1;
+                            let room = body.width.saturating_sub(2);
+                            put(buf, body, body.x + 1, y, &cut_said(), room, skin.muted());
+                        }
                         ctl_lines = None;
                     }
-                    "json" if serde_json::from_str::<serde_json::Value>(text).is_ok() => {
-                        let value = serde_json::from_str(text).unwrap_or_default();
-                        let root = name
-                            .rsplit_once('.')
-                            .map_or(name.as_str(), |(n, _)| n)
-                            .to_owned();
-                        child = Some(
-                            Inspector::new(value)
-                                .title(root)
-                                .border(Border::None)
-                                .into(),
-                        );
-                        ctl_lines = None;
-                    }
-                    "log" => {
-                        child = Some(LogView::new(text.lines()).border(Border::None).into());
-                        ctl_lines = None;
-                    }
-                    "csv" | "tsv" => {
-                        let sep = if kind == "tsv" { '\t' } else { ',' };
-                        let mut rows = fields(text, sep).into_iter();
-                        let head = rows.next().unwrap_or_default();
-                        let columns: Vec<Column> = head
-                            .iter()
-                            .enumerate()
-                            .map(|(i, h)| Column::new(h.to_uppercase()).key(format!("c{i}")))
-                            .collect();
-                        let values: Vec<serde_json::Value> = rows
-                            .enumerate()
-                            .map(|(n, row)| {
-                                let mut v = json!({ "key": n });
-                                for (i, cell) in row.into_iter().enumerate() {
-                                    v[format!("c{i}")] = json!(cell);
-                                }
-                                v
-                            })
-                            .collect();
-                        child = Some(
-                            StreamTable::new(columns)
-                                .rows(values)
-                                .border(Border::None)
-                                .headings(crate::Headings::Always)
-                                .bar(false)
-                                .into(),
-                        );
-                        ctl_lines = None;
-                    }
-                    _ => {
-                        // Numbered lines, coloured by kind with the
-                        // `highlight` feature.
-                        let doc: Document = i3tui_content::preview::of_text(text, Some(&kind));
-                        let plain: Vec<String> = text.lines().map(ToOwned::to_owned).collect();
+                    Laid::Lines(doc, plain) => {
                         // Bytes: a count's digits are ASCII.
                         #[allow(clippy::disallowed_methods)]
                         let digits = u16::try_from(plain.len().max(1).to_string().len())
@@ -979,10 +1009,7 @@ mod imp {
                             let y = body.y
                                 + u16::try_from(rows.len().saturating_sub(top)).unwrap_or(u16::MAX);
                             if y < body.bottom() {
-                                let said = format!(
-                                    "cut: the first {} read",
-                                    i3tui_rows::num::size(super::VIEW as u64)
-                                );
+                                let said = cut_said();
                                 put(
                                     buf,
                                     body,
@@ -997,7 +1024,7 @@ mod imp {
                         if k.rows > usize::from(body.height) {
                             scrollbar(buf, body, (k.rows, top), &skin);
                         }
-                        ctl_lines = Some(Rc::new(plain));
+                        ctl_lines = Some(Rc::clone(plain));
                     }
                 },
             }
@@ -1044,6 +1071,9 @@ mod imp {
                     drop(k);
                     fire(p.on_error.as_ref(), why.clone());
                 }
+            } else if read_now.is_some() {
+                // Another was read since: failing again is said again.
+                ctl.kept.borrow_mut().told = None;
             }
             if let Some(view) = child {
                 // Another file's view is another view, not this one kept.
@@ -1058,7 +1088,7 @@ mod imp {
                         .layout(Inset {
                             top: edge,
                             side: edge,
-                            bottom: edge + 1,
+                            bottom: edge + 1 + cut_row,
                         })
                         .on_key(move |key: &KeyEvent| keys.shared(key))
                 }

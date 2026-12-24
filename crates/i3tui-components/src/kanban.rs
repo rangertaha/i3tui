@@ -1126,10 +1126,14 @@ mod imp {
                             put(buf, r, x + 2, y, &ch.to_string(), 1, name_style);
                         }
                         if let Some((_, role)) = limit_words(n, c.limit) {
+                            // After the count, or in the arrow's place when
+                            // that takes the whole strip.
+                            let after = x + 1 + width(&format!("▸{n}")).get();
+                            let after = after.max(x + 4);
                             put(
                                 buf,
                                 r,
-                                x + 4,
+                                if after < x + strip_w { after } else { x + 1 },
                                 header_y,
                                 "!",
                                 1,
@@ -1742,6 +1746,17 @@ mod imp {
                                     select(&k);
                                 }
                             }
+                            // A tab shows its column, it doesn't fold it.
+                            Hit::Header(c) if tabs => {
+                                if look.col != c {
+                                    look.top.set(0);
+                                    look.col = c;
+                                    look.card = lists.get(c).and_then(|l| l.first().cloned());
+                                    if let Some(k) = &look.card {
+                                        select(k);
+                                    }
+                                }
+                            }
                             Hit::Header(c) => {
                                 if let Some(col) = col_keys.get(c) {
                                     let list = look.collapsed.get_or_insert_with(Vec::new);
@@ -1771,7 +1786,7 @@ mod imp {
                         } else {
                             at.saturating_sub(1)
                         };
-                        if let Some(k) = list.get(next) {
+                        if let Some(k) = list.get(next).filter(|k| look.card.as_ref() != Some(k)) {
                             look.card = Some(k.clone());
                             select(k);
                         }

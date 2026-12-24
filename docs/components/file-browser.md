@@ -141,7 +141,7 @@ The rest of this section isn't built yet.
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-The matches keep the view's shape and its colours, kind marks, folder and program names, and the list's permissions included: the list above gains a `SCORE` column, the tree below opens only the branches that hold a match, the navigator puts them in its middle column with the preview beside it, columns flow them down, and folder shows them as tiles. Matched letters are bold orange, scores muted, and the bar counts the matches: `4 + 2`, folders you've been to and names here.
+The matches keep the view's shape and its colours, kind marks, folder and program names, and the list's permissions included: the list above gains a `SCORE` column, the tree below keeps the lines that match, in the folders open, and the folders they are in, the navigator puts them in its middle column with the preview beside it, columns flow them down, and folder shows them as tiles. Matched letters are bold orange, scores muted, and the bar counts the matches: `4 + 2`, folders you've been to and names here.
 
 ![file browser find tree](../img/components/file-browser-find-tree.svg)
 

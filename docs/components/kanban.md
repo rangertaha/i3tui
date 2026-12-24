@@ -147,7 +147,7 @@ A limit from the config, or set at runtime with `:kanban limit doing 3`, isn't b
 
 ## Collapsing
 
-`c` collapses the focused column to a narrow strip with its count and its name down the side, `▸3 BACKLOG`, and expands it again. So does a click on its header. Collapsed columns keep their counts, and a collapsed column over its limit has a `!` by its count.
+`c` collapses the focused column to a narrow strip with its count and its name down the side, `▸3 BACKLOG`, and expands it again. So does a click on its header; where the columns are tabs, a click shows the tab's column. Collapsed columns keep their counts, and a collapsed column over its limit has a `!` by its count.
 
 :::{admonition} Not built yet
 :class: planned

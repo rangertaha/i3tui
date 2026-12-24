@@ -528,6 +528,10 @@ mod imp {
         view: Option<View>,
         hidden: Option<bool>,
         sort: Option<(SortBy, bool)>,
+        /// The folders last read, shown while they're read again.
+        last: Option<(Vec<PathBuf>, Arc<Vec<Listing>>)>,
+        /// What the tree's lines are filtered by.
+        tree_filter: String,
         /// Read again on `r`: counts the reads asked for.
         reload: u64,
         /// The entry the cursor is on, by name, in each folder.
@@ -616,11 +620,18 @@ mod imp {
         }
         let mut out = String::with_capacity(10);
         out.push(kind);
-        for shift in [6u32, 3, 0] {
+        // Set-user, set-group and sticky are said in the `x` they go with,
+        // as `ls` does.
+        for (shift, special, set) in [(6u32, 0o4000, 's'), (3, 0o2000, 's'), (0, 0o1000, 't')] {
             let bits = (mode >> shift) & 0o7;
             out.push(if bits & 4 != 0 { 'r' } else { '-' });
             out.push(if bits & 2 != 0 { 'w' } else { '-' });
-            out.push(if bits & 1 != 0 { 'x' } else { '-' });
+            out.push(match (mode & special != 0, bits & 1 != 0) {
+                (true, true) => set,
+                (true, false) => set.to_ascii_uppercase(),
+                (false, true) => 'x',
+                (false, false) => '-',
+            });
         }
         out
     }
@@ -901,31 +912,54 @@ mod imp {
             });
         }
 
-        fn cd(&self, to: PathBuf, left: bool) {
+        /// Whether folder `to` can't be read, said on the bar when so.
+        fn refused(&self, to: &Path) -> bool {
+            let Err(e) = std::fs::read_dir(to) else {
+                return false;
+            };
+            let reason = if e.kind() == std::io::ErrorKind::PermissionDenied {
+                Reason::Permission
+            } else {
+                Reason::Locked
+            };
+            let name = paths::name_of(to);
+            let why = if reason == Reason::Permission {
+                "no read permission".to_owned()
+            } else {
+                e.to_string()
+            };
+            self.kept.borrow_mut().denied = Some(format!("can't open {name}/, {why}"));
+            self.emit.emit(ActionDenied {
+                action: Action::Open,
+                path: to.to_path_buf(),
+                reason,
+            });
+            self.redraw();
+            true
+        }
+
+        /// Opens the file at `path`.
+        fn open_file(&self, path: PathBuf, how: OpenHow) {
+            if let Some(f) = &self.props.on_open {
+                f(&path);
+            }
+            self.emit.emit(FileOpen {
+                kind: path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(str::to_lowercase)
+                    .unwrap_or_default(),
+                path,
+                how,
+            });
+        }
+
+        /// Goes to folder `to`: whether it could.
+        fn cd(&self, to: PathBuf, left: bool) -> bool {
             let from = self.dir.clone();
-            if !left {
-                // A folder that can't be read is refused, nothing changes.
-                if let Err(e) = std::fs::read_dir(&to) {
-                    let reason = if e.kind() == std::io::ErrorKind::PermissionDenied {
-                        Reason::Permission
-                    } else {
-                        Reason::Locked
-                    };
-                    let name = paths::name_of(&to);
-                    let why = if reason == Reason::Permission {
-                        "no read permission".to_owned()
-                    } else {
-                        e.to_string()
-                    };
-                    self.kept.borrow_mut().denied = Some(format!("can't open {name}/, {why}"));
-                    self.emit.emit(ActionDenied {
-                        action: Action::Open,
-                        path: to,
-                        reason,
-                    });
-                    self.redraw();
-                    return;
-                }
+            // A folder that can't be read is refused, nothing changes.
+            if !left && self.refused(&to) {
+                return false;
             }
             {
                 let mut kept = self.kept.borrow_mut();
@@ -948,11 +982,12 @@ mod imp {
                 self.emit.emit(FolderEntered { path: to });
             }
             self.redraw();
+            true
         }
 
         fn up(&self) {
             if let Some(parent) = self.dir.parent() {
-                self.cd(parent.to_path_buf(), true);
+                let _ = self.cd(parent.to_path_buf(), true);
             }
         }
 
@@ -964,7 +999,7 @@ mod imp {
                         return;
                     };
                     if item.entry.folder() {
-                        self.cd(item.entry.path.clone(), false);
+                        let _ = self.cd(item.entry.path.clone(), false);
                     } else {
                         let path = item.entry.path.clone();
                         if let Some(f) = &self.props.on_open {
@@ -988,6 +1023,19 @@ mod imp {
                 kept.view = Some(to);
                 kept.top.set(0);
                 kept.tree_fresh = false;
+                // The cursor stays on its entry from one view to the next.
+                let on = kept.tree_lines.get(kept.tree_at).map(|l| l.path.clone());
+                if from == View::Tree {
+                    if let Some(name) = on.and_then(|path| path.into_iter().next()) {
+                        kept.cursors.insert(self.dir.clone(), name);
+                    }
+                } else if to == View::Tree
+                    && let Some(name) = kept.cursors.get(&self.dir).cloned()
+                {
+                    // Deeper in that entry, where it was.
+                    let within = on.filter(|path| path.first() == Some(&name));
+                    kept.tree_follow = Some(within.unwrap_or_else(|| vec![name]));
+                }
                 from
             };
             if from != to {
@@ -1001,6 +1049,17 @@ mod imp {
             let mut kept = self.kept.borrow_mut();
             let at = kept.tree_at;
             let line = kept.tree_lines.get(at).cloned()?;
+            let opens = matches!(
+                key.code,
+                KeyCode::Char(' ' | 'l') | KeyCode::Right | KeyCode::Enter
+            );
+            if plain && opens && line.node.branch && !line.open {
+                drop(kept);
+                if self.refused(&line.node.item) {
+                    return Some(Handled::Yes);
+                }
+                kept = self.kept.borrow_mut();
+            }
             match key.code {
                 KeyCode::Char(' ') if plain && line.node.branch => {
                     kept.forest.set_open(&line.path, !line.open);
@@ -1019,19 +1078,7 @@ mod imp {
                         }
                     } else {
                         drop(kept);
-                        let path = line.node.item.clone();
-                        if let Some(f) = &self.props.on_open {
-                            f(&path);
-                        }
-                        self.emit.emit(FileOpen {
-                            kind: path
-                                .extension()
-                                .and_then(|e| e.to_str())
-                                .map(str::to_lowercase)
-                                .unwrap_or_default(),
-                            path,
-                            how: OpenHow::Key,
-                        });
+                        self.open_file(line.node.item.clone(), OpenHow::Key);
                         return Some(Handled::Yes);
                     }
                 }
@@ -1203,8 +1250,9 @@ mod imp {
                     let from = self.dir.clone();
                     match target.kind {
                         Kind::Folder => {
-                            self.cd(to.clone(), false);
-                            self.emit.emit(PathJumped { from, to });
+                            if self.cd(to.clone(), false) {
+                                self.emit.emit(PathJumped { from, to });
+                            }
                         }
                         Kind::File => {
                             if let Some(parent) = to.parent() {
@@ -1213,8 +1261,9 @@ mod imp {
                                     .borrow_mut()
                                     .cursors
                                     .insert(parent.to_path_buf(), name);
-                                self.cd(parent.to_path_buf(), false);
-                                self.emit.emit(PathJumped { from, to });
+                                if self.cd(parent.to_path_buf(), false) {
+                                    self.emit.emit(PathJumped { from, to });
+                                }
                             }
                         }
                         _ => {
@@ -1222,6 +1271,18 @@ mod imp {
                         }
                     }
                     self.kept.borrow_mut().search.clear();
+                    self.redraw();
+                    return Handled::Yes;
+                }
+                KeyCode::Up | KeyCode::Down if self.view == View::Tree => {
+                    let mut kept = self.kept.borrow_mut();
+                    let last = kept.tree_lines.len().saturating_sub(1);
+                    kept.tree_at = if key.code == KeyCode::Up {
+                        kept.tree_at.saturating_sub(1)
+                    } else {
+                        (kept.tree_at + 1).min(last)
+                    };
+                    drop(kept);
                     self.redraw();
                     return Handled::Yes;
                 }
@@ -1249,6 +1310,10 @@ mod imp {
                         self.emit.emit(FindChanged { query, matches });
                     }
                     self.kept.borrow_mut().at = 0;
+                }
+                Typed::Done if self.view == View::Tree => {
+                    self.redraw();
+                    return self.tree_key(key).unwrap_or(Handled::Yes);
                 }
                 Typed::Done => {
                     // Enter on a match opens it, as a click would.
@@ -1295,16 +1360,25 @@ mod imp {
                 (place, kept.clicks.double(mouse.x, mouse.y))
             };
             if self.view == View::Tree {
-                let mut kept = self.kept.borrow_mut();
-                kept.tree_at = place;
-                if let Some(line) = kept.tree_lines.get(place).cloned()
-                    && line.node.branch
-                {
+                let line = {
+                    let mut kept = self.kept.borrow_mut();
+                    kept.tree_at = place;
+                    kept.denied = None;
+                    kept.tree_lines.get(place).cloned()
+                };
+                self.redraw();
+                let Some(line) = line else {
+                    return Handled::Yes;
+                };
+                if !line.node.branch {
+                    if double {
+                        self.open_file(line.node.item, OpenHow::Click);
+                    }
+                } else if line.open || !self.refused(&line.node.item) {
+                    let mut kept = self.kept.borrow_mut();
                     kept.forest.set_open(&line.path, !line.open);
                     kept.tree_fresh = false;
                 }
-                drop(kept);
-                self.redraw();
                 return Handled::Yes;
             }
             self.go(place);
@@ -1317,6 +1391,33 @@ mod imp {
             }
             Handled::Yes
         }
+    }
+
+    /// Leaves the lines whose name has `query` in it, and the folders they
+    /// are in: which of them is the first match. All stay with no query.
+    fn keep_matches(lines: &mut Vec<Shown<PathBuf>>, query: &str) -> Option<usize> {
+        if query.is_empty() {
+            return None;
+        }
+        // From the last up: a folder stays when a line kept is inside it.
+        let mut inside: Option<usize> = None;
+        let mut first = 0;
+        let mut out = Vec::new();
+        for line in std::mem::take(lines).into_iter().rev() {
+            let depth = line.path.len();
+            let name = line.path.last().map_or("", String::as_str);
+            let found = find(Matcher::Fuzzy, query, name).is_some();
+            if found || inside.is_some_and(|d| depth < d) {
+                inside = Some(depth);
+                out.push(line);
+                if found {
+                    first = out.len();
+                }
+            }
+        }
+        out.reverse();
+        *lines = out;
+        (first > 0).then(|| lines.len() - first)
     }
 
     /// The tree's children of a folder: read when it opens.
@@ -1398,9 +1499,18 @@ mod imp {
                 let (dirs, hidden) = (dirs.clone(), *hidden);
                 async move { Arc::new(dirs.iter().map(|d| listing(d, hidden)).collect::<Vec<_>>()) }
             });
+            // Read again (`r`, `zh`), the last ones stay till then, with the
+            // cursor and the scroll where they are.
             let listings = match task {
-                Task::Done(l) => Some(l),
-                Task::Pending => None,
+                Task::Done(l) => {
+                    kept.borrow_mut().last = Some((dirs.clone(), Arc::clone(&l)));
+                    Some(l)
+                }
+                Task::Pending => {
+                    let k = kept.borrow();
+                    let last = k.last.as_ref().filter(|(of, _)| *of == dirs);
+                    last.map(|(_, l)| Arc::clone(l))
+                }
             };
             let items: Vec<Item> = match listings.as_ref().and_then(|l| l.last()) {
                 Some(Listing {
@@ -1808,7 +1918,12 @@ mod imp {
                     }
                 }
                 View::Tree => {
-                    if !k.tree_fresh {
+                    let filtered = k.tree_filter != filter;
+                    if !k.tree_fresh || filtered {
+                        if filtered && k.tree_follow.is_none() {
+                            k.tree_follow = k.tree_lines.get(k.tree_at).map(|l| l.path.clone());
+                        }
+                        k.tree_filter.clone_from(&filter);
                         let root = dir.clone();
                         let Kept {
                             forest, tree_lines, ..
@@ -1818,6 +1933,11 @@ mod imp {
                                 tree_children(path, item, &root, hidden)
                             });
                         k.tree_fresh = true;
+                        let first = keep_matches(&mut k.tree_lines, &filter);
+                        if filtered && let Some(first) = first {
+                            k.tree_follow = None;
+                            k.tree_at = first;
+                        }
                         if let Some(follow) = k.tree_follow.take()
                             && let Some(at) = k.tree_lines.iter().position(|l| l.path == follow)
                         {
@@ -1909,12 +2029,12 @@ mod imp {
                 }
             }
             if overflow && matches!(view, View::Navigator | View::Tree) {
-                scrollbar(
-                    buf,
-                    body,
-                    (slots.len().max(k.tree_lines.len()), k.top.top()),
-                    &skin,
-                );
+                let n = if view == View::Tree {
+                    k.tree_lines.len()
+                } else {
+                    slots.len()
+                };
+                scrollbar(buf, body, (n, k.top.top()), &skin);
             }
             // The bar: the path, or the input line, or a refusal.
             if inner.height > 0 {
@@ -2012,7 +2132,7 @@ mod imp {
                 'l' => skin.ink(skin.role(Role::Scope)),
                 'r' => skin.ink(skin.role(Role::Warning)),
                 'w' => skin.ink(skin.role(Role::Danger)),
-                'x' => skin.ink(skin.role(Role::Ok)),
+                'x' | 's' | 't' => skin.ink(skin.role(Role::Ok)),
                 _ => skin.muted(),
             };
             at += put(buf, area, at, y, &c.to_string(), 1, style);

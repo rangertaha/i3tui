@@ -530,3 +530,34 @@ fn a_paste_to_a_program_not_reading_holds_nothing_up() {
     t.frame();
     assert!(start.elapsed() < std::time::Duration::from_secs(5));
 }
+
+/// Scrolled back, the lines slid up as more came in.
+#[test]
+fn lines_scrolled_back_to_stay_as_more_come_in() {
+    use i3tui_kernel::testing::Step;
+    let print = Terminal::command("sh", ["-c", "seq 100 160; sleep 1; seq 200 230; sleep 5"]);
+    let mut t = app(print, 30, 8);
+    assert!(frames_until(&mut t, "160"), "{}", t.screen());
+    for _ in 0..4 {
+        t.apply(Step::Wheel {
+            x: 5,
+            y: 3,
+            down: false,
+        });
+    }
+    t.frame();
+    let before = t.screen();
+    assert!(!before.contains("160"), "{before}");
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_millis(1600) {
+        t.frame();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let rows = |s: &str| {
+        s.lines()
+            .filter(|l| l.contains("14"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rows(&t.screen()), rows(&before), "{}", t.screen());
+}

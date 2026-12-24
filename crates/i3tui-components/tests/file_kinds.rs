@@ -204,3 +204,104 @@ fn a_search_finds_its_match_in_wrapped_lines() {
     t.frame();
     assert!(t.screen().contains(" 31 "), "{}", t.screen());
 }
+
+/// A log, a table or a Markdown file over the most read looked whole.
+#[test]
+fn a_log_too_big_to_read_whole_says_it_was_cut() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let path = dir.path().join("big.log");
+    let line = "x".repeat(99_999) + "\n";
+    write(&path, line.repeat(90).as_bytes());
+    let mut t = TestApp::new(FileViewer::new().path(&path).into()).size(60, 10);
+    let screen = until(&mut t, "cut: the first");
+    assert!(screen.contains("cut: the first"), "{screen}");
+}
+
+/// A file that failed, then another, then the first again: its second
+/// failure wasn't told.
+#[test]
+fn a_file_that_fails_again_is_told_again() {
+    use i3tui_components::FileSelected;
+    use i3tui_kernel::{Cx, Element, component};
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
+    type Said = Rc<RefCell<Vec<String>>>;
+    #[derive(Clone)]
+    struct Chooser {
+        paths: [PathBuf; 2],
+        said: Said,
+    }
+    impl PartialEq for Chooser {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+    fn chooser(cx: &mut Cx, p: &Chooser) -> Element {
+        let emit = cx.emitter();
+        let paths = p.paths.clone();
+        let said = Rc::clone(&p.said);
+        let viewer = FileViewer::new()
+            .follow_bus()
+            .on_error(move |why| said.borrow_mut().push(why.to_string()));
+        Element::from(i3tui_kernel::Stack::new().child(viewer)).on_key(move |key| {
+            let at = match key.code {
+                KeyCode::Char('1') => 0,
+                KeyCode::Char('2') => 1,
+                _ => return i3tui_kernel::Handled::No,
+            };
+            emit.emit(FileSelected {
+                path: paths[at].clone(),
+                kind: String::new(),
+            });
+            i3tui_kernel::Handled::Yes
+        })
+    }
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let good = dir.path().join("good.txt");
+    write(&good, b"all well");
+    let said = Said::default();
+    let props = Chooser {
+        paths: [dir.path().join("gone.txt"), good],
+        said: Rc::clone(&said),
+    };
+    let mut t = TestApp::new(component(chooser, props)).size(40, 8);
+    t.frame();
+    t.press(KeyCode::Tab);
+    for _ in 0..2 {
+        t.press(KeyCode::Char('1'));
+        let _ = until(&mut t, "can't read");
+        t.press(KeyCode::Char('2'));
+        let _ = until(&mut t, "all well");
+    }
+    assert_eq!(said.borrow().len(), 2, "{:?}", said.borrow());
+}
+
+/// Focus on a viewer still reading its file goes to the file's view once
+/// it shows, whatever its kind, so the keys work.
+#[test]
+fn focus_stays_on_a_viewer_as_its_file_comes() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let mut lost = Vec::new();
+    for (name, body) in [
+        ("a.md", "# words here\n\nmore"),
+        ("a.log", "words here"),
+        ("a.csv", "words here,b\n1,2"),
+        ("a.json", "{\"words here\": 1}"),
+        ("a.txt", "words here"),
+    ] {
+        let path = dir.path().join(name);
+        write(&path, body.as_bytes());
+        let mut t = TestApp::new(FileViewer::new().path(&path).into()).size(40, 10);
+        t.click(3, 3);
+        let early = t.focused();
+        assert!(early.is_some(), "{name}: {}", t.screen());
+        let screen = until(&mut t, "ords here").to_lowercase();
+        t.frame();
+        if t.focused().is_none() {
+            lost.push(format!("{name}: {early:?} then none\n{screen}"));
+        }
+    }
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}

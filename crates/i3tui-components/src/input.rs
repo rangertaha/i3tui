@@ -194,7 +194,15 @@ mod imp {
         #[allow(clippy::too_many_lines)]
         fn render(&self, cx: &mut Cx, p: &Props) -> Element {
             let skin = Skin::of(cx);
-            let ed = cx.use_ref(|| Editor::line(&p.value));
+            let ed = cx.use_ref(|| {
+                let line = Editor::line(&p.value);
+                // A password isn't kept to undo, or to paste back once cut.
+                if p.kind == InputKind::Password {
+                    line.secret()
+                } else {
+                    line
+                }
+            });
             let seen = cx.use_ref(|| p.value.clone());
             if *seen.borrow() != p.value {
                 p.value.clone_into(&mut seen.borrow_mut());

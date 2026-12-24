@@ -264,3 +264,40 @@ fn a_change_saved_without_a_word_gives_the_row_as_it_is() {
     let saved = RestSource::new(url).update("1", &changes(&json!({"name": "Grace"})));
     assert_eq!(saved.map(|r| r["name"].clone()), Ok(json!("Grace")));
 }
+
+/// A service that gives two rows at a time left the rest of a page blank.
+#[test]
+fn rows_a_service_caps_are_asked_for_till_the_page_is_whole() {
+    let (url, asked) = canned(|request| {
+        let from: usize = request
+            .split(['?', '&'])
+            .find_map(|p| p.strip_prefix("offset="))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        let rows: Vec<Value> = (from..5.min(from + 2)).map(|n| json!({"key": n})).collect();
+        ok_json(&json!({"rows": rows, "total": 5}).to_string())
+    });
+    let ten = Query {
+        limit: 10,
+        ..Query::default()
+    };
+    let page = RestSource::new(url).query(&ten).unwrap_or_default();
+    let keys: Vec<Value> = page.rows.iter().map(|r| r["key"].clone()).collect();
+    assert_eq!(keys, [json!(0), json!(1), json!(2), json!(3), json!(4)]);
+    assert_eq!(asked.lock().map_or(0, |a| a.len()), 3);
+}
+
+/// A row added and answered with nothing read as refused, and was added
+/// again.
+#[test]
+fn a_row_added_and_answered_with_nothing_is_added() {
+    let (url, _asked) = canned(|request| {
+        if request.starts_with("POST") {
+            "HTTP/1.1 201 Created\r\nlocation: /rows/7\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_owned()
+        } else {
+            ok_json(r#"{"key": "7", "name": "Ada"}"#)
+        }
+    });
+    let row = RestSource::new(url).insert(&json!({"name": "Ada"}));
+    assert_eq!(row, Ok(json!({"key": "7", "name": "Ada"})));
+}

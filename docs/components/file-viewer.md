@@ -53,7 +53,7 @@ The viewer picks a view by the file's kind:
 | anything else that's text | lines with numbers, coloured by kind with the `highlight` feature |
 | binary | the size, the kind and the first bytes in hex |
 
-A file is read off the UI thread, through the same bounded reader a [File browser](file-browser.md)'s preview uses: at most its first 8 MiB, and a last line says when it was cut. Only a file is opened. A pipe, a socket or a device never is, as opening a named pipe waits for a writer.
+A file is read off the UI thread, through the same bounded reader a [File browser](file-browser.md)'s preview uses: at most its first 8 MiB, and a last line says when it was cut, under a log, a table or Markdown too. Only a file is opened. A pipe, a socket or a device never is, as opening a named pipe waits for a writer.
 
 :::{admonition} Not built yet
 :class: planned

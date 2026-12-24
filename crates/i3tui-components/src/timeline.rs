@@ -210,7 +210,7 @@ mod imp {
     use ratatui_core::layout::Rect;
 
     use super::{Looking, Props, Span, window};
-    use crate::base::{Skin, bold, fire, put};
+    use crate::base::{Shrink, Skin, bold, fire, put, put_fit};
     use crate::plot::{Boxed, Painted, keys_line, moved, time_text, time_ticks};
     use i3tui_text::cells::width;
 
@@ -271,6 +271,8 @@ mod imp {
                     .map(|s| width(&s.label).get())
                     .max()
                     .unwrap_or(0)
+                    // Half the width at most, the rest is the axis's.
+                    .min(inner.width / 2)
                     + 3
             };
             let axis = Rect::new(
@@ -363,15 +365,9 @@ mod imp {
                             put(buf, inner, nx, y, &note, width(&note).get(), style);
                         }
                     } else {
-                        put(
-                            buf,
-                            inner,
-                            inner.x + 1,
-                            y,
-                            &s.label,
-                            label_room,
-                            label_style,
-                        );
+                        let room = label_room.saturating_sub(3);
+                        let at = (inner.x + 1, y);
+                        put_fit(buf, inner, at, &s.label, room, Shrink::End, label_style);
                         if visible && !note.is_empty() {
                             after += 2;
                             put(buf, inner, after, lane, &note, width(&note).get(), style);

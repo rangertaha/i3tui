@@ -517,9 +517,11 @@ mod imp {
     impl Kept {
         fn take(&mut self, model: &mut Model) -> bool {
             let touched = model.take_touched();
+            // The nodes there were, when all are read again.
+            let mut had = HashMap::new();
             let keys: Vec<String> = match &touched {
                 Touched::All => {
-                    self.nodes.clear();
+                    had = std::mem::take(&mut self.nodes);
                     self.edges.clear();
                     model.resort();
                     (0..model.len())
@@ -544,7 +546,7 @@ mod imp {
                     continue;
                 }
                 if let Some(row) = row {
-                    if self.started && !self.nodes.contains_key(&key) {
+                    if self.started && !self.nodes.contains_key(&key) && !had.contains_key(&key) {
                         self.new.insert(key.clone());
                     }
                     self.nodes.insert(key, Node::of(row));
@@ -553,6 +555,8 @@ mod imp {
                     self.new.remove(&key);
                 }
             }
+            let nodes = &self.nodes;
+            self.new.retain(|key| nodes.contains_key(key));
             self.started = true;
             self.relayer();
             self.version = self.version.wrapping_add(1);

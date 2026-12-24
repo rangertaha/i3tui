@@ -124,14 +124,55 @@ fn row(text: &str) -> Result<Value, String> {
         .map_err(|e| format!("the answer isn't a row: {e}"))
 }
 
-impl DataSource for RestSource {
-    fn query(&self, query: &Query) -> Result<Page, String> {
+impl RestSource {
+    /// One answer to `query`.
+    fn page(&self, query: &Query) -> Result<Page, String> {
         let url = format!(
             "{}?{}",
             self.url(&Route::Rows),
             self.api.query_string(query)
         );
         RestApi::read_page(&body(self.agent.get(&url).call())?)
+    }
+
+    /// The row just added, at the address the service gave: a path of its
+    /// own or a whole one. `None` when it can't be read there.
+    fn added(&self, at: &str) -> Option<Value> {
+        let url = if at.starts_with('/') {
+            let host = self.base.find("://").map_or(0, |i| i + 3);
+            let end = self.base[host..].find('/').map(|i| host + i);
+            format!(
+                "{}{at}",
+                end.map_or(self.base.as_str(), |end| &self.base[..end])
+            )
+        } else if at.starts_with(&format!("{}/", self.base)) {
+            at.to_owned()
+        } else {
+            return None;
+        };
+        row(&body(self.agent.get(&url).call()).ok()?).ok()
+    }
+}
+
+impl DataSource for RestSource {
+    fn query(&self, query: &Query) -> Result<Page, String> {
+        let mut page = self.page(query)?;
+        // A service may give fewer rows at a time than asked for: the rest
+        // is asked for till it's all there, or it gives none.
+        while page.rows.len() < query.limit {
+            let next = query.offset.saturating_add(page.rows.len());
+            if next >= page.total {
+                break;
+            }
+            let more = self.page(&query.window(next, query.limit - page.rows.len()))?;
+            page.total = more.total;
+            if more.rows.is_empty() {
+                break;
+            }
+            page.rows.extend(more.rows);
+        }
+        page.rows.truncate(query.limit);
+        Ok(page)
     }
 
     fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
@@ -162,7 +203,19 @@ impl DataSource for RestSource {
             .build()
             .header("content-type", "application/json")
             .send(added.to_string());
-        row(&body(answer)?)
+        let at = answer
+            .as_ref()
+            .ok()
+            .and_then(|a| a.headers().get("location"));
+        let at = at.and_then(|at| at.to_str().ok()).map(str::to_owned);
+        let text = body(answer)?;
+        if text.trim().is_empty() {
+            // Added, with nothing said of it: as the service has it, else
+            // as it was sent.
+            let kept = at.and_then(|at| self.added(&at));
+            return Ok(kept.unwrap_or_else(|| added.clone()));
+        }
+        row(&text)
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {

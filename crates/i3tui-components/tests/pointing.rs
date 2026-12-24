@@ -189,3 +189,172 @@ fn the_agenda_scrolls_to_the_cursor() {
     t.frame();
     assert!(t.screen().contains("whole29"), "{}", t.screen());
 }
+
+/// On a narrow board a click on a column's tab folded it away.
+#[test]
+fn a_click_on_a_tab_of_a_narrow_board_shows_its_column() {
+    let mut t = app(board(), 36, 12);
+    t.frame();
+    assert!(!t.screen().contains("Second"), "{}", t.screen());
+    let (x, y) = at(&t, "Doing");
+    t.click(x, y);
+    t.frame();
+    assert!(t.screen().contains("Second"), "{}", t.screen());
+}
+
+/// The wheel at the end of a column told of the same card at each notch.
+#[test]
+fn the_wheel_tells_of_a_card_once() {
+    use i3tui_components::kanban::CardSelected;
+    use i3tui_kernel::testing::Step;
+    let told = Rc::new(RefCell::new(0));
+    let log = Rc::clone(&told);
+    let root = Element::from(board()).on(move |_: &CardSelected| {
+        *log.borrow_mut() += 1;
+        Handled::No
+    });
+    let mut t = app(root, 90, 12);
+    t.frame();
+    let (x, y) = at(&t, "First");
+    t.click(x, y);
+    t.frame();
+    let before = *told.borrow();
+    for _ in 0..3 {
+        t.apply(Step::Wheel { x, y, down: false });
+        t.frame();
+    }
+    assert_eq!(*told.borrow(), before);
+}
+
+/// Every node was marked new once the feed sent all its rows again.
+#[test]
+fn only_a_node_added_is_new_when_the_rows_all_come_again() {
+    use i3tui_components::{Feed, feed_channel};
+    use serde_json::json;
+    let node = |k: &str| json!({"key": k, "label": k, "state": "done"});
+    let (send, rows) = feed_channel();
+    send.send(json!({"rows": [node("one"), node("two"), node("three")]}));
+    let mut t = app(
+        Graph::new().feed(Feed::stream(rows)).zoom(Zoom::Boxes),
+        100,
+        20,
+    );
+    assert!(support::frames_until(&mut t, "three"), "{}", t.screen());
+    send.send(json!({"rows": [node("one"), node("two"), node("four")]}));
+    assert!(support::frames_until(&mut t, "four"), "{}", t.screen());
+    let screen = t.screen();
+    assert!(screen.contains("1 new: four"), "{screen}");
+}
+
+/// A long label took the whole width and left no axis.
+#[test]
+fn a_long_label_leaves_room_for_the_timeline() {
+    use i3tui_components::{Span, Timeline};
+    let on = |h: u32| day(5).and_hms_opt(h, 0, 0).unwrap();
+    let line = Timeline::new([Span::new(&"long ".repeat(30), on(9), on(12))]);
+    let mut t = app(line, 100, 8);
+    t.frame();
+    assert!(t.screen().contains("10:00"), "{}", t.screen());
+}
+
+/// The outline showed a long document's first headings only.
+#[test]
+fn the_outline_follows_a_long_document() {
+    use i3tui_components::Markdown;
+    let parts: Vec<String> = (0..40)
+        .map(|n| format!("# Part {n:02}\n\nsome text\n\n"))
+        .collect();
+    let text = parts.concat();
+    let mut t = app(Markdown::new(text), 140, 14);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('G'));
+    t.frame();
+    // The heading above the top line, only in the outline.
+    let screen = t.screen();
+    assert!(screen.contains("Outline"), "{screen}");
+    assert!(screen.contains("Part 36"), "{screen}");
+}
+
+/// The search went by the tiles' keys, not by what they say.
+#[test]
+fn a_treemap_is_searched_by_the_names_shown() {
+    use i3tui_components::{TileSelected, Treemap};
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&told);
+    let map = Treemap::new([("k1", "Apple", 5.0), ("k2", "Banana", 4.0)])
+        .weight(|t: &(&str, &str, f64)| t.2)
+        .label(|t| t.0.to_owned())
+        .name(|t| t.1.to_owned());
+    let root = Element::from(map).on(move |e: &TileSelected| {
+        log.borrow_mut().push(e.key.clone());
+        Handled::No
+    });
+    let mut t = app(root, 60, 16);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('/'));
+    t.type_text("ban");
+    t.frame();
+    assert_eq!(told.borrow().last().map(String::as_str), Some("k2"));
+}
+
+/// What was cut from a password could be put back, and an emptied one
+/// undone.
+#[test]
+fn a_password_is_not_kept_to_undo() {
+    use i3tui_components::{Input, InputKind};
+    use i3tui_kernel::Mods;
+    use i3tui_kernel::testing::Step;
+    let mut t = app(Input::new("").kind(InputKind::Password), 40, 5);
+    t.press(KeyCode::Tab);
+    t.type_text("hunter2");
+    t.frame();
+    assert!(t.screen().contains("•"), "{}", t.screen());
+    // Cut, then put back, then undone.
+    t.apply(Step::Key(KeyCode::Char('u'), Mods::CTRL));
+    for c in ['y', 'z'] {
+        t.apply(Step::Key(KeyCode::Char(c), Mods::CTRL));
+        t.frame();
+        assert!(!t.screen().contains("•"), "Ctrl-{c}: {}", t.screen());
+    }
+}
+
+/// A tile heard on the channel but folded into `N more` put the cursor
+/// on the biggest tile, another instrument.
+#[test]
+fn a_folded_tile_heard_on_the_channel_opens_its_group() {
+    use i3tui_components::Treemap;
+    use i3tui_fdc3::{Channel, Context, Fdc3, UseFdc3 as _};
+    use i3tui_kernel::{Cx, component};
+    use serde_json::json;
+    #[allow(clippy::trivially_copy_pass_by_ref, reason = "a component's props")]
+    fn beside(cx: &mut Cx, (): &()) -> Element {
+        let desktop = cx.use_fdc3();
+        let tiles = (0..40).map(|n| (format!("T{n:02}"), if n == 0 { 900.0 } else { 1.0 }));
+        let map = Treemap::new(tiles)
+            .weight(|t: &(String, f64)| t.1)
+            .label(|t| t.0.clone())
+            .group(|_| "tech".to_owned());
+        Element::from(i3tui_kernel::Stack::new().child(map)).on_key(move |key| {
+            if key.code != KeyCode::Char('!') {
+                return Handled::No;
+            }
+            let said = json!({"type": "fdc3.instrument", "id": {"ticker": "T33"}});
+            if let Ok(context) = Context::try_from(said) {
+                desktop.broadcast(context);
+            }
+            Handled::Yes
+        })
+    }
+    let mut kernel = i3tui_kernel::Kernel::new();
+    kernel
+        .module(Fdc3::default().channel(Channel::Red))
+        .unwrap();
+    let mut t = TestApp::from_kernel(kernel, component(beside, ())).size(60, 16);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert!(!t.screen().contains("T33"), "{}", t.screen());
+    t.press(KeyCode::Char('!'));
+    t.frame();
+    t.frame();
+    assert!(t.screen().contains("T33"), "{}", t.screen());
+}

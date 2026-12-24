@@ -2699,3 +2699,27 @@ fn a_capture_over_any_tree_keeps_the_invariants() {
         run_checked_each(root, (40, 8), &steps);
     }
 }
+
+#[test]
+fn a_shared_container_counted_in_part_where_it_is_entered_passes() {
+    // In the scope the pair's first button counts inside the nested
+    // container and its second, with no room there, where the pair is
+    // alone. Focus on the second there may have come by a click or by the
+    // round, and Shift+Tab goes back round.
+    let catalog = Catalog::kernel();
+    let c = &catalog;
+    let s = |n: &str, seed: u64| sample(c, n).sample(seed);
+    let scope = sample(c, "FocusScope").wrap(
+        Fragment::new()
+            .child(s("Shared", 347))
+            .child(s("Shared", 741))
+            .into(),
+        0,
+    );
+    let columns = Fragment::new().child(s("Shared", 391)).child(scope);
+    let root = sample(c, "Columns").wrap(columns.into(), 271);
+    let mut t = compose::app(root, 40, 8);
+    if let Err(violation) = compose::check(&mut t) {
+        panic!("{violation}");
+    }
+}

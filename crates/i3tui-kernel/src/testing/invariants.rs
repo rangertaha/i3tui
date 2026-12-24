@@ -1389,6 +1389,12 @@ fn entered_elsewhere(r: &mut TestApp, step: usize) -> Result<(), Violation> {
             if !at_mount(r, inside[0]) {
                 break;
             }
+            // Only some of its controls are stops there, the others having
+            // no room where it counts: from one that is, Shift+Tab goes
+            // back round the scope's stops, see `back_round`.
+            if counts_in_part(r, &inside, mount) {
+                break;
+            }
             for (key, want) in moves {
                 probe(r, Step::Key(key, Mods::NONE))?;
                 if !at_mount(r, want) {
@@ -1407,6 +1413,19 @@ fn entered_elsewhere(r: &mut TestApp, step: usize) -> Result<(), Violation> {
         }
     }
     Ok(())
+}
+
+/// Whether some of `inside`, but not all, are stops at `mount`.
+fn counts_in_part(r: &TestApp, inside: &[NodeId], mount: NodeId) -> bool {
+    let root = model::view_root(r);
+    let stops = model::stops(r, model::scope(r, model::focus(r)));
+    let stop = |id: &NodeId| {
+        stops
+            .iter()
+            .any(|(at, p)| at == id && r.kernel.tree.trail_at(root, *at, *p).contains(&mount))
+    };
+    let here = inside.iter().filter(|id| stop(id)).count();
+    here > 0 && here < inside.len()
 }
 
 /// `key` from the end of a shared container focus went into at `mount`

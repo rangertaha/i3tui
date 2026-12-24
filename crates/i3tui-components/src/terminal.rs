@@ -622,6 +622,8 @@ mod imp {
             // Which program this is, counted, and whether it wrote yet.
             let runs = cx.use_ref(|| 0u32);
             let wrote = cx.use_ref(|| false);
+            // The lines scrolled out as last drawn.
+            let had = cx.use_ref(|| 0usize);
             // Sudo asking for the password, as its thread says.
             let asking = cx.use_state(|| false);
             let running = cx.use_ref(|| None::<Running>);
@@ -869,6 +871,11 @@ mod imp {
             let mut parser = lock(&screen);
             let back = parser.screen().scrollback_len();
             let total = back + usize::from(rows);
+            // Scrolled back, the lines looked at stay as more come in.
+            if look.offset > 0 {
+                look.offset += back.saturating_sub(*had.borrow());
+            }
+            *had.borrow_mut() = back;
             // Command and visual mode keep their cursor in view.
             if look.mode != Mode::Terminal {
                 look.at.0 = look.at.0.min(total.saturating_sub(1));

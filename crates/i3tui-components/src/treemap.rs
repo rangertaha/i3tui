@@ -697,6 +697,7 @@ mod imp {
             }
             // An instrument heard on the channel selects its tile, drilling
             // to show it, and isn't sent back.
+            let mut sought = None;
             if let Some(heard) = heard.as_ref() {
                 let found = st
                     .tiles
@@ -705,9 +706,10 @@ mod imp {
                     .map(|t| (t.key.clone(), t.group.clone()));
                 if let Some((key, group)) = found {
                     if look.drilled.as_ref().is_some_and(|g| *g != group) {
-                        look.drilled = Some(group);
+                        look.drilled = Some(group.clone());
                     }
-                    look.cursor = Some(key);
+                    look.cursor = Some(key.clone());
+                    sought = Some((key, group));
                 }
             }
 
@@ -726,6 +728,18 @@ mod imp {
                 st.layout = lay_out(&st.tiles, map, look.drilled.as_deref(), p.min_tile);
                 st.made_for = Some(made_for);
                 st.stale = false;
+            }
+            // Folded into its group's `N more`, its group opens to show it.
+            if let Some((key, group)) = sought
+                && look.drilled.is_none()
+                && !group.is_empty()
+                && st.layout.iter().any(
+                    |placed| matches!(placed, Placed::More { keys, .. } if keys.contains(&key)),
+                )
+            {
+                look.drilled = Some(group);
+                st.layout = lay_out(&st.tiles, map, look.drilled.as_deref(), p.min_tile);
+                st.made_for = Some((map, look.drilled.clone(), p.min_tile));
             }
             // The cursor: on its tile, else the biggest.
             let first = st.layout.iter().find_map(|placed| match placed {
@@ -1004,6 +1018,14 @@ mod imp {
                 .iter()
                 .map(|(k, t)| (k.clone(), (t.group.clone(), t.context())))
                 .collect();
+            let words: HashMap<String, String> = st
+                .tiles
+                .iter()
+                .map(|(k, t)| {
+                    let said = format!("{k}\n{}\n{}", t.label, t.name);
+                    (k.clone(), said.to_lowercase())
+                })
+                .collect();
             drop(st);
             if look != looking.get() {
                 looking.set(look.clone());
@@ -1089,6 +1111,10 @@ mod imp {
                 })
                 .collect();
             let tile_keys = Rc::new(tile_keys);
+            // Those whose key, label or name has the text searched for.
+            let has = move |key: &str, query: &str| {
+                words.get(key).is_some_and(|said| said.contains(query))
+            };
             let (select_k, pick_k, drill_k, keys_k, tiles_k) = (
                 select.clone(),
                 pick.clone(),
@@ -1115,9 +1141,7 @@ mod imp {
                         KeyCode::Char(c) if key.mods.is_empty() || key.mods == Mods::SHIFT => {
                             query.push(c);
                             let q = query.to_lowercase();
-                            if let Some((k, _)) =
-                                keys_k.iter().find(|(k, _)| k.to_lowercase().contains(&q))
-                            {
+                            if let Some((k, _)) = keys_k.iter().find(|(k, _)| has(k, &q)) {
                                 look.cursor = Some(k.clone());
                                 select_k(k);
                             }
@@ -1225,7 +1249,7 @@ mod imp {
                         let found: Vec<&String> = keys_k
                             .iter()
                             .map(|(k, _)| k)
-                            .filter(|k| k.to_lowercase().contains(&q))
+                            .filter(|k| has(k, &q))
                             .collect();
                         let at = found.iter().position(|k| **k == here);
                         let n = found.len();
