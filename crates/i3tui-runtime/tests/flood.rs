@@ -48,8 +48,9 @@ fn a_source_flooding_big_lines_stays_in_its_inbox_and_history() {
     // Past both caps several times over.
     assert!(until(|| early.waiting() > 0));
     std::thread::sleep(Duration::from_millis(800));
-    let late = rt.source("big").subscribe();
     rt.stop_all();
+    // Once it's stopped, or lines still coming in would be counted too.
+    let late = rt.source("big").subscribe();
     let (lines, bytes) = drain(&early);
     assert!(lines <= INBOX_LINES);
     assert!(
@@ -57,7 +58,8 @@ fn a_source_flooding_big_lines_stays_in_its_inbox_and_history() {
         "{bytes} bytes waited"
     );
     // A late subscriber gets the history, no more than its bytes.
-    let (_, bytes) = drain(&late);
+    let (lines, bytes) = drain(&late);
+    assert!(lines > 0, "no history kept");
     assert!(
         bytes <= HISTORY_BYTES + LONGEST_SOURCE_LINE,
         "{bytes} bytes kept"
