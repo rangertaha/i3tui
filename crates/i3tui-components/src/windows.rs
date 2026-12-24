@@ -203,7 +203,11 @@ fn render(cx: &mut Cx, p: &Props) -> Element {
                 return;
             };
             if let Some(out) = &out {
-                let _ = out.send(&json!({"command": format!("[con_id={id}] focus")}));
+                let focus = json!({"command": format!("[con_id={id}] focus")});
+                if out.send(&focus).is_err() {
+                    // Not connected, as its badge says: nothing focused.
+                    return;
+                }
             }
             crate::base::fire(on_submit.as_ref(), id);
             sender.send("submit", id);

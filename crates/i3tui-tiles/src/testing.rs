@@ -865,6 +865,9 @@ impl<A: App> Component<A> for Fenced<A> {
     fn key(&mut self, chord: Chord, pane: &mut PaneCtx<'_>) -> Outcome<A> {
         self.0.key(chord, pane)
     }
+    fn asked(&mut self) -> Outcome<A> {
+        self.0.asked()
+    }
     fn paste(&mut self, text: &str, pane: &mut PaneCtx<'_>) {
         self.0.paste(text, pane);
     }

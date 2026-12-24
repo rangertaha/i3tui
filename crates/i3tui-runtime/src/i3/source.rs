@@ -47,7 +47,7 @@ pub(crate) fn connection(path: Option<&Path>, sink: Sink) -> io::Result<Connecti
         Some(path) => path.to_owned(),
         None => socket_path()?,
     };
-    let events = Client::connect_to(&path)?.subscribe(&SUBSCRIBED)?;
+    let events = subscribed(&path)?;
     let ender = events.closer()?;
     let queries = Client::connect_to(&path)?;
     queries.set_timeout(Some(WAIT))?;
@@ -70,6 +70,28 @@ pub(crate) fn connection(path: Option<&Path>, sink: Sink) -> io::Result<Connecti
     };
     let hangup = move || ender.close();
     Ok((Box::new(lines), Box::new(commands), Box::new(hangup)))
+}
+
+/// The events of the i3 at `path`. One that doesn't know an event refuses
+/// them all, as a sway without `output` does: asked again without it, on
+/// a connection of its own.
+fn subscribed(path: &Path) -> io::Result<Events> {
+    let ask = |kinds: &[EventKind]| {
+        let client = Client::connect_to(path)?;
+        // One that takes the connection and never answers is given up.
+        client.set_timeout(Some(WAIT))?;
+        client.subscribe(kinds)
+    };
+    ask(&SUBSCRIBED).or_else(|refused| {
+        if refused.kind() != io::ErrorKind::Other {
+            return Err(refused);
+        }
+        let known: Vec<EventKind> = SUBSCRIBED
+            .into_iter()
+            .filter(|kind| *kind != EventKind::Output)
+            .collect();
+        ask(&known)
+    })
 }
 
 /// i3's events as lines: `{"topic": "window", …}`, the event's own

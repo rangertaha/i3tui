@@ -906,6 +906,13 @@ pub trait Component<A: App = NoApp> {
         false
     }
 
+    /// What it asks for after a mouse event it took ([`Component::mouse`])
+    /// or a paste, as [`Component::key`] gives it for a key: a copy, a link
+    /// to open. Taken after each. Ignored, nothing, by default.
+    fn asked(&mut self) -> Outcome<A> {
+        Outcome::Ignored
+    }
+
     /// What it shows, as plain text, a line a row: for a program reading
     /// the pane (a script, an agent). With `scrollback`, up to as many
     /// lines from before the screen come first. None by default.

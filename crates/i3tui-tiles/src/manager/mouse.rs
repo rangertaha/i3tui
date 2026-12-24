@@ -43,7 +43,12 @@ impl<A: App> Manager<A> {
         let mut within = mouse;
         within.column = cell.x;
         within.row = cell.y;
-        pane.instance.mouse(within)
+        if !pane.instance.mouse(within) {
+            return false;
+        }
+        let asked = pane.instance.asked();
+        self.follow(id, asked);
+        true
     }
 
     /// A right-click on a pane its program does not take (its lines,

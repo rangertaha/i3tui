@@ -291,7 +291,11 @@ impl<A: App> Manager<A> {
     /// The commands that are not the tree's alone.
     fn run_other(&mut self, command: &Command) {
         match command {
-            Command::Mode(name) => self.enter_mode(name),
+            Command::Mode(name) => {
+                // Entered to stay, whatever one was entered for a key.
+                self.once = None;
+                self.enter_mode(name);
+            }
             Command::ModeOnce(name) => {
                 let from = self.mode.clone();
                 let pane = self.tree.focused();

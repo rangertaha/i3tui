@@ -93,10 +93,17 @@ fn agent(timeout: Duration) -> Agent {
 }
 
 /// The answer's body when its status says it worked, else the status
-/// and the service's word on why.
+/// and the service's word on why. A change isn't sent on where a redirect
+/// points: a 301 or 302 followed turns it into a read, which works and
+/// saves nothing.
 fn body(answer: Result<Response<ureq::Body>, ureq::Error>) -> Result<String, String> {
     let mut answer = answer.map_err(|e| format!("can't reach the service: {e}"))?;
     let status = answer.status().as_u16();
+    if answer.status().is_redirection() {
+        let to = answer.headers().get("location");
+        let to = to.and_then(|to| to.to_str().ok()).unwrap_or("elsewhere");
+        return Err(format!("{status} not saved: the rows have moved to {to}"));
+    }
     let text = answer
         .body_mut()
         .with_config()
@@ -112,7 +119,9 @@ fn body(answer: Result<Response<ureq::Body>, ureq::Error>) -> Result<String, Str
 
 /// The row in an answer.
 fn row(text: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|e| format!("the answer isn't a row: {e}"))
+    serde_json::from_str::<Map<String, Value>>(text)
+        .map(Value::Object)
+        .map_err(|e| format!("the answer isn't a row: {e}"))
 }
 
 impl DataSource for RestSource {
@@ -130,15 +139,27 @@ impl DataSource for RestSource {
         let answer = self
             .agent
             .patch(&self.url(&Route::Row(key.to_owned())))
+            .config()
+            .max_redirects(0)
+            .build()
             .header("content-type", "application/json")
             .send(sent);
-        row(&body(answer)?)
+        let text = body(answer)?;
+        if text.trim().is_empty() {
+            // Saved, with nothing said (a 204): the row as it is now.
+            let url = self.url(&Route::Row(key.to_owned()));
+            return row(&body(self.agent.get(&url).call())?);
+        }
+        row(&text)
     }
 
     fn insert(&self, added: &Value) -> Result<Value, String> {
         let answer = self
             .agent
             .post(&self.url(&Route::Rows))
+            .config()
+            .max_redirects(0)
+            .build()
             .header("content-type", "application/json")
             .send(added.to_string());
         row(&body(answer)?)
@@ -148,6 +169,9 @@ impl DataSource for RestSource {
         body(
             self.agent
                 .delete(&self.url(&Route::Row(key.to_owned())))
+                .config()
+                .max_redirects(0)
+                .build()
                 .call(),
         )
         .map(drop)

@@ -2193,6 +2193,7 @@ impl<A: App> Manager<A> {
             .and_then(|options| options.timeout);
         if timeout.is_some_and(|timeout| self.mode_since.elapsed() >= timeout) {
             self.mode.clone_from(&self.config.home);
+            self.once = None;
             return true;
         }
         false
@@ -3419,9 +3420,11 @@ impl<A: App> Manager<A> {
             pane.instance.paste(text, &mut ctx);
         }
         let failed = ctx.failed.take();
+        let asked = pane.instance.asked();
         if pane.mode != before {
             self.reader.reset();
         }
+        self.follow(id, asked);
         if let Some(why) = failed {
             self.fail(why);
         }

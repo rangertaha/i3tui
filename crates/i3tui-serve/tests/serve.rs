@@ -170,3 +170,97 @@ fn a_stopped_server_returns_from_run() {
     server.stop();
     assert!(run.join().is_ok());
 }
+
+/// A service on a free port that gives each request's answer from
+/// `answer`, told its method and path, and the requests it had.
+fn canned(answer: fn(&str) -> String) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    let listener = match std::net::TcpListener::bind("127.0.0.1:0") {
+        Ok(listener) => listener,
+        Err(e) => panic!("a local port: {e}"),
+    };
+    let url = match listener.local_addr() {
+        Ok(addr) => format!("http://{addr}"),
+        Err(e) => panic!("the port bound: {e}"),
+    };
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = Arc::clone(&asked);
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(&mut stream);
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let _ = reader.read_exact(&mut vec![0; length]);
+            let request = first.trim().trim_end_matches(" HTTP/1.1").to_owned();
+            let said = answer(&request);
+            if let Ok(mut log) = log.lock() {
+                log.push(request);
+            }
+            let _ = stream.write_all(said.as_bytes());
+        }
+    });
+    (url, asked)
+}
+
+fn ok_json(body: &str) -> String {
+    let length = body.len();
+    format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
+}
+
+/// A 302 followed turned each change into a read: it worked, saved
+/// nothing, and the table said it was done.
+#[test]
+fn a_change_answered_with_a_redirect_is_not_taken_for_saved() {
+    let (url, asked) = canned(|request| match request.split_once(' ') {
+        Some((_, path)) if !path.starts_with("/new") => format!(
+            "HTTP/1.1 302 Found\r\nlocation: /new{path}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+        ),
+        Some((_, path)) if path.contains('?') => {
+            ok_json(r#"{"rows": [{"key": "1", "name": "Ada"}], "total": 1}"#)
+        }
+        _ => ok_json(r#"{"key": "1", "name": "Ada"}"#),
+    });
+    let source = RestSource::new(url);
+    // Reading follows it, as before.
+    let ten = Query {
+        limit: 10,
+        ..Query::default()
+    };
+    assert_eq!(names(&source, &ten), ["Ada"]);
+    if let Ok(mut asked) = asked.lock() {
+        asked.clear();
+    }
+    let refused = |path: &str| Err(format!("302 not saved: the rows have moved to /new{path}"));
+    let name = json!({"name": "Grace"});
+    assert_eq!(source.update("1", &changes(&name)), refused("/rows/1"));
+    assert_eq!(source.insert(&name), refused("/rows"));
+    assert_eq!(source.delete("1"), refused("/rows/1").map(|_: Value| ()));
+    let asked = asked.lock().map(|a| a.clone()).unwrap_or_default();
+    assert_eq!(asked, ["PATCH /rows/1", "POST /rows", "DELETE /rows/1"]);
+}
+
+/// Saved with a 204 and nothing in it, it was said to have failed.
+#[test]
+fn a_change_saved_without_a_word_gives_the_row_as_it_is() {
+    let (url, _) = canned(|request| {
+        if request.starts_with("PATCH") {
+            "HTTP/1.1 204 No Content\r\nconnection: close\r\n\r\n".to_owned()
+        } else {
+            ok_json(r#"{"key": "1", "name": "Grace"}"#)
+        }
+    });
+    let saved = RestSource::new(url).update("1", &changes(&json!({"name": "Grace"})));
+    assert_eq!(saved.map(|r| r["name"].clone()), Ok(json!("Grace")));
+}

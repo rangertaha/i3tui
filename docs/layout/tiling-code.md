@@ -60,6 +60,7 @@ says only what it has:
 | `click`, `select`, `released`, `scroll`, `mouse` | the mouse: a click, a selection, the wheel, or every mouse event for a program that reads them |
 | `shown_mode` | what keys mean in it just now (`Visual`, `Input`, `Command`), shown as the mode on the bar, the pane's corner and the status line. It changes no keymap. A pane that wraps a `ComponentPane` hands on its `key_mode()` |
 | `raw_keys`, `key`, `paste`, `takes_paste` | keys and pastes taken whole, as a terminal takes them |
+| `asked` | what a mouse event or a paste it took asks for, a copy or a link to open. A pane that wraps a `ComponentPane` hands it on, as it does `key`'s outcome |
 | `commands`, `complete`, `run` | its own commands for the command line, with completions |
 | `status`, `position`, `hints`, `legend` | what its status line, help and the leader show of it |
 | `progress`, `running`, `badge`, `failures`, `matches`, `bar_word` | what the bar shows of it: a progress bar, a clock, a dot, counts |

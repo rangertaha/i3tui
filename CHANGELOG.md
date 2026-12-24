@@ -103,6 +103,11 @@
 
 ### Changes
 
+- `RestSource`: a change answered with a redirect is an error that says where the rows moved. Followed, a 301 or 302 turned it into a read, and the table said it was saved. A change saved with an empty answer reads the row again.
+- Tiling: a link clicked or a copy made with the mouse in the focused pane happens at once, not at the next key. `Component::asked` is new; a pane that wraps a `ComponentPane` hands it on.
+- Tiling: a workspace with a wide character in its name is clicked on the bar, a pane's menu closes when its pane ends, and a mode left by its timeout after `mode --once` stays when entered again.
+- The i3 source gives up an i3 that never answers, and does without the `output` event where it isn't known.
+- `Windows` and `Workspaces` call `on_submit` and `on_select` only when the command was sent.
 - Tiling: in COMMAND the bar says COMMAND while it binds any of `h j k l`, though the focused pane's tree is choosing rows: the word names who gets the keys.
 - Terminal: `h j k l` and the arrows typed to the program no longer move the focus out of the terminal.
 - Ladder: a click orders only with the left button and only inside the border; `b`, `s` and `x` do nothing once the cursor's price has gone, where they took the price next to it; a count works with `j`, `k`, `+` and `-`; `.` doesn't cancel again.

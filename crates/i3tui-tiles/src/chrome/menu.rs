@@ -1038,10 +1038,10 @@ impl<A: App> Overlay<A> for Menu {
         None
     }
 
-    /// A pane's menu stays when the pane ends: an action on it then does
-    /// nothing.
+    /// Its items run on the focused pane, which is another once this one
+    /// ends.
     fn closes_with(&self) -> Option<PaneId> {
-        None
+        self.pane
     }
 
     fn via(&self) -> i3tui_core::operator::Via {

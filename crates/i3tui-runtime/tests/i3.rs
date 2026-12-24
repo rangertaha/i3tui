@@ -56,6 +56,8 @@ struct Heard {
     /// Each subscribed connection, with the events it asked for.
     subscribers: Mutex<Vec<(UnixStream, Vec<String>)>>,
     subscriptions: AtomicUsize,
+    /// Whether it refuses a subscription to `output`.
+    no_output: AtomicBool,
     /// Every connection, to end on a restart.
     streams: Mutex<Vec<UnixStream>>,
 }
@@ -196,6 +198,9 @@ fn serve(mut stream: UnixStream, heard: &Heard, sway: bool) {
                 }
             }
             1 => fixture("workspaces"),
+            2 if text.contains("output") && heard.no_output.load(Ordering::SeqCst) => {
+                json!({"success": false})
+            }
             2 => fixture("subscribe"),
             3 => fixture("outputs"),
             4 => fixture("tree"),
@@ -212,7 +217,7 @@ fn serve(mut stream: UnixStream, heard: &Heard, sway: bool) {
         {
             return;
         }
-        if code == 2 {
+        if code == 2 && reply["success"] == json!(true) {
             let names: Vec<String> = serde_json::from_str(&text).unwrap();
             let clone = stream.try_clone().unwrap();
             heard.subscribers.lock().unwrap().push((clone, names));
@@ -589,5 +594,32 @@ fn a_source_with_no_i3_says_so_and_keeps_trying() {
     let fake = Fake::start(&path, false);
     assert!(until(|| fake.subscriptions() == 1));
     assert!(until(|| rt.source("i3").link() == Link::Live));
+    rt.stop_all();
+}
+
+#[test]
+fn a_source_does_without_an_event_its_i3_does_not_know() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::start(&dir.path().join("ipc.sock"), true);
+    fake.heard.no_output.store(true, Ordering::SeqCst);
+    let (rt, subs) = source(&fake, &["mode"]);
+    fake.event(EventKind::Mode, "event_mode");
+    assert_eq!(next_json(&subs[0]).unwrap(), fixture("event_mode"));
+    rt.stop_all();
+}
+
+/// It waited for the answer for good, and couldn't be stopped.
+#[test]
+fn an_i3_that_never_answers_is_given_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ipc.sock");
+    let _mute = UnixListener::bind(&path).unwrap();
+    let rt = Runtime::new();
+    rt.add_source("i3", &format!("i3:{}", path.display()))
+        .unwrap();
+    rt.launch();
+    let gave_up = || rt.unit("i3").info().unwrap().last_exit.is_some();
+    // Five seconds' wait, and room for a busy machine.
+    assert!((0..4).any(|_| until(gave_up)));
     rt.stop_all();
 }

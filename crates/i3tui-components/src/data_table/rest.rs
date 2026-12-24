@@ -135,7 +135,7 @@ impl RestApi {
             "" => Some(Route::Rows),
             key => {
                 let key = key.strip_prefix('/')?;
-                (!key.contains('/')).then(|| Route::Row(decode(key)))
+                (!key.contains('/')).then(|| Route::Row(percent_decoded(key, false)))
             }
         }
     }
@@ -257,6 +257,9 @@ impl RestApi {
                 body.lines()
                     .map(str::trim)
                     .find(|l| !l.is_empty())
+                    // A page or JSON of another shape says nothing in its
+                    // first line.
+                    .filter(|l| !l.starts_with(['<', '{', '[']))
                     .map(str::to_owned)
             })
             .unwrap_or_else(|| meaning(status).to_owned());
@@ -308,6 +311,12 @@ pub fn encode(text: &str) -> String {
 /// digits is kept as it is.
 #[must_use]
 pub fn decode(text: &str) -> String {
+    percent_decoded(text, true)
+}
+
+/// `text` percent-decoded. A `+` is a space in a query string (`plus`)
+/// and a plus in a path.
+fn percent_decoded(text: &str, plus: bool) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut at = 0;
@@ -321,7 +330,7 @@ pub fn decode(text: &str) -> String {
                 out.push(value);
                 at += 3;
             }
-            (b'+', _) => {
+            (b'+', _) if plus => {
                 out.push(b' ');
                 at += 1;
             }
@@ -467,6 +476,10 @@ mod tests {
             "502 upstream down"
         );
         assert_eq!(RestApi::read_error(503, ""), "503 unavailable");
+        assert_eq!(
+            RestApi::read_error(502, "<!DOCTYPE html>\n<html>"),
+            "502 bad gateway"
+        );
     }
 
     #[test]
@@ -475,6 +488,9 @@ mod tests {
         assert_eq!(encode("é"), "%C3%A9");
         assert_eq!(decode("%C3%A9"), "é");
         assert_eq!(decode("100%"), "100%");
+        assert_eq!(decode("a+b"), "a b");
+        let row = RestApi::default().route("/rows/a+b%20c");
+        assert_eq!(row, Some(Route::Row("a+b c".into())), "a path's + is a +");
         assert_eq!(decode("%zz%4"), "%zz%4");
     }
 }

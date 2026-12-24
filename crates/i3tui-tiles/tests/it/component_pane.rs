@@ -758,3 +758,48 @@ fn in_command_the_mode_shown_is_tiling_s() {
     let _ = screen(&mut m, 60, 12);
     assert_eq!(m.chip(), "VISUAL");
 }
+
+/// Copies and opens a page when clicked, as a link does.
+fn clicker(cx: &mut Cx, _: &()) -> Element {
+    let browser = cx.use_context::<i3tui_kernel::Browser>();
+    Element::from(Text::new("click me"))
+        .focusable(true)
+        .on_mouse(move |mouse: &i3tui_kernel::MouseEvent| {
+            if mouse.kind != i3tui_kernel::MouseKind::Up {
+                return Handled::No;
+            }
+            if let Some(browser) = &browser {
+                browser.open("https://example.com");
+            }
+            Handled::Yes
+        })
+}
+
+/// In a pane focused already a click's link waited for the next key.
+#[test]
+fn a_link_clicked_in_the_focused_pane_opens_at_once() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut m = hosting(|| ComponentPane::new("clicker", component(clicker, ())).focus_first());
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    let _ = screen(&mut m, 60, 12);
+    let at = inside(&m);
+    let mut effects = Vec::new();
+    for kind in [
+        MouseEventKind::Down(MouseButton::Left),
+        MouseEventKind::Up(MouseButton::Left),
+    ] {
+        effects.extend(m.mouse(MouseEvent {
+            kind,
+            column: at.x,
+            row: at.y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+    let opened = |effects: &[i3tui_tiles::Effect]| {
+        let browse = |e: &&i3tui_tiles::Effect| matches!(e, i3tui_tiles::Effect::Browse(_));
+        effects.iter().filter(browse).count()
+    };
+    assert_eq!(opened(&effects), 1, "{effects:?}");
+    assert_eq!(opened(&press(&mut m, "x")), 0, "and not again");
+}

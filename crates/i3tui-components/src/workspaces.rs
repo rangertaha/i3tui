@@ -184,7 +184,10 @@ mod imp {
         fn go(&self, name: &str) {
             if let Some(out) = &self.out {
                 let command = format!("workspace {}", quoted(name));
-                let _ = out.send(&json!({ "command": command }));
+                if out.send(&json!({ "command": command })).is_err() {
+                    // Not connected, as its badge says: still where it was.
+                    return;
+                }
             }
             fire(self.on_select.as_ref(), name.to_owned());
             self.sender.send("select", name);

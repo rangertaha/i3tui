@@ -1601,3 +1601,32 @@ fn a_line_beside_a_tabbed_container_goes_where_the_mouse_lets_go() {
     drag_line(&mut m, (line, 12), (line, 12));
     assert_eq!(at(&m, 2).x, was);
 }
+
+/// A wide character takes two cells, so its chip was never found.
+#[test]
+fn a_workspace_with_a_wide_name_is_clicked_where_drawn() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+2 $mod+Return");
+    assert!(m.run("rename workspace to \"世界\"").is_ok());
+    press(&mut m, "$mod+1");
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let bar = shown.lines().next().unwrap_or_default();
+    let before = bar.split('世').next().unwrap_or_default();
+    let x = u16::try_from(before.chars().count()).unwrap_or(0);
+    assert!(bar.contains('世'), "{bar}");
+    click(&mut m, x, 0);
+    assert_eq!(m.tree().current(), 2, "{bar}");
+}
+
+/// The items of a pane's menu run on the focused pane: with its own pane
+/// ended, on another.
+#[test]
+fn a_pane_s_menu_closes_when_its_pane_ends() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = crate::support::screen(&mut m, 80, 24);
+    assert!(m.run("menu").is_ok());
+    assert!(m.overlay_open());
+    assert!(m.run("kill").is_ok());
+    assert!(!m.overlay_open());
+}

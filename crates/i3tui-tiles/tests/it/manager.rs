@@ -1552,3 +1552,18 @@ fn rank_walks_on_past_a_floating_pane() {
     seen.push(focused(&m).get());
     assert_eq!(seen, [1, 2, 3]);
 }
+
+/// Left by its timeout, a mode entered for one key made the next real
+/// entry last one key too.
+#[test]
+fn a_mode_entered_once_and_timed_out_stays_when_entered_again() {
+    let mut m = manager_with(
+        "mode \"quick\" --timeout 50ms {\n  bindsym q mode \"default\"\n  bindsym x nop\n}\n",
+    );
+    assert!(m.run("mode --once quick").is_ok());
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    assert!(m.expire_mode());
+    assert!(m.run("mode quick").is_ok());
+    press(&mut m, "x");
+    assert_eq!(m.mode(), "quick");
+}

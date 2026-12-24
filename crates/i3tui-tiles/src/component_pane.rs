@@ -416,6 +416,10 @@ impl<A: App> Component<A> for ComponentPane {
         true
     }
 
+    fn asked(&mut self) -> Outcome<A> {
+        self.outcome()
+    }
+
     fn click(&mut self, at: Position, _double: bool, _pane: &mut PaneCtx<'_>) -> Outcome<A> {
         // A click on a pane that wasn't focused: tiling focused it, and
         // the press and release go to what's under it, as in one that was.
@@ -449,7 +453,7 @@ impl<A: App> Component<A> for ComponentPane {
         for _ in 0..lines {
             self.send(Event::Mouse(MouseEvent::new(kind, x, y)));
         }
-        Outcome::Handled
+        self.outcome()
     }
 }
 

@@ -144,15 +144,24 @@ impl Row {
 
     /// Where `text` starts, from column `from` on.
     fn find(&self, text: &str, from: u16) -> Option<u16> {
-        let want: Vec<String> = text.chars().map(String::from).collect();
         let start = self.0.iter().position(|(x, _)| *x >= from)?;
-        (start..self.0.len()).find_map(|at| {
-            let hit = want
-                .iter()
-                .enumerate()
-                .all(|(i, c)| self.0.get(at + i).is_some_and(|(_, s)| s == c));
-            hit.then_some(self.0[at].0)
-        })
+        (start..self.0.len()).find_map(|at| self.shows(text, at).then_some(self.0[at].0))
+    }
+
+    /// Whether `text` is drawn from cell `at` on. A wide character is in
+    /// the first of its cells, the others passed over.
+    fn shows(&self, mut text: &str, mut at: usize) -> bool {
+        while !text.is_empty() {
+            let Some((_, cell)) = self.0.get(at).filter(|(_, cell)| !cell.is_empty()) else {
+                return false;
+            };
+            let Some(rest) = text.strip_prefix(cell.as_str()) else {
+                return false;
+            };
+            text = rest;
+            at += usize::from(width(cell).get().max(1));
+        }
+        true
     }
 }
 
