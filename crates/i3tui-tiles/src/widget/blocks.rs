@@ -448,8 +448,8 @@ mod tests {
 
     /// `left` and `right` at the ends of a row of `width`.
     fn spread(left: &str, right: &str, width: usize) -> String {
-        let used = left.chars().count() + right.chars().count();
-        format!("{left}{}{right}", " ".repeat(width - used))
+        let gap = cells(width) - super::width(left).get() - super::width(right).get();
+        format!("{left}{}{right}", " ".repeat(usize::from(gap)))
     }
 
     #[test]
