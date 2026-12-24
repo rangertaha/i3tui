@@ -441,7 +441,7 @@ mod imp {
             }
             let none = key.mods.is_empty();
             let plain = none || key.mods == Mods::SHIFT;
-            let ctrl = key.mods == Mods::CTRL;
+            let control = key.mods == Mods::CTRL;
             let mut kept = ctl.kept.borrow_mut();
             // What leaves the end stops following, and the engine moves.
             // Drawn paused at once, whether or not the engine moves.
@@ -449,7 +449,7 @@ mod imp {
                 KeyCode::Char('k' | 'v') | KeyCode::Up | KeyCode::PageUp | KeyCode::Home => none,
                 // The second of `g g`: the first may be for `g t`.
                 KeyCode::Char('g') => none && kept.g,
-                KeyCode::Char('u' | 'b') => ctrl,
+                KeyCode::Char('u' | 'b') => control,
                 KeyCode::Char('H' | 'M') => plain,
                 KeyCode::Char('n' | 'N') => plain && !kept.query.is_empty(),
                 _ => false,

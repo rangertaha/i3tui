@@ -34,3 +34,22 @@ fn a_date_picker_given_a_new_date_opens_on_it() {
     assert!(screen.contains("July"), "{screen}");
     assert!(!screen.contains("January"), "{screen}");
 }
+
+/// Two digits typed and then a move kept the digits, so the next two made
+/// a time no one typed.
+#[test]
+fn a_half_typed_time_goes_with_the_next_key() {
+    let day = Date::from_ymd_opt(2026, 11, 5).unwrap_or_default();
+    let mut t = app(DatePicker::new(day).time(true), 60, 18);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    t.frame();
+    t.type_text("0930");
+    t.frame();
+    assert!(t.screen().contains("09 :  30"), "{}", t.screen());
+    t.type_text("12");
+    t.press(KeyCode::Right);
+    t.type_text("0815");
+    t.frame();
+    assert!(t.screen().contains("08 :  15"), "{}", t.screen());
+}

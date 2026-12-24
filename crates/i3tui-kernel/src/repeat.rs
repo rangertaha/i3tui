@@ -125,21 +125,24 @@ impl Kernel {
         let Some(v) = self.views.get(view) else {
             return false;
         };
-        let root = v.root;
         let marks = &v.repeat.marks;
         let Some(to) = marks.iter().find(|(l, _)| *l == letter) else {
             return false;
         };
         let to = to.1.clone();
-        let Some(node) = self.tree.find(&to) else {
+        !self.behind_modal(view, &to) && self.focus_path(view, &to)
+    }
+
+    /// Whether `path` is there, but behind the open modal in `view`.
+    pub(crate) fn behind_modal(&self, view: ViewId, path: &str) -> bool {
+        let (Some(v), Some(modal), Some(node)) = (
+            self.views.get(view),
+            self.top_modal(view),
+            self.tree.find(path),
+        ) else {
             return false;
         };
-        if let Some(modal) = self.top_modal(view)
-            && !self.tree.trail(Some(root), node).contains(&modal)
-        {
-            return false;
-        }
-        self.focus_path(view, &to)
+        !self.tree.trail(Some(v.root), node).contains(&modal)
     }
 
     /// The letter after `m` or `'`, which goes nowhere else. `Esc`

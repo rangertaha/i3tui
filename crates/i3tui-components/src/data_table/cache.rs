@@ -57,6 +57,9 @@ pub(crate) struct Cache {
     /// Which query the pages are for: a result for an older one is
     /// dropped.
     generation: u64,
+    /// The rows changed again while pages were on their way: they're
+    /// fetched once more when those are in.
+    again: bool,
     query: Query,
     pages: BTreeMap<usize, Slot>,
     total: Option<usize>,
@@ -73,6 +76,7 @@ impl Cache {
             page: page.max(1),
             keep: keep.max(2),
             generation: 0,
+            again: false,
             query,
             pages: BTreeMap::new(),
             total: None,
@@ -165,8 +169,14 @@ impl Cache {
 
     /// Fetches the pages held again, after the source said its rows
     /// changed by themselves: each page stays as it was, not dimmed,
-    /// until its new rows are in, so a live feed doesn't flicker.
+    /// until its new rows are in, so a live feed doesn't flicker. While
+    /// some are on their way it waits for those: rows that change faster
+    /// than the source answers would never be in otherwise.
     pub(crate) fn renew(&mut self) {
+        self.again = self.on_their_way();
+        if self.again {
+            return;
+        }
         self.generation += 1;
         self.pages
             .retain(|_, slot| matches!(slot, Slot::Loaded(_) | Slot::Old(..)));
@@ -177,9 +187,16 @@ impl Cache {
         }
     }
 
+    fn on_their_way(&self) -> bool {
+        self.pages
+            .values()
+            .any(|slot| matches!(slot, Slot::Loading | Slot::Old(_, true)))
+    }
+
     /// Drops every page, to fetch them again: after the rows changed in
     /// the source.
     pub(crate) fn forget(&mut self) {
+        self.again = false;
         self.generation += 1;
         self.pages.clear();
         self.total = None;
@@ -190,6 +207,9 @@ impl Cache {
     /// side as well, and those of [`Cache::hold`], each marked on its way.
     /// Pages far from there go when more than `keep` are held.
     pub(crate) fn wanted(&mut self, top: usize, height: usize) -> Vec<usize> {
+        if self.again {
+            self.renew();
+        }
         let from = top.saturating_sub(self.page / 2) / self.page;
         let mut last = (top + height + self.page / 2).saturating_sub(1) / self.page;
         if let Some(total) = self.total {
@@ -297,6 +317,17 @@ impl Cache {
         true
     }
 
+    /// The places of the rows held.
+    pub(crate) fn places(&self) -> impl Iterator<Item = usize> + '_ {
+        self.pages.iter().flat_map(move |(index, slot)| {
+            let n = match slot {
+                Slot::Loaded(rows) | Slot::Old(rows, _) => rows.len(),
+                _ => 0,
+            };
+            (0..n).map(move |i| index * self.page + i)
+        })
+    }
+
     /// How many pages are held, loading ones too.
     #[cfg(test)]
     pub(crate) fn held(&self) -> usize {
@@ -324,6 +355,28 @@ mod tests {
             cache.arrived(cache.generation(), *index, page);
         }
         wanted
+    }
+
+    /// Rows that changed faster than the source answered were never in:
+    /// each change threw away the answer on its way.
+    #[test]
+    fn changes_while_a_page_is_on_its_way_wait_for_it() {
+        let source = numbers(5);
+        let mut cache = Cache::new(10, 5, Query::default());
+        let wanted = cache.wanted(0, 5);
+        let asked = cache.generation();
+        cache.renew();
+        cache.renew();
+        assert_eq!(cache.wanted(0, 5), Vec::<usize>::new());
+        for index in wanted {
+            let page = source.query(&cache.fetch(index));
+            cache.arrived(asked, index, page);
+        }
+        assert!(matches!(cache.row(0), Row::Loaded(_)));
+        // Then once more, for what changed meanwhile, shown till it's in.
+        assert_eq!(cache.wanted(0, 5), [0]);
+        assert!(matches!(cache.row(0), Row::Loaded(_)));
+        assert_eq!(cache.wanted(0, 5), Vec::<usize>::new());
     }
 
     #[test]

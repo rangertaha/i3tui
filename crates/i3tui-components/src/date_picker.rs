@@ -791,6 +791,7 @@ mod imp {
                 let pick = pick.clone();
                 let done_time = done_time.clone();
                 let narrow_now = narrow_now.clone();
+                let digits_k = digits.clone();
                 move |key: &KeyEvent| {
                     // Narrow and closed, the field only opens.
                     if narrow_now.get() && !open.get() {
@@ -805,6 +806,11 @@ mod imp {
                     if !plain {
                         return Handled::No;
                     }
+                    let typed = matches!(key.code, KeyCode::Char(c) if c.is_ascii_digit());
+                    if face.get() != Face::Time || !typed {
+                        digits_k.borrow_mut().clear();
+                    }
+                    let popup = open.get();
                     let at = clamp(cursor.get());
                     match face.get() {
                         Face::Days => match key.code {
@@ -852,7 +858,7 @@ mod imp {
                                     minute.set(!minute.get());
                                 }
                                 KeyCode::Char(c) if c.is_ascii_digit() => {
-                                    let mut typed = digits.borrow_mut();
+                                    let mut typed = digits_k.borrow_mut();
                                     typed.push(c);
                                     if typed.chars().filter(char::is_ascii_digit).count() == 4 {
                                         let h = typed[..2].parse().unwrap_or(99);
@@ -868,6 +874,10 @@ mod imp {
                                 _ => return Handled::No,
                             }
                         }
+                    }
+                    // Open over the field, no move leaves: it would close.
+                    if popup {
+                        return Handled::stay();
                     }
                     Handled::Yes
                 }
@@ -887,6 +897,7 @@ mod imp {
                 if mouse.kind != MouseKind::Down {
                     return Handled::No;
                 }
+                digits.borrow_mut().clear();
                 let hit = mouse.hit.map(|hit| hit.part);
                 if narrow_flag.get() && hit == Some(FIELD) {
                     open.set(!open.get());

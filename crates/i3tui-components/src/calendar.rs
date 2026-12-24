@@ -1380,8 +1380,9 @@ mod imp {
                             emit.emit_latest(EventSelected { id: id.clone() });
                         }
                     }
+                    let open = look.open.is_some();
                     looking.set(look);
-                    return Handled::Yes;
+                    return if open { Handled::stay() } else { Handled::Yes };
                 }
                 match (key.code, look.event) {
                     (KeyCode::Esc, _) if look.open.is_some() => look.open = None,
@@ -1389,9 +1390,14 @@ mod imp {
                     (KeyCode::Char('j') | KeyCode::Down, Some(i))
                         if view != View::Month || i + 1 < n =>
                     {
-                        if i + 1 < n {
-                            look.event = Some(i + 1);
+                        if i + 1 >= n {
+                            return if look.open.is_some() {
+                                Handled::stay()
+                            } else {
+                                Handled::edge()
+                            };
                         }
+                        look.event = Some(i + 1);
                     }
                     (KeyCode::Char('k') | KeyCode::Up, Some(i)) if i > 0 => {
                         look.event = Some(i - 1);

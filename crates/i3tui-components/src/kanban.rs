@@ -328,7 +328,7 @@ impl Kanban {
         KeyAction::new("next-card", &["]"], "the card after, while one is open"),
         KeyAction::new("close", &["Esc"], "close the card, or clear the search"),
         KeyAction::new("collapse", &["c"], "fold or unfold the column"),
-        KeyAction::new("cancel", &["x"], "stop the task"),
+        KeyAction::new("cancel", &["x"], "stop the task").once(),
         KeyAction::new("clear-done", &["X"], "take the finished tasks off"),
         KeyAction::new("search", &["/"], "search the cards"),
         KeyAction::new("next-match", &["n"], "the next match"),
@@ -1680,8 +1680,10 @@ mod imp {
                     look.card = Some(k.clone());
                     select_k(&k);
                 }
+                let open = look.open;
                 looking.set(look);
-                Handled::Yes
+                // The card open, its keys never leave it.
+                if open { Handled::stay() } else { Handled::Yes }
             };
             let on_mouse = move |mouse: &MouseEvent| {
                 let mut look = looking.get();

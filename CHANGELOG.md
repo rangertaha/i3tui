@@ -103,6 +103,16 @@
 
 ### Changes
 
+- Tiling: in COMMAND the bar says COMMAND while it binds any of `h j k l`, though the focused pane's tree is choosing rows: the word names who gets the keys.
+- Terminal: `h j k l` and the arrows typed to the program no longer move the focus out of the terminal.
+- Ladder: a click orders only with the left button and only inside the border; `b`, `s` and `x` do nothing once the cursor's price has gone, where they took the price next to it; a count works with `j`, `k`, `+` and `-`; `.` doesn't cancel again.
+- OrderTicket: `h` on Buy leaves the ticket, where it turned the order into a sell; `Right` goes from Buy to Sell; only the left button clicks; `j` and `k` leave at the last field and the first.
+- DataTable: undo and redo write the field they changed after a column is dragged, and an edit is saved to its own row after the rows move. A delete keeps the row it deleted for undo, wherever the cursor went. A new source starts with nothing to undo. `r` fetches the rows again at once, and rows that change faster than the source answers still show.
+- `LiveSource`: one read from a busy feed stops once no one shows it.
+- Kernel: `Ctrl-w` and a direction works from inside a component that takes the letter. `j` and `k` go on through rows scrolled out of view, where they jumped past them. `Ctrl-o` in a modal keeps the places behind it. A very long count no longer stops a debug build.
+- Runtime: quitting right after a script is run no longer leaves it running.
+- Select, DatePicker, Kanban and Calendar: a move at the end of an open list, or with a card open, stays in it. Menu, Treemap and FileBrowser let the focus go at their edge; Treemap takes the arrows, and `Right` opens a folder in FileBrowser's tree. Kanban: `.` doesn't stop another task. DatePicker drops a half-typed time on any other key.
+- `EdgeChart`: a double click submits the edge, as `Enter` does.
 - List, LogView, Tree, Inspector, Diff, Markdown, FileViewer and FileBrowser take `Ctrl-f` and `Ctrl-b` for a page. List, LogView, Tree, Inspector and Diff take `z z`, `z t` and `z b` to scroll the cursor's row, and List and LogView `y y` to copy it. Visual mode in a List and a LogView shows the rows chosen, says `KeyMode::Visual`, and copies them with `y`.
 - StreamTable: `l` and `Right` open the row under the cursor and `h` and `Left` fold it in any column of a nested table, not only the first.
 - List with its rows from the bottom up: `Ctrl-d` and `Ctrl-u` go the way they say, and `j`, `k` and the arrows are themselves in the search, the menu, the actions and an open level, where `k` typed a `j`.

@@ -1013,7 +1013,7 @@ mod imp {
                 // While sudo asks, nothing typed reaches the program: a key
                 // before the field has the focus may be the password's.
                 if asking.get() {
-                    return Handled::Yes;
+                    return Handled::stay();
                 }
                 let mut look = looking.get();
                 let mut parser = lock(&screen_k);
@@ -1048,7 +1048,8 @@ mod imp {
                         look.offset = 0;
                         looking.set(look);
                     }
-                    return Handled::Yes;
+                    // Every key is the program's: an `l` typed is no move.
+                    return Handled::stay();
                 }
                 if let Some(typed) = look.typing.as_mut() {
                     match key.code {
@@ -1238,6 +1239,9 @@ mod imp {
             let screen = leaf(painted)
                 .focusable(true)
                 .typing(now.typing.is_some())
+                .key_mode(
+                    matches!(now.mode, Mode::Visual(_)).then_some(i3tui_kernel::KeyMode::Visual),
+                )
                 .on_key(on_key)
                 .on_paste(on_paste)
                 .on_mouse(on_mouse);

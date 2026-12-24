@@ -1641,3 +1641,153 @@ fn visual_mode_s_keys_are_remapped_by_name() {
     keys(&mut t, "xjc");
     assert_eq!(clipboard.take().as_deref(), Some("row 0\t0\nrow 1\t1"));
 }
+
+/// Drags the name heading onto the number's.
+fn drag_name_away(t: &mut i3tui_kernel::testing::TestApp) {
+    use i3tui_kernel::MouseKind;
+    let heads = t.screen().lines().next().unwrap_or_default().to_owned();
+    let x = |at: Option<usize>| u16::try_from(at.unwrap_or(0)).unwrap_or(0);
+    let (name, n) = (x(heads.find("NAME")), x(heads.rfind(" N").map(|i| i + 1)));
+    mouse(t, MouseKind::Down, name, 0);
+    mouse(t, MouseKind::Drag, n, 0);
+    mouse(t, MouseKind::Up, n, 0);
+}
+
+/// Types ` edited` at the end of the cell and saves it.
+fn edit_name(t: &mut i3tui_kernel::testing::TestApp) {
+    t.press(KeyCode::F(2));
+    t.press(KeyCode::End);
+    t.type_text(" edited");
+    t.press(KeyCode::Enter);
+    t.frame();
+}
+
+/// A step to take back was kept by its column's place, so once a heading
+/// was dragged, undo wrote the old value into another field.
+#[test]
+fn undo_after_a_column_is_dragged_writes_the_same_field() {
+    let source = Arc::new(numbers(5));
+    let mut t = app(editable(&source), 60, 9);
+    assert!(frames_until(&mut t, "row 1 of 5"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    edit_name(&mut t);
+    assert!(saved(&mut t, &source, |s| {
+        name_in(s, "k0").as_deref() == Some("row 0 edited")
+    }));
+    drag_name_away(&mut t);
+    t.press(KeyCode::Char('u'));
+    assert!(saved(&mut t, &source, |s| name_in(s, "k0").as_deref()
+        == Some("row 0")));
+    assert_eq!(field_in(&source, "k0", "n"), json!(0));
+}
+
+/// An edit was saved to whatever row was at its place by then: a row
+/// added elsewhere while typing, and the one before it got the text.
+#[test]
+fn an_edit_is_saved_to_its_own_row_after_the_rows_move() {
+    let source = Arc::new(numbers(5));
+    let table = editable(&source).sorted_by("name", Dir::Asc);
+    let mut t = app(table, 60, 12);
+    assert!(frames_until(&mut t, "row 1 of 5"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    keys(&mut t, "jj");
+    t.press(KeyCode::F(2));
+    t.press(KeyCode::End);
+    t.type_text(" edited");
+    let first = json!({"key": "a", "name": "a first one", "n": 9});
+    assert!(source.insert(&first).is_ok());
+    assert!(frames_until(&mut t, "a first one"), "{}", t.screen());
+    t.press(KeyCode::Enter);
+    assert!(
+        saved(&mut t, &source, |s| {
+            name_in(s, "k2").as_deref() == Some("row 2 edited")
+        }),
+        "{}",
+        t.screen()
+    );
+    assert_eq!(name_in(&source, "k1").as_deref(), Some("row 1"));
+}
+
+/// The row kept for undo was the cursor's, not the one deleted: moved
+/// with the wheel before the answer, undo brought back the wrong row.
+#[test]
+fn undo_brings_back_the_row_deleted_wherever_the_cursor_went() {
+    let source = Arc::new(numbers(20));
+    let mut t = app(editable(&source), 60, 12);
+    assert!(frames_until(&mut t, "row 1 of 20"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Char('D'));
+    mouse(&mut t, i3tui_kernel::MouseKind::ScrollDown, 5, 3);
+    t.press(KeyCode::Char('y'));
+    assert!(saved(&mut t, &source, |s| name_in(s, "k0").is_none()));
+    assert!(frames_until(&mut t, "deleted k0"), "{}", t.screen());
+    t.press(KeyCode::Char('u'));
+    assert!(saved(&mut t, &source, |s| name_in(s, "k0").as_deref()
+        == Some("row 0")));
+    assert_eq!(count(&source), 20);
+}
+
+/// `r` only marked the rows old: nothing drew, so nothing was fetched.
+#[test]
+fn r_fetches_the_rows_again() {
+    let rows = Arc::new(AtomicUsize::new(0));
+    let source = Counting {
+        inner: numbers(5),
+        rows: Arc::clone(&rows),
+    };
+    let mut t = app(DataTable::new(columns(), source), 60, 9);
+    assert!(frames_until(&mut t, "row 1 of 5"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.frame();
+    let before = rows.load(Ordering::SeqCst);
+    t.press(KeyCode::Char('r'));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while rows.load(Ordering::SeqCst) == before && std::time::Instant::now() < end {
+        t.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(rows.load(Ordering::SeqCst), before + 5);
+}
+
+/// What was done to one source's rows was undone in the next one's: the
+/// steps to take back outlived the source.
+#[test]
+fn a_new_source_has_nothing_to_undo() {
+    use i3tui_kernel::{Cx, Element, component};
+    use std::time::Duration;
+    #[derive(Clone)]
+    struct Two(Arc<MemorySource>, Arc<MemorySource>);
+    impl PartialEq for Two {
+        fn eq(&self, other: &Self) -> bool {
+            Arc::ptr_eq(&self.0, &other.0)
+        }
+    }
+    fn shown(cx: &mut Cx, two: &Two) -> Element {
+        let _ = cx.use_tick_when(Duration::from_secs(1), true);
+        let second = cx.now() >= Duration::from_secs(1);
+        editable(if second { &two.1 } else { &two.0 }).into()
+    }
+    let (one, two) = (Arc::new(numbers(5)), Arc::new(numbers(7)));
+    let root = component(shown, Two(Arc::clone(&one), Arc::clone(&two)));
+    let mut t = app(root, 60, 10);
+    assert!(frames_until(&mut t, "row 1 of 5"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    edit_name(&mut t);
+    assert!(saved(&mut t, &one, |s| {
+        name_in(s, "k0").as_deref() == Some("row 0 edited")
+    }));
+    assert!(
+        two.update("k0", &{
+            let mut changes = Map::new();
+            changes.insert("name".into(), json!("its own"));
+            changes
+        })
+        .is_ok()
+    );
+    t.advance(Duration::from_secs(1));
+    assert!(frames_until(&mut t, "of 7"), "{}", t.screen());
+    t.press(KeyCode::Char('u'));
+    t.frame();
+    assert!(t.screen().contains("nothing to undo"), "{}", t.screen());
+    assert_eq!(name_in(&two, "k0").as_deref(), Some("its own"));
+}

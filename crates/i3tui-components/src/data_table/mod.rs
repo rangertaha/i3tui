@@ -930,11 +930,19 @@ fn on_mouse(
                     let mut order = keys.clone();
                     let key = order.remove(from);
                     order.insert(to, key);
+                    // The cursor and an open edit stay on their columns.
+                    let moved = |col: usize| {
+                        let at = keys
+                            .get(col)
+                            .and_then(|k| order.iter().position(|o| o == k));
+                        at.unwrap_or(col)
+                    };
+                    now.col = moved(now.col);
+                    if let Some(edit) = &mut now.edit {
+                        edit.col = moved(edit.col);
+                    }
                     now.order = order;
                     now.drag = Some((to, true));
-                    if now.col == from {
-                        now.col = to;
-                    }
                 }
             }
             MouseKind::Up => match now.drag.take() {
@@ -951,6 +959,10 @@ fn on_mouse(
                 None => return Handled::No,
             },
             MouseKind::Down => {
+                // A click is no yes to deleting.
+                if let Some(row) = now.deleting.take() {
+                    now.note = Some(format!("kept {row}"));
+                }
                 let y = mouse.y.saturating_sub(area.y);
                 let col = column_at(&widths, mouse.x.saturating_sub(area.x));
                 // The filter row, while open, is the row under the headings.
@@ -1074,7 +1086,11 @@ fn on_key(k: Keys) -> impl Fn(&KeyEvent) -> Handled + 'static {
                 }
             }
             Did::Add => k.saving.add(&mut now),
-            Did::Reload => k.saving.cache.borrow_mut().renew(),
+            Did::Reload => {
+                k.saving.cache.borrow_mut().renew();
+                // Drawn again, which fetches them.
+                now.saves = now.saves.wrapping_add(1);
+            }
             Did::Like => k.saving.like(&mut now),
             Did::Delete(row) => k.saving.delete(row, &mut now),
             Did::Undo => k.saving.undo(false, &mut now),
@@ -1280,6 +1296,7 @@ mod imp {
         p: &Props,
         worker: &i3tui_kernel::Ref<Worker>,
         cache: &i3tui_kernel::Ref<Cache>,
+        history: &i3tui_kernel::Ref<History>,
         view: &mut View,
     ) {
         let source_for = cx.use_ref(|| p.source.clone());
@@ -1288,6 +1305,11 @@ mod imp {
             *worker.borrow_mut() = Worker::start(std::sync::Arc::clone(&p.source.0), cx.sender());
             cache.borrow_mut().forget();
             view.end_visual();
+            // What was done to the old source's rows is nothing to the new.
+            *history.borrow_mut() = History::default();
+            view.edit = None;
+            view.deleting = None;
+            view.refused = None;
         }
     }
 
@@ -1353,6 +1375,7 @@ mod imp {
         cx: &mut Cx,
         p: &Props,
         (worker, cache): (&i3tui_kernel::Ref<Worker>, &i3tui_kernel::Ref<Cache>),
+        history: i3tui_kernel::Ref<History>,
         view: &mut View,
     ) -> Saving {
         let changes = use_watch(cx, p);
@@ -1364,7 +1387,7 @@ mod imp {
         let saving = Saving {
             cache: cache.clone(),
             worker: worker.clone(),
-            history: cx.use_ref(History::default),
+            history,
             columns: p.columns.clone(),
             key: p.key.clone(),
         };
@@ -1374,6 +1397,7 @@ mod imp {
         if !changes.is_empty() {
             cache.borrow_mut().renew();
         }
+        saving.follow_edit(view);
         saving
     }
 
@@ -1393,7 +1417,8 @@ mod imp {
             let cache = cx.use_ref(|| Cache::new(p.page, p.keep, view.get().query()));
             let mut v = view.get();
             let was_visual = v.visual();
-            keep_source(cx, p, &worker, &cache, &mut v);
+            let history = cx.use_ref(History::default);
+            keep_source(cx, p, &worker, &cache, &history, &mut v);
             tell_layout(&told_layout, &v, p.on_layout.as_ref());
             // The columns as dragged: everything below draws and edits in
             // this order.
@@ -1404,7 +1429,7 @@ mod imp {
             let p = &in_order;
             cache.borrow_mut().set_query(v.query());
             let told_at = Told::new(cx);
-            let saving = use_answers(cx, p, (&worker, &cache), &mut v);
+            let saving = use_answers(cx, p, (&worker, &cache), history, &mut v);
 
             let area = cx.use_area();
             let (bar, height) = rows_room(p, &v, area.height);

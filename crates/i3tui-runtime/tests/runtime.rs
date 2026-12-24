@@ -578,3 +578,25 @@ fn a_unit_put_back_while_it_still_ends_runs_one_copy() {
     );
     rt.stop_all();
 }
+
+/// A quit in the moment between a run asked for and its program started
+/// missed it: the program started as the app went, and ran on.
+#[test]
+fn a_script_run_as_the_app_quits_does_not_outlive_it() {
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..40 {
+        let file = dir.path().join(format!("ran-{i}"));
+        let rt = Runtime::new();
+        let line = format!("sleep 0.2; echo ran > {}", file.display());
+        rt.add("job", Spec::script(sh(&line)));
+        let id = rt.unit("job").run(&[]).unwrap();
+        std::thread::sleep(Duration::from_micros(50 * (i % 8)));
+        rt.stop_all();
+        assert!(!rt.any_running());
+        assert!(until(|| {
+            rt.unit("job").run_info(id).is_none_or(|run| run.done)
+        }));
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}

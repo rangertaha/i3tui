@@ -848,6 +848,12 @@ mod imp {
         }
 
         /// Puts the cursor on place `at` of the view.
+        /// A key's move from slot `at` to `to`, or to the last.
+        fn step(&self, at: usize, to: usize) {
+            crate::base::note_edge(at, to.min(self.slots.len().saturating_sub(1)));
+            self.go(to);
+        }
+
         fn go(&self, at: usize) {
             let n = self.slots.len();
             if n == 0 {
@@ -995,10 +1001,13 @@ mod imp {
                     kept.forest.set_open(&line.path, !line.open);
                     kept.tree_fresh = false;
                 }
-                KeyCode::Char('l') | KeyCode::Enter if plain => {
+                KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter if plain => {
                     if line.node.branch {
                         if line.open {
-                            kept.tree_at = at + 1;
+                            // Open and empty, there's nothing to step into.
+                            let last = kept.tree_lines.len().saturating_sub(1);
+                            crate::base::note_edge(at, (at + 1).min(last));
+                            kept.tree_at = (at + 1).min(last);
                         } else {
                             kept.forest.set_open(&line.path, true);
                             kept.tree_fresh = false;
@@ -1141,12 +1150,12 @@ mod imp {
             match key.code {
                 // The folder view's tiles go across, so `j` and `k` are a row.
                 KeyCode::Char('j') | KeyCode::Down if plain && self.view == View::Folder => {
-                    self.go((at + across).min(n.saturating_sub(1)));
+                    self.step(at, at + across);
                 }
                 KeyCode::Char('k') | KeyCode::Up if plain && self.view == View::Folder => {
-                    self.go(at.saturating_sub(across));
+                    self.step(at, at.saturating_sub(across));
                 }
-                KeyCode::Char('l') | KeyCode::Right if plain && columns => self.go(at + per),
+                KeyCode::Char('l') | KeyCode::Right if plain && columns => self.step(at, at + per),
                 KeyCode::Char('h') | KeyCode::Left if plain && columns => {
                     if at >= per {
                         self.go(at - per);

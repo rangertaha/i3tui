@@ -59,10 +59,19 @@ A List's: `j` and `k` move, `/` searches, `Enter` focuses the window. They remap
 | `prev` | `k`, `Up` | the row above |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the first row |
 | `last` | `End`, `G` | the last row |
+| `top` | `H` | the top row in view |
+| `middle` | `M` | the middle row in view |
+| `bottom` | `L` | the bottom row in view |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
+| `visual` | `v` | choose the rows from here as you move |
+| `yank` | `y` | in visual mode, copy the rows chosen |
+| `copy-row` | `y y` | copy the row |
 | `count` | `1-9` | a count before a move |
 | `search` | `/` | search |
 | `next-match` | `n` | the next match, searching |

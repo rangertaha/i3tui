@@ -108,3 +108,16 @@ fn a_navigator_reads_nothing_again_on_a_resize() {
     t.apply(Step::Resize(60, 12));
     assert!(!t.screen().contains("reading…"), "{}", t.screen());
 }
+
+/// Right opens a folder in the tree, as `l` does.
+#[test]
+fn right_opens_a_folder_in_the_tree() {
+    use i3tui_components::{FileBrowser, View};
+    use i3tui_kernel::KeyCode;
+    let dir = two_folders();
+    let mut t = app(FileBrowser::new(dir.path()).view(View::Tree), 60, 12);
+    assert!(frames_until(&mut t, "a"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Right);
+    assert!(frames_until(&mut t, "note.txt"), "{}", t.screen());
+}

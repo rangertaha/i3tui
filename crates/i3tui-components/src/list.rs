@@ -1458,7 +1458,8 @@ mod imp {
                 lines.push(Some(Line {
                     row: r,
                     number,
-                    checked: (p.multi || st.visual.is_some()).then(|| st.checked.contains(&row.key)),
+                    checked: (p.multi || st.visual.is_some())
+                        .then(|| st.checked.contains(&row.key)),
                     text: path_text(row, &path, &times, ""),
                     style,
                     marks: row

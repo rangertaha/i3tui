@@ -128,24 +128,32 @@ pub(super) fn mark_edits(lines: &mut [Line], view: &View, top: usize, skin: &Ski
     }
 }
 
+/// Where row `key` is now: at `at`, or wherever else it's held.
+fn place_of(cache: &Cache, at: usize, key: &str, key_field: &str) -> Option<usize> {
+    let is = |at: &usize| key_of(cache, *at, key_field).as_deref() == Some(key);
+    Some(at).filter(is).or_else(|| cache.places().find(is))
+}
+
 /// What the source said to a change: the row as saved in its place, or
 /// the row as it was back, and why, while the same row is there.
-pub(super) fn settle(cache: &mut Cache, key_field: &str, saved: Saved, view: &mut View) {
+fn settle(cache: &mut Cache, key_field: &str, columns: &[Column], saved: Saved, view: &mut View) {
     let Saved { change, result } = saved;
-    let here = key_of(cache, change.at, key_field).as_deref() == Some(change.key.as_str());
+    let here = place_of(cache, change.at, &change.key, key_field);
     match result {
         Ok(row) => {
-            if here && row.is_object() {
-                cache.set_row(change.at, row);
+            if let Some(at) = here.filter(|_| row.is_object()) {
+                cache.set_row(at, row);
             }
         }
         Err(why) => {
-            if here {
-                cache.set_row(change.at, change.before);
+            if let Some(at) = here.filter(|_| change.before.is_object()) {
+                cache.set_row(at, change.before);
             }
+            let col = columns.iter().position(|c| c.key == change.column);
             view.refused = Some(Refused {
-                row: change.at,
-                col: change.col,
+                row: here.unwrap_or(change.at),
+                // Its column gone, no cell is shown in red.
+                col: col.unwrap_or(usize::MAX),
                 why,
             });
         }
@@ -158,7 +166,8 @@ pub(super) fn settle(cache: &mut Cache, key_field: &str, saved: Saved, view: &mu
 pub(super) struct CellChange {
     pub(super) at: usize,
     pub(super) key: String,
-    pub(super) col: usize,
+    /// The column's key: its place changes as headings are dragged.
+    pub(super) column: String,
     pub(super) before: Value,
     pub(super) after: Value,
 }
@@ -253,10 +262,31 @@ impl Saving {
         Ok(self.value_at(at, col).map(|(key, before)| CellChange {
             at,
             key,
-            col,
+            column: column.key.clone(),
             before,
             after,
         }))
+    }
+
+    /// Row `key` as held now, null when it isn't at `at`.
+    fn row_as(&self, at: usize, key: &str) -> Value {
+        let cache = self.cache.borrow();
+        match cache.row(at) {
+            Row::Loaded(row) if key_of(&cache, at, &self.key).as_deref() == Some(key) => {
+                row.clone()
+            }
+            _ => Value::Null,
+        }
+    }
+
+    /// Keeps the open edit on its own row after the rows moved, sorted
+    /// by a click say or one added above.
+    pub(super) fn follow_edit(&self, view: &mut View) {
+        if let Some(edit) = &mut view.edit
+            && let Some(at) = place_of(&self.cache.borrow(), edit.row, &edit.key, &self.key)
+        {
+            edit.row = at;
+        }
     }
 
     /// Shows each change at once and asks the source to keep them, a
@@ -273,16 +303,11 @@ impl Saving {
             }
         }
         for (at, key, cells) in rows {
-            let here = key_of(&self.cache.borrow(), at, &self.key).as_deref() == Some(key.as_str());
-            let before = match self.cache.borrow().row(at) {
-                Row::Loaded(row) if here => row.clone(),
-                _ => Value::Null,
-            };
+            let at = place_of(&self.cache.borrow(), at, &key, &self.key).unwrap_or(at);
+            let before = self.row_as(at, &key);
             let mut fields = serde_json::Map::new();
             for cell in &cells {
-                if let Some(column) = self.columns.get(cell.col) {
-                    fields.insert(column.key.clone(), cell.after.clone());
-                }
+                fields.insert(cell.column.clone(), cell.after.clone());
             }
             if let Some(mut after) = before.as_object().cloned() {
                 after.extend(fields.clone());
@@ -290,7 +315,7 @@ impl Saving {
             }
             self.worker.borrow().send(Job::Save(Change {
                 at,
-                col: cells.first().map_or(0, |c| c.col),
+                column: cells.first().map_or_else(String::new, |c| c.column.clone()),
                 key,
                 changes: fields,
                 before,
@@ -316,9 +341,9 @@ impl Saving {
             let Some((_, value)) = self.value_at(top, col) else {
                 continue;
             };
-            if self.columns.get(col).is_none_or(|c| c.key == self.key) {
+            let Some(column) = self.columns.get(col).filter(|c| c.key != self.key) else {
                 continue;
-            }
+            };
             for at in top + 1..=bottom {
                 if let Some((key, before)) = self.value_at(at, col)
                     && before != value
@@ -326,7 +351,7 @@ impl Saving {
                     changes.push(CellChange {
                         at,
                         key,
-                        col,
+                        column: column.key.clone(),
                         before,
                         after: value.clone(),
                     });
@@ -343,9 +368,9 @@ impl Saving {
         let ((top, left), (bottom, right)) = range;
         let mut changes = Vec::new();
         for col in left..=right {
-            if self.columns.get(col).is_none_or(|c| c.key == self.key) {
+            let Some(column) = self.columns.get(col).filter(|c| c.key != self.key) else {
                 continue;
-            }
+            };
             for at in top..=bottom {
                 if let Some((key, before)) = self.value_at(at, col)
                     && !before.is_null()
@@ -353,7 +378,7 @@ impl Saving {
                     changes.push(CellChange {
                         at,
                         key,
-                        col,
+                        column: column.key.clone(),
                         before,
                         after: Value::Null,
                     });
@@ -373,12 +398,11 @@ impl Saving {
         view.note = Some("adding a row…".into());
     }
 
-    /// Asks the source to delete row `key`, as the cursor's row holds it.
+    /// Asks the source to delete row `key`, wherever the cursor is by
+    /// now.
     pub(super) fn delete(&self, key: String, view: &mut View) {
-        let row = match self.cache.borrow().row(view.row) {
-            Row::Loaded(row) => row.clone(),
-            _ => Value::Null,
-        };
+        let at = place_of(&self.cache.borrow(), view.row, &key, &self.key);
+        let row = at.map_or(Value::Null, |at| self.row_as(at, &key));
         view.note = Some(format!("deleting {key}…"));
         self.worker.borrow().send(Job::Delete(row, key, true));
     }
@@ -390,7 +414,7 @@ impl Saving {
     pub(super) fn settle(&self, answer: Answer, view: &mut View) {
         let mut cache = self.cache.borrow_mut();
         match answer {
-            Answer::Saved(saved) => settle(&mut cache, &self.key, saved, view),
+            Answer::Saved(saved) => settle(&mut cache, &self.key, &self.columns, saved, view),
             Answer::Added(Ok(row), step) => {
                 cache.refresh();
                 view.end_visual();
@@ -421,11 +445,15 @@ impl Saving {
     /// The cell edited, saved; a value the column can't take is refused
     /// here.
     pub(super) fn save(&self, save: &Save, view: &mut View) {
-        match self.change(save.row, save.col, &save.text) {
+        let Some(at) = place_of(&self.cache.borrow(), save.row, &save.key, &self.key) else {
+            view.note = Some(format!("not saved: row {} is no longer here", save.key));
+            return;
+        };
+        match self.change(at, save.col, &save.text) {
             Ok(change) => self.keep(change.into_iter().collect()),
             Err(why) => {
                 view.refused = Some(Refused {
-                    row: save.row,
+                    row: at,
                     col: save.col,
                     why,
                 });
@@ -516,7 +544,10 @@ impl Saving {
                 };
                 self.send(&sent);
                 if let Some(first) = cells.first() {
-                    (view.row, view.col) = (first.at, first.col);
+                    let at = place_of(&self.cache.borrow(), first.at, &first.key, &self.key);
+                    view.row = at.unwrap_or(first.at);
+                    let col = self.columns.iter().position(|c| c.key == first.column);
+                    view.col = col.unwrap_or(view.col);
                 }
                 let n = cells.len();
                 view.note = Some(format!("{did} {n} {}", self::cells(n)));

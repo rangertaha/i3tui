@@ -127,10 +127,10 @@ struct Props {
 impl Treemap<Value> {
     /// What it does from the keyboard, and with which keys.
     pub const KEYS: &'static [KeyAction] = &[
-        KeyAction::new("left", &["h"], "the tile to the left"),
-        KeyAction::new("down", &["j"], "the tile below"),
-        KeyAction::new("up", &["k"], "the tile above"),
-        KeyAction::new("right", &["l"], "the tile to the right"),
+        KeyAction::new("left", &["h", "Left"], "the tile to the left"),
+        KeyAction::new("down", &["j", "Down"], "the tile below"),
+        KeyAction::new("up", &["k", "Up"], "the tile above"),
+        KeyAction::new("right", &["l", "Right"], "the tile to the right"),
         KeyAction::new("first", &["g g"], "the first tile"),
         KeyAction::new("smallest", &["G"], "the smallest tile"),
         KeyAction::new("pick", &["Enter"], "pick the tile"),
@@ -1133,7 +1133,14 @@ mod imp {
                 }
                 let g = key.code == KeyCode::Char('g');
                 let mut to: Option<String> = None;
-                match key.code {
+                let code = match key.code {
+                    KeyCode::Left => KeyCode::Char('h'),
+                    KeyCode::Down => KeyCode::Char('j'),
+                    KeyCode::Up => KeyCode::Char('k'),
+                    KeyCode::Right => KeyCode::Char('l'),
+                    code => code,
+                };
+                match code {
                     KeyCode::Char(c @ ('h' | 'j' | 'k' | 'l')) => {
                         // The nearest tile that way, by centres.
                         if let Some(r) = rect_of(&here) {

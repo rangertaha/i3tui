@@ -345,6 +345,7 @@ impl Component for Shown {
             .focusable(true)
             .on_key(on_key(h.clone()))
             .on_mouse(on_mouse(h.clone()))
+            .on_double_click(on_double(h.clone()))
             .on_hover(on_hover(h.look))
     }
 }
@@ -671,11 +672,7 @@ fn on_mouse(h: Handlers) -> impl Fn(&MouseEvent) -> Handled {
                 let Some(place) = hit else {
                     return Handled::No;
                 };
-                if mouse.repeat > 1 && v.cursor == place {
-                    h.tell(place, true);
-                } else {
-                    h.go(v, place);
-                }
+                h.go(v, place);
             }
             MouseKind::ScrollUp | MouseKind::ScrollDown => {
                 let side = hit.map_or(v.cursor.0, |(s, _)| s);
@@ -693,6 +690,22 @@ fn on_mouse(h: Handlers) -> impl Fn(&MouseEvent) -> Handled {
             }
             _ => return Handled::No,
         }
+        Handled::Yes
+    }
+}
+
+/// A double click submits the edge the clicks were on.
+fn on_double(h: Handlers) -> impl Fn(&MouseEvent) -> Handled {
+    move |mouse: &MouseEvent| {
+        let local = (
+            mouse.x.saturating_sub(mouse.area.x),
+            mouse.y.saturating_sub(mouse.area.y),
+        );
+        let v = h.look.get();
+        let Some(place) = h.laid.borrow().hit(&v, local) else {
+            return Handled::No;
+        };
+        h.tell(place, true);
         Handled::Yes
     }
 }

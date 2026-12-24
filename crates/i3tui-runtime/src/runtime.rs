@@ -1892,6 +1892,30 @@ fn mark_ended(
 /// Runs one run of a script to its end.
 fn run_script(runtime: &Runtime, name: &str, id: RunId, program: &process::Program) {
     let sink = runtime.run_sink(name, id);
+    // Counted before it starts, as a service is, so a quit right then
+    // waits for it.
+    let wanted = runtime.edit(|core| {
+        let closed = core.closed;
+        let Some(unit) = core.units.get_mut(name) else {
+            return false;
+        };
+        let runs = &unit.runs;
+        let wanted = !closed && runs.iter().any(|r| r.info.id == id && !r.cancelled);
+        if wanted {
+            unit.live = Some(unit.live.unwrap_or(0));
+        }
+        wanted
+    });
+    if !wanted {
+        mark_ended(
+            runtime,
+            name,
+            0,
+            Some(id),
+            (None, "stopped before it started"),
+        );
+        return;
+    }
     match process::start(program, &sink, Io::UNIT) {
         Ok(mut child) => {
             let _ = watch_child(runtime, name, 0, &mut child, Some(id));
@@ -1910,9 +1934,11 @@ fn run_script(runtime: &Runtime, name: &str, id: RunId, program: &process::Progr
                 unit.last_exit = Some(why.clone());
                 unit.exit_code = None;
                 if unit.live_runs() == 0 {
+                    unit.live = None;
                     unit.go(Step::NoStart);
                     unit.note(Instant::now(), why);
                 }
+                core.retire(name);
             });
         }
     }

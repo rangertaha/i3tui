@@ -245,7 +245,6 @@ fn read(runtime: &Runtime, key: (usize, String), live: Arc<Live>) {
                 if let Some(Ok(message)) = lines.read(item) {
                     let _ = live.apply(&message);
                 }
-                continue;
             }
             if live.users.load(Ordering::Acquire) > 0 {
                 idle = None;

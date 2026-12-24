@@ -959,11 +959,19 @@ impl<A: App> Manager<A> {
     }
 
     /// What the focused pane's component says keys mean in it, when that's
-    /// not `Normal`. None while tiling's own mode takes the keys, RESIZE
-    /// or a config's, and none where it would only say VISUAL twice.
+    /// not `Normal`. None while tiling's own mode takes the keys: RESIZE, a
+    /// config's, or COMMAND where it binds any of `h j k l`. And none
+    /// where it would only say VISUAL twice.
     fn component_mode(&self) -> Option<String> {
         use crate::config::{DEFAULT_MODE, INPUT_MODE, VISUAL_MODE};
         if ![DEFAULT_MODE, INPUT_MODE, VISUAL_MODE].contains(&self.mode.as_str()) {
+            return None;
+        }
+        let moves = |c| {
+            let chord = Chord::plain(Key::Char(c));
+            self.config.binding(DEFAULT_MODE, &chord).is_some()
+        };
+        if self.mode == DEFAULT_MODE && ['h', 'j', 'k', 'l'].into_iter().any(moves) {
             return None;
         }
         let pane = self.panes.get(&self.tree.focused()?)?;

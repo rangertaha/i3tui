@@ -255,6 +255,21 @@ impl Kernel {
     }
 
     fn jump(&mut self, view: ViewId, back: bool) -> bool {
+        // Places behind an open modal are gone to once it closes.
+        let mut behind = Vec::new();
+        let moved = self.jump_on(view, back, &mut behind);
+        if let Some(v) = self.views.get_mut(view) {
+            let list = if back {
+                &mut v.nav.back
+            } else {
+                &mut v.nav.ahead
+            };
+            list.extend(behind.into_iter().rev());
+        }
+        moved
+    }
+
+    fn jump_on(&mut self, view: ViewId, back: bool, behind: &mut Vec<String>) -> bool {
         let here = self.focused(view).map(str::to_owned);
         loop {
             let Some(v) = self.views.get_mut(view) else {
@@ -270,7 +285,11 @@ impl Kernel {
             if Some(&to) == here.as_ref() {
                 continue;
             }
-            v.nav.jumping = true;
+            if self.behind_modal(view, &to) {
+                behind.push(to);
+                continue;
+            }
+            self.views[view].nav.jumping = true;
             let moved = self.focus_path(view, &to);
             let v = &mut self.views[view];
             v.nav.jumping = false;
@@ -329,6 +348,35 @@ impl Kernel {
         }
     }
 
+    /// The key after `Ctrl-w`, which goes nowhere else: a direction moves
+    /// the focus that way out of any component, `w` and `W` go on and
+    /// back, `p` where it was. Any other does nothing.
+    fn window_key(&mut self, view: ViewId, key: &KeyEvent) -> bool {
+        let Some(v) = self.views.get_mut(view) else {
+            return false;
+        };
+        if !std::mem::take(&mut v.nav.window) {
+            return false;
+        }
+        match key.code {
+            KeyCode::Char('w') if key.mods.is_empty() => {
+                self.tab(view, true);
+            }
+            KeyCode::Char('W') => {
+                self.tab(view, false);
+            }
+            KeyCode::Char('p') if key.mods.is_empty() => {
+                let _ = self.jump_back(view);
+            }
+            code => {
+                if let Some(dir) = Dir::of(code) {
+                    let _ = self.focus_toward(view, dir);
+                }
+            }
+        }
+        true
+    }
+
     /// Before a key goes anywhere: a count typed before it, it comes as
     /// pressed that many times; in resize mode the kernel has it.
     pub(crate) fn before_key(&mut self, view: ViewId, key: &mut KeyEvent) -> Handled {
@@ -336,6 +384,9 @@ impl Kernel {
             return Handled::No;
         }
         if self.mark_letter(view, key) == Handled::Yes {
+            return Handled::Yes;
+        }
+        if self.window_key(view, key) {
             return Handled::Yes;
         }
         let mode = self.key_mode(view);
@@ -392,22 +443,6 @@ impl Kernel {
         };
         let none = key.mods.is_empty();
         let alt = key.mods == Mods::ALT;
-        if std::mem::take(&mut v.nav.window) {
-            let moved = match key.code {
-                KeyCode::Char('w') if none => {
-                    self.tab(view, true);
-                    true
-                }
-                KeyCode::Char('W') => {
-                    self.tab(view, false);
-                    true
-                }
-                KeyCode::Char('p') if none => self.jump_back(view),
-                code => Dir::of(code).is_some_and(|dir| self.focus_toward(view, dir)),
-            };
-            let _ = moved;
-            return Handled::Yes;
-        }
         if let Some(to) = v.nav.prefix.tab_move(key) {
             self.switch_tab(view, key, to);
             return Handled::Yes;
@@ -415,7 +450,8 @@ impl Kernel {
         match key.code {
             KeyCode::Char('w') if key.mods == Mods::CTRL => v.nav.window = true,
             KeyCode::Char(c @ '1'..='9') if none => {
-                v.nav.count = v.nav.count.saturating_mul(10) + u32::from(c) - u32::from('0');
+                let digit = u32::from(c) - u32::from('0');
+                v.nav.count = v.nav.count.saturating_mul(10).saturating_add(digit);
             }
             KeyCode::Char('0') if none && v.nav.count > 0 => {
                 v.nav.count = v.nav.count.saturating_mul(10);

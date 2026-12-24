@@ -412,3 +412,61 @@ fn a_title_however_long_is_held_to_a_bound() {
     let longest = parser.callbacks().0;
     assert!(longest > 0 && longest <= 1024, "{longest}");
 }
+
+/// `h j k l` and the arrows typed to the program moved the focus on to
+/// what's beside the terminal.
+#[test]
+fn what_is_typed_to_the_program_never_leaves_the_terminal() {
+    use i3tui_kernel::{Element, KeyCode, Text};
+    let side = Element::from(Text::new("beside"))
+        .focusable(true)
+        .key("beside");
+    let shell = Element::from(Terminal::command("cat", Vec::<String>::new())).key("shell");
+    let root = i3tui_layout::Row::new().child(shell).child(side);
+    let mut t = app(root, 60, 8);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert!(t.focused().unwrap_or_default().contains("shell"));
+    t.type_text("hjkl");
+    for way in [KeyCode::Left, KeyCode::Right, KeyCode::Up, KeyCode::Down] {
+        t.press(way);
+        t.frame();
+    }
+    assert!(t.focused().unwrap_or_default().contains("shell"));
+    assert!(frames_until(&mut t, "hjkl"), "{}", t.screen());
+}
+
+/// An editor run in the terminal keeps them too: it's moved round in with
+/// `h j k l`.
+#[test]
+fn an_editor_s_program_keeps_every_move() {
+    use i3tui_components::Editor;
+    use i3tui_kernel::{Element, KeyCode, Text};
+    let file = tempfile::NamedTempFile::new().unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(file.path(), "the summary\n").unwrap_or_else(|e| panic!("{e}"));
+    let side = Element::from(Text::new("beside"))
+        .focusable(true)
+        .key("beside");
+    let editor = Editor::program("tail", file.path()).args(["-f"]);
+    let root = i3tui_layout::Row::new()
+        .child(Element::from(editor).key("editor"))
+        .child(side);
+    let mut t = app(root, 60, 8);
+    assert!(frames_until(&mut t, "the summary"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for way in [
+        KeyCode::Char('h'),
+        KeyCode::Char('j'),
+        KeyCode::Char('k'),
+        KeyCode::Char('l'),
+        KeyCode::Left,
+        KeyCode::Down,
+        KeyCode::Up,
+        KeyCode::Right,
+    ] {
+        t.press(way);
+        t.frame();
+        let on = t.focused().unwrap_or_default();
+        assert!(on.contains("editor"), "{way:?} went to {on}");
+    }
+}

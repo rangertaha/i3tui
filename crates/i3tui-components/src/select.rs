@@ -714,6 +714,7 @@ mod imp {
                         }
                         return Handled::No;
                     }
+                    // Open, no move leaves: the list would close.
                     let last = found.saturating_sub(1);
                     match key.code {
                         KeyCode::Esc => {
@@ -732,15 +733,15 @@ mod imp {
                             } else {
                                 cursor.set(on.saturating_sub(1));
                             }
-                            Handled::Yes
+                            Handled::stay()
                         }
                         _ if is_ctrl(key, 'n') => {
                             cursor.set((on + 1).min(last));
-                            Handled::Yes
+                            Handled::stay()
                         }
                         _ if is_ctrl(key, 'p') => {
                             cursor.set(on.saturating_sub(1));
-                            Handled::Yes
+                            Handled::stay()
                         }
                         KeyCode::Enter if key.mods.is_empty() => {
                             if let Some(i) = by_row.get(on) {
@@ -757,11 +758,11 @@ mod imp {
                         _ if !search => match key.code {
                             KeyCode::Char('j') => {
                                 cursor.set((on + 1).min(last));
-                                Handled::Yes
+                                Handled::stay()
                             }
                             KeyCode::Char('k') => {
                                 cursor.set(on.saturating_sub(1));
-                                Handled::Yes
+                                Handled::stay()
                             }
                             _ => Handled::No,
                         },

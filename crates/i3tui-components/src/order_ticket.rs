@@ -969,6 +969,8 @@ mod imp {
             let (ticket_k, submit_k, commit_k) =
                 (Rc::clone(&ticket), submit.clone(), commit_symbol.clone());
             let on_key = move |key: &KeyEvent| {
+                // A count typed before it: `3+` is three lots more.
+                let times = key.repeat.max(1);
                 let mut t = ticket_k.borrow_mut();
                 if key.code == KeyCode::Char('s') && key.mods == Mods::CTRL {
                     drop(t);
@@ -1044,16 +1046,49 @@ mod imp {
                     KeyCode::Char('m') => t.kind = OrderType::Market,
                     KeyCode::Char('l') => t.kind = OrderType::Limit,
                     KeyCode::Char('t') => t.kind = OrderType::Stop,
-                    KeyCode::Char('+') => step_qty(&mut t, 1),
-                    KeyCode::Char('-') => step_qty(&mut t, -1),
-                    KeyCode::Char('j') | KeyCode::Down => t.at = (t.at + 1).min(STOPS.len() - 1),
-                    KeyCode::Char('k') | KeyCode::Up => t.at = t.at.saturating_sub(1),
-                    KeyCode::Char('h' | ' ') | KeyCode::Left if t.stop() == Stop::Side => {
+                    KeyCode::Char(c @ ('+' | '-')) => {
+                        for _ in 0..times {
+                            step_qty(&mut t, if c == '+' { 1 } else { -1 });
+                        }
+                    }
+                    KeyCode::Char('j') | KeyCode::Down => {
+                        let to = (t.at + usize::from(times)).min(STOPS.len() - 1);
+                        crate::base::note_edge(t.at, to);
+                        t.at = to;
+                    }
+                    KeyCode::Char('k') | KeyCode::Up => {
+                        let to = t.at.saturating_sub(usize::from(times));
+                        crate::base::note_edge(t.at, to);
+                        t.at = to;
+                    }
+                    KeyCode::Char(' ') if t.stop() == Stop::Side => {
                         t.side = if t.side == Side::Buy {
                             Side::Sell
                         } else {
                             Side::Buy
                         };
+                    }
+                    // Buy is on the left. A move past the end leaves the
+                    // ticket, and never turns the order round.
+                    KeyCode::Char('h') | KeyCode::Left if t.stop() == Stop::Side => {
+                        if t.side == Side::Buy {
+                            return Handled::edge();
+                        }
+                        t.side = Side::Buy;
+                    }
+                    KeyCode::Right if t.stop() == Stop::Side => {
+                        if t.side == Side::Sell {
+                            return Handled::edge();
+                        }
+                        t.side = Side::Sell;
+                    }
+                    KeyCode::Char('h') | KeyCode::Left
+                        if t.stop() == Stop::Type && t.kind == OrderType::Market =>
+                    {
+                        return Handled::edge();
+                    }
+                    KeyCode::Right if t.stop() == Stop::Type && t.kind == OrderType::Stop => {
+                        return Handled::edge();
                     }
                     KeyCode::Char('h') | KeyCode::Left if t.stop() == Stop::Type => {
                         t.kind = match t.kind {
@@ -1087,6 +1122,11 @@ mod imp {
                 let Some(hit) = mouse.hit.and_then(|hit| Hit::of(hit.part)) else {
                     return Handled::No;
                 };
+                // Only the left button clicks: a click can send the order.
+                if mouse.kind == MouseKind::Down && mouse.button != i3tui_kernel::MouseButton::Left
+                {
+                    return Handled::No;
+                }
                 let mut t = ticket.borrow_mut();
                 let turned = crate::base::turned(focused, mouse);
                 match mouse.kind {

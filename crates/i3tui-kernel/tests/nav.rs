@@ -514,3 +514,103 @@ fn with_the_tree_s_keys_off_alt_a_stays() {
         assert_eq!(at(&t), "in");
     }
 }
+
+/// Something that takes every plain key, as a table does its own.
+fn greedy(name: &str) -> Element {
+    cell(name).on_key(|key| {
+        if key.mods.is_empty() {
+            Handled::stay()
+        } else {
+            Handled::No
+        }
+    })
+}
+
+/// The key after `Ctrl-w` went to the component with the focus first: one
+/// that takes `j` kept it, and `Ctrl-w` waited for a later key.
+#[test]
+fn ctrl_w_and_a_way_leaves_a_component_that_takes_the_key() {
+    let root = split(Over, [greedy("a"), greedy("b")]);
+    let mut t = TestApp::new(root).size(20, 4);
+    t.frame();
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert_eq!(at(&t), "a");
+    t.press_with(KeyCode::Char('w'), Mods::CTRL);
+    t.press(KeyCode::Char('j'));
+    t.frame();
+    assert_eq!(at(&t), "b");
+    // It waits for one key only.
+    t.press(KeyCode::Char('k'));
+    t.frame();
+    assert_eq!(at(&t), "b");
+}
+
+/// A count longer than fits stopped the app in a debug build.
+#[test]
+fn a_count_of_any_length_is_held_to_the_most() {
+    let mut t = grid();
+    t.type_text("99999999999999999999");
+    t.press(KeyCode::Char('l'));
+    t.frame();
+    assert_eq!(at(&t), "b");
+}
+
+/// `rows` rows of a line each in a scrolling container three lines tall,
+/// one cell over it and one under it.
+fn scrolled(rows: usize) -> TestApp {
+    let list = (0..rows).fold(Stack::new(), |s, i| s.child(cell(&format!("r{i}"))));
+    let list = Element::from(list).key("list");
+    let root = Stack::new()
+        .child(cell("over"))
+        .child(list.scroll(i3tui_kernel::Scroll::Vertical))
+        .child(cell("under"));
+    let mut t = TestApp::new(Element::from(root).layout(Around)).size(20, 5);
+    t.frame();
+    t
+}
+
+/// The first line, all between, and the last.
+struct Around;
+
+impl Layout for Around {
+    fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
+        limits.max
+    }
+
+    fn arrange(&self, a: Rect, _: &mut Children<'_>, out: &mut Vec<Rect>) {
+        out.push(Rect::new(a.x, a.y, a.width, 1));
+        out.push(Rect::new(a.x, a.y + 1, a.width, a.height - 2));
+        out.push(Rect::new(a.x, a.bottom() - 1, a.width, 1));
+    }
+}
+
+/// A row out of view was taken to be at the container's corner, so `j` on
+/// the last in view jumped past the rest to what's under the container.
+#[test]
+fn j_goes_on_through_the_rows_scrolled_out_of_view() {
+    let mut t = scrolled(8);
+    t.press(KeyCode::Tab);
+    t.frame();
+    assert_eq!(at(&t), "over");
+    let mut went = Vec::new();
+    for _ in 0..9 {
+        t.press(KeyCode::Char('j'));
+        t.frame();
+        went.push(at(&t));
+    }
+    assert_eq!(
+        went,
+        ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "under"]
+    );
+    let mut back = Vec::new();
+    for _ in 0..9 {
+        t.press(KeyCode::Char('k'));
+        t.frame();
+        back.push(at(&t));
+    }
+    assert_eq!(
+        back,
+        ["r7", "r6", "r5", "r4", "r3", "r2", "r1", "r0", "over"]
+    );
+}

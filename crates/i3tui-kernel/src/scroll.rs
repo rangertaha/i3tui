@@ -403,6 +403,23 @@ impl Scroller {
         }
     }
 
+    /// Where row `row` starts from the viewport's top left, across and
+    /// down: before it when scrolled past.
+    pub(crate) fn row_start(&self, row: u64) -> (i32, i32) {
+        let far = |n: u64, past: u64| {
+            let n = i64::try_from(n).unwrap_or(i64::MAX);
+            let by = n.saturating_sub(i64::try_from(past).unwrap_or(i64::MAX));
+            // Halved, so a rect's own place added to it still fits.
+            i32::try_from(by.clamp(i64::from(i32::MIN / 2), i64::from(i32::MAX / 2))).unwrap_or(0)
+        };
+        let along = far(self.heights.offset_of(row), self.offset);
+        match self.mode {
+            Scroll::Horizontal => (along, 0),
+            Scroll::Both => (far(0, self.cross), along),
+            Scroll::Vertical | Scroll::None => (0, along),
+        }
+    }
+
     /// Row `row`'s whole size, `width` wide in [`Scroll::Both`], and
     /// where it shows in `area`: an empty rect when it's out of view.
     fn place(&self, row: u64, width: u16, area: Rect) -> (Size, Shown) {

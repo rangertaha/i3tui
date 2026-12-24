@@ -126,7 +126,7 @@ impl Ladder {
         KeyAction::new("centre", &["c"], "back to the middle, following it").moves(),
         KeyAction::new("buy", &["b"], "buy at the price").once(),
         KeyAction::new("sell", &["s"], "sell at the price").once(),
-        KeyAction::new("cancel", &["x"], "cancel my orders at the price"),
+        KeyAction::new("cancel", &["x"], "cancel my orders at the price").once(),
         KeyAction::new("more", &["+", "="], "a lot more"),
         KeyAction::new("less", &["-"], "a lot less"),
         KeyAction::new("pick", &["Enter"], "pick the price"),
@@ -478,6 +478,8 @@ mod imp {
         /// The rows' first line, and where the price column starts and
         /// ends.
         y: u16,
+        /// Where a row starts and ends, inside the border.
+        x: (u16, u16),
         price: (u16, u16),
         /// Where the left column of yours ends and the right one starts.
         yours: (u16, u16),
@@ -606,6 +608,7 @@ mod imp {
                 top: 0,
                 rows,
                 y: inner.y + 1,
+                x: (inner.x, inner.right()),
                 price: (0, 0),
                 yours: (0, u16::MAX),
                 free: None,
@@ -958,6 +961,11 @@ mod imp {
                 else {
                     return Handled::No;
                 };
+                // Only the left button clicks: a click can send an order.
+                if mouse.kind == MouseKind::Down && mouse.button != i3tui_kernel::MouseButton::Left
+                {
+                    return Handled::No;
+                }
                 ctl.mouse(mouse.kind, mx, my)
             };
             let ladder = leaf(painted)
@@ -994,8 +1002,12 @@ mod imp {
         }
 
         fn cursor_price(&self) -> Option<Finite> {
+            let on = self.state.borrow().cursor;
+            // Its level gone, the cursor is on none until it moves: an
+            // order or a cancel never goes to the price next to it.
             self.cursor_row()
                 .and_then(|row| self.placed.prices.get(row).copied())
+                .filter(|price| on.is_none_or(|on| same(*price, on)))
         }
 
         fn context(&self, price: Finite) -> Value {
@@ -1045,6 +1057,14 @@ mod imp {
             }
         }
 
+        /// A key's move from row `at` to row `to`.
+        fn step(&self, at: usize, to: usize) {
+            crate::base::note_edge(at, to);
+            if at != to {
+                self.go(to);
+            }
+        }
+
         /// Scrolls the rows by `by`, which stops following.
         fn scroll(&self, by: isize) {
             let pl = &self.placed;
@@ -1088,6 +1108,8 @@ mod imp {
             let at = self.cursor_row();
             let half = isize::try_from(pl.rows / 2).unwrap_or(1).max(1);
             let g = std::mem::take(&mut self.state.borrow_mut().g);
+            // A count typed before it: `5j` is five prices down.
+            let times = usize::from(key.repeat.max(1));
             if key.mods == Mods::CTRL {
                 match key.code {
                     KeyCode::Char('d') => {
@@ -1112,14 +1134,12 @@ mod imp {
             }
             match key.code {
                 KeyCode::Char('j') | KeyCode::Down => {
-                    if let Some(at) = at {
-                        self.go((at + 1).min(last));
-                    }
+                    let at = at.unwrap_or(last);
+                    self.step(at, at.saturating_add(times).min(last));
                 }
                 KeyCode::Char('k') | KeyCode::Up => {
-                    if let Some(at) = at {
-                        self.go(at.saturating_sub(1));
-                    }
+                    let at = at.unwrap_or(0);
+                    self.step(at, at.saturating_sub(times));
                 }
                 KeyCode::Char('g') if g => self.go(0),
                 KeyCode::Char('g') => self.state.borrow_mut().g = true,
@@ -1147,11 +1167,12 @@ mod imp {
                     }
                 }
                 KeyCode::Char(c @ ('+' | '-' | '=')) => {
+                    let by = self.lot.saturating_mul(u64::from(key.repeat.max(1)));
                     let mut st = self.state.borrow_mut();
                     st.qty = if c == '-' {
-                        st.qty.saturating_sub(self.lot).max(self.lot)
+                        st.qty.saturating_sub(by).max(self.lot)
                     } else {
-                        st.qty.saturating_add(self.lot)
+                        st.qty.saturating_add(by)
                     };
                 }
                 KeyCode::Enter => {
@@ -1187,7 +1208,7 @@ mod imp {
                     let Some(row) = y
                         .checked_sub(pl.y)
                         .map(usize::from)
-                        .filter(|r| *r < pl.rows)
+                        .filter(|r| *r < pl.rows && (pl.x.0..pl.x.1).contains(&x))
                     else {
                         return Handled::No;
                     };

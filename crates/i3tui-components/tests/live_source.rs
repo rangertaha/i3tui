@@ -220,3 +220,36 @@ fn a_runtime_source_stops_a_while_after_the_last_goes() {
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(fresh.len(), 3);
 }
+
+/// A feed that never paused was never looked at for who shows it, so it
+/// was read for ever.
+#[test]
+fn a_busy_source_stops_after_the_last_goes_too() {
+    let (rt, more) = feed();
+    let line = json!({"upsert": [{"key": "AAPL", "symbol": "AAPL", "last": 1}]});
+    let (stop, stopped) = mpsc::channel::<()>();
+    let busy = std::thread::spawn(move || {
+        while stopped.recv_timeout(Duration::from_millis(10))
+            == Err(mpsc::RecvTimeoutError::Timeout)
+        {
+            if more.send(line.clone()).is_err() {
+                return;
+            }
+        }
+    });
+    let one = LiveSource::of(&rt, "market").grace(Duration::from_millis(200));
+    let end = Instant::now() + Duration::from_secs(5);
+    while one.len() < 3 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    one.apply(&json!({"upsert": [{"key": "MINE", "symbol": "MINE"}]}))
+        .unwrap();
+    assert_eq!(one.len(), 4);
+    drop(one);
+    std::thread::sleep(Duration::from_millis(700));
+    let fresh = LiveSource::of(&rt, "market");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(fresh.len() < 4, "the old rows are still read");
+    let _ = stop.send(());
+    let _ = busy.join();
+}

@@ -738,3 +738,23 @@ fn the_mode_shown_follows_the_focused_pane_s_tree() {
     let _ = screen(&mut m, 60, 12);
     assert_ne!(m.chip(), "VISUAL");
 }
+
+/// Back in COMMAND `h j k l` are tiling's, so it says COMMAND though the
+/// tree is still choosing: `VISUAL` there named who didn't get the keys.
+#[test]
+fn in_command_the_mode_shown_is_tiling_s() {
+    let mut m = hosting(|| ComponentPane::new("moody", component(moody, ())).focus_first());
+    let _ = screen(&mut m, 60, 12);
+    press(&mut m, "i");
+    press(&mut m, "v");
+    let _ = screen(&mut m, 60, 12);
+    assert_eq!(m.chip(), "VISUAL");
+    press(&mut m, "$mod+i");
+    let _ = screen(&mut m, 60, 12);
+    assert_eq!(m.mode(), i3tui_tiles::config::DEFAULT_MODE);
+    assert_eq!(m.chip(), "COMMAND");
+    // The tree is as it was, and has the keys again in INPUT.
+    press(&mut m, "i");
+    let _ = screen(&mut m, 60, 12);
+    assert_eq!(m.chip(), "VISUAL");
+}

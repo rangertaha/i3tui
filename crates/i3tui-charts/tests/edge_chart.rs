@@ -168,3 +168,28 @@ fn with_no_edges_it_says_so() {
     t.frame();
     assert!(t.screen().contains("no edges yet"), "{}", t.screen());
 }
+
+/// A double click submits the name, as `Enter` does: it only ever put the
+/// cursor there.
+#[test]
+fn a_double_click_submits_the_name() {
+    let sent: Rc<RefCell<Vec<String>>> = Rc::default();
+    let put = Rc::clone(&sent);
+    let chart = crates().on_submit(move |p| put.borrow_mut().push(p.name.clone()));
+    let mut t = app(chart, 50, 8);
+    t.frame();
+    let screen = t.screen();
+    let y = screen.lines().position(|l| l.contains("tiles"));
+    let y = u16::try_from(y.unwrap_or_default()).unwrap_or(0);
+    let x = screen
+        .lines()
+        .nth(usize::from(y))
+        .and_then(|l| l.find("tiles"));
+    let x = u16::try_from(x.unwrap_or_default()).unwrap_or(0);
+    mouse(&mut t, MouseKind::Down, (x, y));
+    mouse(&mut t, MouseKind::Up, (x, y));
+    assert!(sent.borrow().is_empty());
+    mouse(&mut t, MouseKind::Down, (x, y));
+    mouse(&mut t, MouseKind::Up, (x, y));
+    assert_eq!(*sent.borrow(), ["tiles"]);
+}

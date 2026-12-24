@@ -18,11 +18,11 @@ pub(super) struct Done {
     pub(super) took: std::time::Duration,
 }
 
-/// A change asked of the source: row `at`'s cell in column `col`, the row
+/// A change asked of the source: row `at`'s cell in `column`, the row
 /// as it was before, to take back if it's refused.
 pub(super) struct Change {
     pub(super) at: usize,
-    pub(super) col: usize,
+    pub(super) column: String,
     pub(super) key: String,
     pub(super) changes: serde_json::Map<String, Value>,
     pub(super) before: Value,
@@ -128,8 +128,9 @@ impl Worker {
 
     /// Asks for the pages `cache` wants for `height` rows from `first`.
     pub(super) fn fetch(&self, cache: &mut Cache, first: usize, height: usize) {
+        let wanted = cache.wanted(first, height);
         let generation = cache.generation();
-        for index in cache.wanted(first, height) {
+        for index in wanted {
             self.send(Job::Fetch(generation, index, cache.fetch(index)));
         }
     }

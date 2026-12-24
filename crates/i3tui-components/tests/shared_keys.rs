@@ -43,6 +43,8 @@ fn names() -> impl Iterator<Item = String> {
     (0..60).map(name)
 }
 
+type Make = fn() -> Element;
+
 fn list() -> List {
     List::new(names().map(ListItem::new))
 }
@@ -82,7 +84,7 @@ fn with_a_cursor() -> Vec<(&'static str, TestApp)> {
             typed(&mut t, "gg");
             t
         }),
-        ("Tree", focused(tree, "root")),
+        ("Tree", focused(tree, "n00")),
         ("Inspector", focused(Inspector::new(json!(object)), "n00")),
         ("Diff", focused(Diff::strings("", &old), "n00")),
     ]
@@ -91,9 +93,6 @@ fn with_a_cursor() -> Vec<(&'static str, TestApp)> {
 #[test]
 fn z_z_z_t_and_z_b_scroll_the_cursor_s_row() {
     for (what, mut t) in with_a_cursor() {
-        if what == "Tree" {
-            typed(&mut t, "l");
-        }
         typed(&mut t, &"j".repeat(30));
         // The row the cursor's on, from its mark.
         let screen = t.screen();
@@ -129,9 +128,6 @@ fn ctrl_f_and_ctrl_b_are_page_down_and_up_everywhere() {
     all.push(("Markdown", focused(Markdown::new(&text), "n00")));
     all.push(("FileViewer", focused(FileViewer::new().path(&file), "n00")));
     for (what, mut t) in all {
-        if what == "Tree" {
-            typed(&mut t, "l");
-        }
         let start = t.screen();
         let ctrl = typed(&mut t, "^f^f");
         assert_ne!(start, ctrl, "{what}: Ctrl-f moves");
@@ -149,7 +145,7 @@ fn ctrl_f_and_ctrl_b_are_page_down_and_up_everywhere() {
 
 #[test]
 fn y_y_copies_a_row_and_visual_mode_s_y_the_rows_chosen() {
-    let make: [(&str, fn() -> Element); 2] = [
+    let make: [(&str, Make); 2] = [
         ("List", || list().into()),
         ("LogView", || LogView::new(names()).into()),
     ];

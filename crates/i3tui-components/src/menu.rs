@@ -372,11 +372,17 @@ mod imp {
         let last = len.saturating_sub(1);
         let plain = key.mods.is_empty() || key.mods == i3tui_kernel::Mods::SHIFT;
         match key.code {
-            KeyCode::Down | KeyCode::Char('j') if plain && len > 0 => go((at + 1).min(last)),
-            KeyCode::Up | KeyCode::Char('k') if plain && len > 0 => go(at.saturating_sub(1)),
+            KeyCode::Down | KeyCode::Char('j') if plain && at >= last => return Handled::edge(),
+            KeyCode::Up | KeyCode::Char('k') if plain && at == 0 => return Handled::edge(),
+            KeyCode::Down | KeyCode::Char('j') if plain => go(at + 1),
+            KeyCode::Up | KeyCode::Char('k') if plain => go(at - 1),
             KeyCode::Home if len > 0 => go(0),
             KeyCode::End | KeyCode::Char('G') if plain && len > 0 => go(last),
-            KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') if plain => pick(at),
+            KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') if plain => {
+                pick(at);
+                // One that's dimmed does nothing, and isn't the edge.
+                return Handled::stay();
+            }
             KeyCode::Esc | KeyCode::Left | KeyCode::Char('h') if plain => fire(close, ()),
             KeyCode::Char(c) if plain => {
                 let lower = c.to_ascii_lowercase();

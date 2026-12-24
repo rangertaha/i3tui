@@ -4,9 +4,9 @@
 #![allow(clippy::unwrap_used, reason = "tests")]
 
 use i3tui_components::{
-    Accordion, Breadcrumb, Button, ButtonGroup, Calendar, Column, DataTable, Diff, Heatmap,
-    Inspector, List, ListItem, LogView, Markdown, MemorySource, Navbar, Pagination, Radio, Range,
-    StreamTable, Tabs, Tree,
+    Accordion, Breadcrumb, Button, ButtonGroup, Calendar, Column, DataTable, Diff, Feed, Heatmap,
+    Inspector, Ladder, List, ListItem, LogView, Markdown, MemorySource, Menu, MenuItem, Navbar,
+    OrderTicket, Pagination, Radio, Range, Select, StreamTable, Tabs, Tree, Treemap,
 };
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Children, Element, KeyCode, Layout, Limits, Mods, Size, Stack, Text};
@@ -182,6 +182,23 @@ fn components() -> Vec<(&'static str, Make, &'static str)> {
             },
             "hjkl",
         ),
+        (
+            "Ladder",
+            || {
+                let rows = (0..3).map(|i| json!({"side": "bid", "price": 10 - i, "size": 1}));
+                Ladder::new("AAA").tick(1.0).feed(Feed::rows(rows)).into()
+            },
+            "hjkl",
+        ),
+        (
+            "Menu",
+            || {
+                Menu::new(["a", "b"].map(MenuItem::new))
+                    .on_select(|_| ())
+                    .into()
+            },
+            "jk",
+        ),
         // Its days go on without end.
         ("Calendar", || Calendar::month().into(), ""),
     ]
@@ -305,4 +322,65 @@ fn a_nested_table_keeps_h_and_l() {
     t.press(KeyCode::Char('j'));
     settle(&mut t);
     assert_eq!(at(&t), Some("below"));
+}
+
+/// A list open over the page takes every move: at its ends one
+/// went on to what's behind, which closed it.
+#[test]
+fn an_open_popup_keeps_the_moves_at_its_ends() {
+    let select: Make = || Select::new(["a", "b", "c"]).into();
+    let search: Make = || Select::new(["a", "b", "c"]).search(true).into();
+    for (name, make) in [("Select", select), ("search", search)] {
+        for (letter, arrow, _) in WAYS {
+            let codes: &[KeyCode] = if name == "search" {
+                &[arrow]
+            } else {
+                &[arrow, KeyCode::Char(letter)]
+            };
+            for code in codes.iter().filter(|_| "jk".contains(letter)) {
+                let mut t = round(make());
+                t.press(KeyCode::Enter);
+                settle(&mut t);
+                for _ in 0..6 {
+                    t.press(*code);
+                    settle(&mut t);
+                }
+                assert_eq!(at(&t), None, "{name} {code:?}: {}", t.screen());
+            }
+        }
+    }
+}
+
+/// `l` is a limit order on the ticket, so only the arrows go right.
+#[test]
+fn the_order_ticket_lets_go_past_its_fields() {
+    for (letter, arrow, to) in WAYS {
+        for code in [KeyCode::Char(letter), arrow] {
+            let mut t = round(OrderTicket::new("AAA").into());
+            // Out of the symbol, which it starts in.
+            t.press(KeyCode::Esc);
+            for _ in 0..12 {
+                t.press(code);
+                settle(&mut t);
+            }
+            let want = (code != KeyCode::Char('l')).then_some(to);
+            assert_eq!(at(&t), want, "{code:?}: {}", t.screen());
+        }
+    }
+}
+
+/// The treemap took the letters and not the arrows, and never let go.
+#[test]
+fn the_treemap_takes_the_arrows_and_lets_go() {
+    for (letter, arrow, to) in WAYS {
+        for code in [KeyCode::Char(letter), arrow] {
+            let map = Treemap::new([5.0, 3.0, 2.0]).weight(|n| *n);
+            let mut t = round(map.into());
+            for _ in 0..8 {
+                t.press(code);
+                settle(&mut t);
+            }
+            assert_eq!(at(&t), Some(to), "{code:?}: {}", t.screen());
+        }
+    }
 }

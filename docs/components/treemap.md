@@ -463,10 +463,10 @@ These keys aren't built yet:
 
 | action | keys | does |
 |---|---|---|
-| `left` | `h` | the tile to the left |
-| `down` | `j` | the tile below |
-| `up` | `k` | the tile above |
-| `right` | `l` | the tile to the right |
+| `left` | `h`, `Left` | the tile to the left |
+| `down` | `j`, `Down` | the tile below |
+| `up` | `k`, `Up` | the tile above |
+| `right` | `l`, `Right` | the tile to the right |
 | `first` | `g g` | the first tile |
 | `smallest` | `G` | the smallest tile |
 | `pick` | `Enter` | pick the tile |
