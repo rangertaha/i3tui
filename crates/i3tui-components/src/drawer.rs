@@ -33,6 +33,8 @@ struct Props {
     bare: bool,
     outline: bool,
     seam: bool,
+    /// A thin line along its top.
+    top: bool,
     cut: bool,
     notice: Option<(String, i3tui_theme::Variant)>,
     dim: Option<u16>,
@@ -62,6 +64,7 @@ impl Drawer {
                 bare: false,
                 outline: true,
                 seam: false,
+                top: false,
                 cut: false,
                 notice: None,
                 dim: None,
@@ -163,6 +166,15 @@ impl Drawer {
         self
     }
 
+    /// Without its outline, a thin line along its top, where one from the
+    /// top meets what's above it, a navbar say. It takes the drawer's
+    /// first row, and goes with [`Self::seam`]. Off unless set.
+    #[must_use]
+    pub const fn border_top(mut self, on: bool) -> Self {
+        self.props.top = on;
+        self
+    }
+
     /// Trims the two corners on the side it meets the content with a
     /// diagonal three cells each way: the top and bottom left of one that
     /// slides in from the right. Off unless set.
@@ -255,7 +267,7 @@ mod imp {
 
     use super::{CloseReason, Props, between, share_of, shown};
     use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
-    use crate::layer::{Edge, flat_panel, panel, seamed_panel};
+    use crate::layer::{Edge, Lines, flat_panel, panel, seamed_panel};
 
     use crate::rows::SLIDE;
 
@@ -294,7 +306,7 @@ mod imp {
     }
 
     /// `framed` on its panel: none when bare, its outline, a seam on the
-    /// side it meets the content, or flat.
+    /// side it meets the content, a line along its top, or flat.
     fn edged(p: &Props, skin: &Skin, framed: Element) -> Element {
         let edged = plain_edged(p, skin, framed);
         // Its inner side's corners trimmed, when asked and it's tall
@@ -413,14 +425,14 @@ mod imp {
             framed
         } else if p.outline {
             panel(skin, skin.glow(), framed)
-        } else if p.seam {
-            let side = match p.edge {
+        } else if p.seam || p.top {
+            let side = p.seam.then_some(match p.edge {
                 Edge::Left => Edge::Right,
                 Edge::Right => Edge::Left,
                 Edge::Top => Edge::Bottom,
                 Edge::Bottom => Edge::Top,
-            };
-            seamed_panel(skin, side, framed)
+            });
+            seamed_panel(skin, Lines { side, top: p.top }, framed)
         } else {
             flat_panel(skin, framed)
         }

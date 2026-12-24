@@ -123,5 +123,5 @@ One letter is one verb in every component. In Visual mode it acts on all the row
 
 :::{admonition} Not built yet
 :class: planned
-The kernel part above is built: the modes, the moves between containers, resize mode, the jump list and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page. Next are `gt` `gT` and the `g` `[` `]` `z` prefixes, `.`, marks, and a badge in the Footer that reads `cx.use_key_mode()`.
+The kernel part above is built: the modes, the moves between containers, resize mode, the jump list and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page. Next are `gt` `gT` and the `g` `[` `]` `z` prefixes, `.` and marks.
 :::

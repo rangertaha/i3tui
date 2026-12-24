@@ -710,3 +710,66 @@ fn on_a_side_its_content_starts_a_line_down() {
     assert_eq!(row_of(Edge::Left), [1]);
     assert_eq!(row_of(Edge::Bottom), [4]);
 }
+
+/// A line along its top, where a drawer from the top meets a navbar:
+/// its first row, the body under it, and the seam's at its foot only
+/// when that's asked for too.
+#[test]
+fn border_top_draws_a_line_along_its_top() {
+    let rows = |edge: Edge, top: bool, seam: bool| -> Vec<String> {
+        let drawer = Drawer::new(Text::new("body"))
+            .over(Text::new("under"))
+            .edge(edge)
+            .cells(4)
+            .outline(false)
+            .border_top(top)
+            .seam(seam)
+            .open(true);
+        let mut t = app(drawer, 12, 8);
+        t.frame();
+        t.screen().lines().map(str::to_owned).collect()
+    };
+    let (over, under) = ("▔".repeat(12), "▁".repeat(12));
+
+    let top = rows(Edge::Top, true, false);
+    assert_eq!(top[0], over, "{top:?}");
+    assert!(top[1].starts_with("body"), "{top:?}");
+    assert!(!top.concat().contains('▁'), "{top:?}");
+
+    let both = rows(Edge::Top, true, true);
+    assert_eq!((&both[0], &both[3]), (&over, &under), "{both:?}");
+    assert!(both[1].starts_with("body"), "{both:?}");
+
+    // The seam alone stays at its foot, and neither draws neither.
+    let seam = rows(Edge::Top, false, true);
+    assert!(seam[0].starts_with("body"), "{seam:?}");
+    assert_eq!(seam[3], under, "{seam:?}");
+    let flat = rows(Edge::Top, false, false).concat();
+    assert!(!flat.contains(['▔', '▁']), "{flat}");
+
+    // At the bottom the seam is that line: one, not two.
+    let bottom = rows(Edge::Bottom, true, true);
+    assert_eq!(bottom[4], over, "{bottom:?}");
+    assert!(bottom[5].starts_with("body"), "{bottom:?}");
+
+    // On a side, both, the top's having the corner.
+    let side = rows(Edge::Right, true, true);
+    assert!(side[0].ends_with("▔▔▔▔"), "{side:?}");
+    assert_eq!(side[1].chars().nth(8), Some('▏'), "{side:?}");
+}
+
+/// Outlined, its top is drawn already: the line changes nothing.
+#[test]
+fn border_top_leaves_an_outlined_drawer_as_it_is() {
+    let screen = |top: bool| {
+        let drawer = Drawer::new(Text::new("body"))
+            .edge(Edge::Top)
+            .cells(4)
+            .border_top(top)
+            .open(true);
+        let mut t = app(drawer, 12, 8);
+        t.frame();
+        t.screen()
+    };
+    assert_eq!(screen(true), screen(false));
+}

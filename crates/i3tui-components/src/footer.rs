@@ -39,6 +39,8 @@ struct Props {
     variant: Option<Variant>,
     /// The mode it's in, at the far left, in its variant's colour.
     mode: Option<(String, Variant)>,
+    /// Without a mode given, a badge that follows the key mode.
+    badge: bool,
     cut: bool,
     /// A thin line on a row of its own above it.
     top: bool,
@@ -121,6 +123,7 @@ impl Footer {
                 hints: Vec::new(),
                 small: None,
                 mode: None,
+                badge: false,
                 variant: None,
                 cut: false,
                 top: false,
@@ -193,6 +196,16 @@ impl Footer {
     pub fn mode(mut self, mode: impl Into<String>, variant: Variant) -> Self {
         let mode = mode.into();
         self.props.mode = (!mode.trim().is_empty()).then_some((mode, variant));
+        self
+    }
+
+    /// What keys mean now, at the far left: the key mode's letter, `N`,
+    /// `V`, `I`, `C` or `R`, each on its own colour, following the mode by
+    /// itself. A mode given with [`Self::mode`] shows in its place. Off by
+    /// default.
+    #[must_use]
+    pub const fn mode_badge(mut self, on: bool) -> Self {
+        self.props.badge = on;
         self
     }
 
@@ -388,12 +401,12 @@ impl Layout for Sides {
 
 mod imp {
     use i3tui_kernel::{
-        Canvas, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, Limits, Mods,
-        PartId, Size, Stack, leaf,
+        Canvas, Component, Cx, Draw, DrawCx, Element, Handled, KeyCode, KeyEvent, KeyMode, Limits,
+        Mods, PartId, Size, Stack, leaf,
     };
     use i3tui_text::Editor;
     use i3tui_text::cells::CellStr;
-    use i3tui_theme::Role;
+    use i3tui_theme::{Role, Variant};
     use ratatui_core::style::Style;
 
     use super::{GAP, Line, Props, Sides};
@@ -531,6 +544,7 @@ mod imp {
         let el = el
             .focusable(true)
             .typing(true)
+            .key_mode(KeyMode::Command)
             .modal(true)
             .on_key(on_key)
             .on_paste(on_paste);
@@ -821,6 +835,42 @@ mod imp {
     /// What opens the line, for the footer's root.
     struct Opener(std::rc::Rc<dyn Fn(&KeyEvent) -> Handled>);
 
+    /// The variant whose colour the badge has in `mode`.
+    const fn badge_variant(mode: KeyMode) -> Variant {
+        match mode {
+            KeyMode::Normal => Variant::Primary,
+            KeyMode::Visual => Variant::Warning,
+            KeyMode::Input => Variant::Success,
+            KeyMode::Command => Variant::Info,
+            KeyMode::Resize => Variant::Danger,
+        }
+    }
+
+    /// The mode at the far left: the one given, else the key mode's
+    /// letter when the badge is on.
+    fn mode(cx: &mut Cx, p: &Props, skin: &Skin) -> Option<Element> {
+        let coloured = |variant| {
+            Style::new()
+                .bg(skin.variant(variant))
+                .fg(skin.role(Role::Ground))
+                .patch(bold())
+        };
+        let (text, style) = if let Some((mode, variant)) = &p.mode {
+            (mode.as_str(), coloured(*variant))
+        } else if p.badge {
+            let mode = cx.use_key_mode();
+            let style = if skin.look.plain {
+                bold()
+            } else {
+                coloured(badge_variant(mode))
+            };
+            (mode.badge(), style)
+        } else {
+            return None;
+        };
+        Some(Element::from(Strip::new().seg(format!(" {text} "), style)).key("mode"))
+    }
+
     impl Component for Footer {
         type Props = Props;
 
@@ -843,15 +893,7 @@ mod imp {
                     .map(|(i, el)| el.key(format!("{key}{i}")));
                 Flow::row(GAP).of(parts)
             };
-            let mut left: Vec<Element> = Vec::new();
-            if let Some((mode, variant)) = &p.mode {
-                let colour = skin.variant(*variant);
-                let style = Style::new()
-                    .bg(colour)
-                    .fg(skin.role(Role::Ground))
-                    .patch(bold());
-                left.push(Element::from(Strip::new().seg(format!(" {mode} "), style)).key("mode"));
-            }
+            let mut left: Vec<Element> = mode(cx, p, &skin).into_iter().collect();
             left.extend(
                 p.left
                     .iter()
