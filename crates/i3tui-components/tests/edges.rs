@@ -3,10 +3,11 @@
 //! that takes them, with something to focus on every side of it.
 #![allow(clippy::unwrap_used, reason = "tests")]
 
+use i3tui_components::kanban::{Card, Column as Lane};
 use i3tui_components::{
     Accordion, Breadcrumb, Button, ButtonGroup, Calendar, Column, DataTable, Diff, Feed, Heatmap,
-    Inspector, Ladder, List, ListItem, LogView, Markdown, MemorySource, Menu, MenuItem, Navbar,
-    OrderTicket, Pagination, Radio, Range, Select, StreamTable, Tabs, Tree, Treemap,
+    Inspector, Kanban, Ladder, List, ListItem, LogView, Markdown, MemorySource, Menu, MenuItem,
+    Navbar, OrderTicket, Pagination, Radio, Range, Select, StreamTable, Tabs, Tree, Treemap,
 };
 use i3tui_kernel::testing::TestApp;
 use i3tui_kernel::{Children, Element, KeyCode, Layout, Limits, Mods, Size, Stack, Text};
@@ -382,5 +383,61 @@ fn the_treemap_takes_the_arrows_and_lets_go() {
             }
             assert_eq!(at(&t), Some(to), "{code:?}: {}", t.screen());
         }
+    }
+}
+
+/// With a card open its keys are the card's: a move past the last card
+/// left the board and closed it. Closed again, a move leaves.
+#[test]
+fn an_open_card_keeps_every_move() {
+    let board = || {
+        Kanban::new()
+            .column(Lane::new("todo", "To do"))
+            .cards([Card::new("a", "First").column("todo")])
+    };
+    for (letter, arrow, to) in WAYS {
+        for code in [KeyCode::Char(letter), arrow] {
+            let mut t = round(board().into());
+            t.press(KeyCode::Enter);
+            settle(&mut t);
+            for _ in 0..3 {
+                t.press(code);
+                settle(&mut t);
+                assert_eq!(at(&t), None, "{code:?}, open: {}", t.screen());
+            }
+            t.press(KeyCode::Esc);
+            settle(&mut t);
+            t.press(code);
+            settle(&mut t);
+            assert_eq!(at(&t), Some(to), "{code:?}, closed: {}", t.screen());
+        }
+    }
+}
+
+/// The agenda's last event open, `j` left the calendar and closed it.
+#[test]
+fn an_open_event_keeps_the_moves_past_the_last() {
+    use i3tui_components::calendar::Event;
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    for code in [KeyCode::Char('j'), KeyCode::Down] {
+        let agenda = Calendar::agenda()
+            .today(day)
+            .date(day)
+            .events([Event::new("e", "Review", "meeting").all_day(day)]);
+        let mut t = round(agenda.into());
+        t.press(KeyCode::Char('j'));
+        settle(&mut t);
+        t.press(KeyCode::Enter);
+        settle(&mut t);
+        for _ in 0..3 {
+            t.press(code);
+            settle(&mut t);
+            assert_eq!(at(&t), None, "{code:?}, open: {}", t.screen());
+        }
+        t.press(KeyCode::Esc);
+        settle(&mut t);
+        t.press(code);
+        settle(&mut t);
+        assert_eq!(at(&t), Some("below"), "{code:?}, closed: {}", t.screen());
     }
 }

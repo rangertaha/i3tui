@@ -65,3 +65,31 @@ fn x_stops_the_task_under_the_cursor_and_shift_x_clears_the_finished() {
         "{screen}"
     );
 }
+
+/// `.` did the last action again, so after `x` it stopped the next task
+/// the cursor came to as well.
+#[test]
+fn a_dot_after_x_stops_no_other_task() {
+    let tasks = Tasks::default();
+    let now = Instant::now();
+    let one = tasks.start("Syncing", None, now);
+    let two = tasks.start("Backup", None, now);
+    let mut t = TestApp::new(Kanban::tasks(tasks.clone()).into()).size(100, 24);
+    let shown = until(&mut t, |s| s.contains("Syncing") && s.contains("Backup"));
+    assert!(shown.contains("Backup"), "{shown}");
+    t.press(KeyCode::Tab);
+    t.frame();
+    t.press(KeyCode::Char('x'));
+    t.frame();
+    let stopped = |t: &TestApp| {
+        let n = usize::from(one.cancelled()) + usize::from(two.cancelled());
+        (n, t.screen())
+    };
+    assert_eq!(stopped(&t).0, 1, "{}", t.screen());
+    for key in ['j', '.', 'k', '.'] {
+        t.press(KeyCode::Char(key));
+        t.frame();
+    }
+    let (n, screen) = stopped(&t);
+    assert_eq!(n, 1, "{screen}");
+}
