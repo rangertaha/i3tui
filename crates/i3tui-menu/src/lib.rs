@@ -9,7 +9,7 @@
 //! the installed programs, i3tui's programs, snippets and the history.
 //! See docs/examples/menu.md.
 //!
-//! The binary is [`main`] in `src/main.rs`; this library is its parts,
+//! The binary is `main` in `src/main.rs`; this library is its parts,
 //! so the tests run the menu in the app's test terminal.
 #![cfg_attr(
     test,
