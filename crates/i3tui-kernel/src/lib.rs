@@ -48,6 +48,7 @@ mod parts;
 mod persist;
 mod placing;
 mod reconcile;
+mod repeat;
 mod scroll;
 mod sender;
 mod shared;

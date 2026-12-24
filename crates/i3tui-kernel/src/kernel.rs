@@ -59,6 +59,9 @@ pub struct Kernel {
     pub(crate) shown_modals: Vec<NodeId>,
     /// See [`Kernel::set_tree_keys`].
     pub(crate) tree_keys: bool,
+    /// The node whose `on_key` took the key being handled, and the key as
+    /// it heard it.
+    pub(crate) took: Option<(NodeId, KeyEvent)>,
     /// A frame was drawn, so it's too late to restore.
     pub(crate) framed: bool,
     /// What modules save in snapshots, by module name.
@@ -109,6 +112,7 @@ impl Default for Kernel {
             view_ids: Vec::new(),
             shown_modals: Vec::new(),
             tree_keys: true,
+            took: None,
             framed: false,
             module_data: BTreeMap::new(),
             unplaced: Vec::new(),

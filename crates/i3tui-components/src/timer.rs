@@ -116,7 +116,7 @@ impl Timer {
         KeyAction::new("restart", &["r"], "start it again"),
         KeyAction::new("more", &["+", "="], "more time, counting down"),
         KeyAction::new("less", &["-"], "less time, counting down"),
-        KeyAction::new("lap", &["l"], "a lap, counting up"),
+        KeyAction::new("lap", &["l"], "a lap, counting up").acts(),
     ];
 
     fn with(way: Way) -> Self {

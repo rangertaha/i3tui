@@ -19,6 +19,9 @@ pub struct KeyAction {
     pub keys: &'static [&'static str],
     /// What it does, as help lists it.
     pub does: &'static str,
+    /// Whether it's a move, which `.` doesn't do again, `None` to go by
+    /// its key. See [`KeyAction::acts`] and [`KeyAction::moves`].
+    pub moved: Option<bool>,
 }
 
 impl KeyAction {
@@ -29,7 +32,28 @@ impl KeyAction {
         keys: &'static [&'static str],
         does: &'static str,
     ) -> Self {
-        Self { action, keys, does }
+        Self {
+            action,
+            keys,
+            does,
+            moved: None,
+        }
+    }
+
+    /// The same, one `.` does again though its key is a move's in other
+    /// components: `b` to buy.
+    #[must_use]
+    pub const fn acts(mut self) -> Self {
+        self.moved = Some(false);
+        self
+    }
+
+    /// The same, one that only moves or changes what's shown, so `.`
+    /// does what was done before it: `t` to go to today.
+    #[must_use]
+    pub const fn moves(mut self) -> Self {
+        self.moved = Some(true);
+        self
     }
 }
 
@@ -411,7 +435,7 @@ impl crate::Kernel {
 }
 
 /// A component node's name and the keys it names, when it names some.
-fn component_keys(node: &crate::tree::Node) -> Option<(&str, &'static [KeyAction])> {
+pub(crate) fn component_keys(node: &crate::tree::Node) -> Option<(&str, &'static [KeyAction])> {
     let crate::tree::NodeKind::Component { component, .. } = &node.kind else {
         return None;
     };
