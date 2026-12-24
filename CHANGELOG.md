@@ -103,6 +103,7 @@
 
 ### Changes
 
+- Tiling: `close workspace` by hand asks first, once for all its panes, as `kill` does: `Close workspace 1 and its 3 panes? y/n`. A script or the API is never asked, and `confirm_kill off` turns both questions off.
 - FileBrowser: read again (`r`, `zh`) it stays scrolled where it was. The cursor stays on its entry from view to view. In the tree `/` filters the lines and `Enter` opens the match, a double click opens a file, and a folder that can't be read says so. Set-user, set-group and sticky show in the permissions, and `PathJumped` isn't sent for a jump refused.
 - FileViewer: a log, a table and Markdown say when the file was cut, a file that fails again calls `on_error` again, and a file is laid out once, not on each draw.
 - Terminal: lines scrolled back to stay in place as more come in. A password field keeps nothing to undo or paste back.

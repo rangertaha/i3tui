@@ -483,9 +483,10 @@ pub struct Config {
     /// node's place among its parent's children, the last digit `$mod`
     /// goes to it by (`node_numbers on`; off by default).
     pub node_numbers: bool,
-    /// Whether closing a pane by hand (a key, the `:` line, the menu) asks
-    /// first, `y` to close and `n` or Esc to keep it (`confirm_kill on`,
-    /// the default). A script's or the API's `kill` never asks.
+    /// Whether closing a pane or a workspace by hand (a key, the `:` line,
+    /// the menu) asks first, `y` to close and `n` or Esc to keep it
+    /// (`confirm_kill on`, the default). A script or the API is never
+    /// asked.
     pub confirm_kill: bool,
     /// i3's `focus_wrapping`: a focus key past the workspace's edge goes
     /// round to the far side (`yes`), or stays (`no`, the default).
@@ -1115,7 +1116,7 @@ const SETTINGS: [(&str, &[&str], &str); 28] = [
     (
         "confirm_kill",
         ON_OFF,
-        "closing a pane by hand asks first: y closes, n or Esc keeps it",
+        "closing a pane or a workspace by hand asks first: y closes, n or Esc keeps it",
     ),
     (
         "hints",

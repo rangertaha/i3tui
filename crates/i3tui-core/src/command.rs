@@ -401,7 +401,8 @@ pub enum Command {
     /// `menu workspace`: opens the same menu, as a click on its name at
     /// the bar's left end does; kept for configs that name it.
     WorkspaceMenu,
-    /// `close workspace`: closes every pane of the workspace showing.
+    /// `close workspace`: closes every pane of the workspace showing. By
+    /// hand it asks first (`confirm_kill`).
     CloseWorkspace,
     /// `tab next` / `tab previous`: the next or the previous tab of the
     /// nearest tabbed container (`gt` `gT`).

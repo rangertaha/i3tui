@@ -1,5 +1,5 @@
 //! A yes/no question on the command line's row, asked before closing a
-//! pane by hand (`confirm_kill on`): `y` closes it; `n`, Esc and every
+//! pane or a workspace by hand (`confirm_kill on`): `y` closes it; `n`, Esc and every
 //! other key keep it, so a stray key never closes anything.
 //!
 //! The question is drawn as components, hosted on the line: they take the
@@ -31,12 +31,12 @@ pub(crate) struct Confirm {
     /// The pane focused as it was asked: `y` runs it only while the
     /// focus is still there (a pane that ended, or a popup that took the
     /// focus, never has another pane closed in its place).
-    pane: PaneId,
+    pane: Option<PaneId>,
 }
 
 impl Confirm {
     /// Asks `question` about `command`, with `pane` focused.
-    pub(crate) const fn kill(question: String, command: Command, pane: PaneId) -> Self {
+    pub(crate) const fn kill(question: String, command: Command, pane: Option<PaneId>) -> Self {
         Self {
             question,
             hosted: None,
@@ -140,7 +140,7 @@ impl<A: App> Overlay<A> for Confirm {
             .and_then(|hosted| hosted.key(chord).last().copied())
             .unwrap_or_else(|| yes(&chord));
         if said {
-            if manager.tree().focused() != Some(self.pane) {
+            if manager.tree().focused() != self.pane {
                 manager.say("the focus moved: kept".to_owned());
                 return Flow::Close;
             }

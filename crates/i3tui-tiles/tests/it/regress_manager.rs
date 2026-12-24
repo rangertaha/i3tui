@@ -720,15 +720,63 @@ fn closing_a_pane_by_hand_asks_y_closes_n_and_esc_keep_it() {
 }
 
 #[test]
-fn close_workspace_by_hand_closes_every_pane_without_a_question_each() {
+fn close_workspace_by_hand_asks_once_for_all_its_panes() {
     let mut m = crate::support::manager_with("confirm_kill on");
     press(&mut m, "$mod+Return $mod+Return $mod+Return");
+    assert!(m.run("floating toggle").is_ok());
     assert_eq!(m.tree().panes().len(), 3);
+    for keep in ["n", "Escape", "x"] {
+        press(&mut m, "colon");
+        crate::support::type_in(&mut m, "tabc");
+        press(&mut m, "Return");
+        let shown = crate::support::screen(&mut m, 80, 24);
+        assert!(
+            shown.contains("Close workspace 1 and its 3 panes? y/n"),
+            "the floating one counted: {shown}"
+        );
+        press(&mut m, keep);
+        assert_eq!(m.tree().panes().len(), 3, "{keep} keeps them");
+        assert!(!m.overlay_open(), "{keep} answers it");
+    }
+    press(&mut m, "colon");
+    crate::support::type_in(&mut m, "close workspace");
+    press(&mut m, "Return y");
+    assert!(!m.overlay_open(), "no question for each of its kills");
+    assert_eq!(m.tree().panes(), Vec::<i3tui_tiles::PaneId>::new());
+    // Nothing on it: nothing to ask about.
     press(&mut m, "colon");
     crate::support::type_in(&mut m, "tabc");
     press(&mut m, "Return");
-    assert!(!m.overlay_open(), "no question for each of its kills");
+    assert!(!m.overlay_open(), "an empty one closes unasked");
+}
+
+#[test]
+fn close_workspace_is_not_asked_of_a_script_nor_with_the_question_off() {
+    let mut m = crate::support::manager_with("confirm_kill on");
+    press(&mut m, "$mod+Return $mod+Return");
+    assert!(m.run("close workspace").is_ok());
     assert_eq!(m.tree().panes(), Vec::<i3tui_tiles::PaneId>::new());
+    let mut m = crate::support::manager_with("bindsym $mod+t close workspace\n");
+    press(&mut m, "$mod+Return $mod+Return $mod+t");
+    assert!(!m.overlay_open(), "confirm_kill off");
+    assert_eq!(m.tree().panes(), Vec::<i3tui_tiles::PaneId>::new());
+}
+
+#[test]
+fn a_chain_that_closes_a_workspace_is_asked_about_before_any_of_it_runs() {
+    let mut m = crate::support::manager_with(
+        "confirm_kill on\nbindsym $mod+t workspace 1; close workspace\n",
+    );
+    press(&mut m, "$mod+Return $mod+Return $mod+2");
+    let panes = m.tree().panes().len();
+    press(&mut m, "$mod+t");
+    let shown = crate::support::screen(&mut m, 80, 24);
+    assert!(shown.contains("Close a whole workspace? y/n"), "{shown}");
+    assert_eq!(m.tree().current(), 2, "nothing of it ran");
+    press(&mut m, "n");
+    assert_eq!(m.tree().panes().len(), panes);
+    press(&mut m, "$mod+t y");
+    assert_eq!(m.tree().panes().len(), panes - 2, "workspace 1's closed");
 }
 
 #[test]

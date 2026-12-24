@@ -125,8 +125,8 @@ impl<A: App> Manager<A> {
         // them: the tree with every pane, place and register it changed,
         // never the tree alone.
         // Closing by hand asks first, once for the command a person ran
-        // (a chain with a kill in it, whole), never for the kills it runs
-        // itself (`close workspace`'s).
+        // (a chain with a kill in it, whole; `close workspace`), never for
+        // the kills it runs itself.
         if self.running == 0 && self.asks_first(command) {
             return;
         }
@@ -1370,27 +1370,55 @@ impl<A: App> Manager<A> {
 
     /// `kill`: closes the focused node, remembering the session as it
     /// was for `undo`.
-    /// Asks before `command` when it closes the focused node (`kill`, a
-    /// chain with one) by hand with `confirm_kill on`, and is not the one
-    /// a `y` answered: whether it asked. It runs, and counts, once
-    /// answered. A script's or the API's, with no event of a person's
-    /// behind it, never asks.
+    /// Asks before `command` when it closes the focused node or the whole
+    /// workspace (`kill`, `close workspace`, a chain with one) by hand
+    /// with `confirm_kill on`, and is not the one a `y` answered: whether
+    /// it asked. It runs, and counts, once answered. A script's or the
+    /// API's, with no event of a person's behind it, never asks.
     fn asks_first(&mut self, command: &Command) -> bool {
-        fn kills(command: &Command) -> bool {
+        fn has(command: &Command, closes: &Command) -> bool {
             match command {
-                Command::Kill => true,
-                Command::Chain(commands) => commands.iter().any(kills),
-                _ => false,
+                Command::Chain(commands) => commands.iter().any(|each| has(each, closes)),
+                _ => command == closes,
             }
         }
-        let asks = !self.kill_confirmed
-            && self.config.confirm_kill
-            && self.via.is_some()
-            && kills(command);
+        if self.kill_confirmed || !self.config.confirm_kill || self.via.is_none() {
+            return false;
+        }
+        // The workspace before the pane: a chain with both closes more
+        // than the pane.
+        if has(command, &Command::CloseWorkspace) {
+            return self.ask_to_close_workspace(command);
+        }
+        let asks = has(command, &Command::Kill);
         if asks {
             self.ask_to_kill(command);
         }
         asks
+    }
+
+    /// Asks whether to close the workspace showing, by how many panes go
+    /// with it: whether it asked. An empty one has nothing to lose. A
+    /// chain may go to another workspace before it closes one, so its
+    /// question names none.
+    fn ask_to_close_workspace(&mut self, command: &Command) -> bool {
+        let question = if matches!(command, Command::CloseWorkspace) {
+            let n = self.tree.current();
+            let floating = self.tree.workspace(n).map_or(0, |ws| ws.floating.len());
+            match self.tree.tiled(n).len().saturating_add(floating) {
+                0 => return false,
+                1 => format!("Close workspace {n} and its 1 pane? y/n"),
+                panes => format!("Close workspace {n} and its {panes} panes? y/n"),
+            }
+        } else {
+            "Close a whole workspace? y/n".to_owned()
+        };
+        self.open_overlay(Box::new(crate::chrome::confirm::Confirm::kill(
+            question,
+            command.clone(),
+            self.tree.focused(),
+        )));
+        true
     }
 
     /// `floating back`: the focused floating pane tiled where it floated
@@ -1431,7 +1459,7 @@ impl<A: App> Manager<A> {
         self.open_overlay(Box::new(crate::chrome::confirm::Confirm::kill(
             format!("Close {what}? y/n"),
             command.clone(),
-            pane,
+            Some(pane),
         )));
     }
 
