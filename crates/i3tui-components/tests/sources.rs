@@ -285,6 +285,35 @@ fn the_ladder_and_ticket_send_orders_down_to_where_they_are_told() {
     rt.stop_all();
 }
 
+/// `.` after a buy or a sell sends no other: only its own key does.
+#[test]
+fn the_last_action_again_sends_no_order() {
+    let book = vec![json!({"rows": [
+        {"key": "tick", "side": "tick", "price": 0.01},
+        {"key": "b1", "side": "bid", "price": 120.62, "size": 300},
+        {"key": "a1", "side": "ask", "price": 120.63, "size": 200},
+    ]})];
+    let (rt, heard) = market(book);
+    let mut t = app(&rt, Ladder::new("NVDA").source("market"), 60, 16);
+    assert!(wait_for(&mut t, "120.62"));
+    t.press(KeyCode::Tab);
+    for c in "b.3.s.".chars() {
+        t.press(KeyCode::Char(c));
+    }
+    // Sent last, so whatever `.` sent has come before it.
+    t.press(KeyCode::Char('b'));
+    let sides = || -> Vec<Value> {
+        let heard = heard.lock().unwrap();
+        heard.iter().map(|order| order["side"].clone()).collect()
+    };
+    let end = Instant::now() + Duration::from_secs(5);
+    while sides().len() < 3 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(sides(), ["buy", "sell", "buy"]);
+    rt.stop_all();
+}
+
 #[test]
 fn a_topic_feeds_one_component_its_lines_only() {
     let lines = vec![

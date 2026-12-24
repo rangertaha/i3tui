@@ -52,6 +52,8 @@ pub(crate) struct View {
     pub(crate) parts: Vec<crate::parts::Drawn>,
     /// Keys in flight and where the focus has been.
     pub(crate) nav: crate::nav::Nav,
+    /// The last action, for `.`, and the marks.
+    pub(crate) repeat: crate::repeat::Repeat,
 }
 
 impl View {
@@ -68,6 +70,7 @@ impl View {
             blurred: false,
             parts: Vec::new(),
             nav: crate::nav::Nav::default(),
+            repeat: crate::repeat::Repeat::default(),
         }
     }
 }

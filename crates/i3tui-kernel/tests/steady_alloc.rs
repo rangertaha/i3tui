@@ -10,8 +10,8 @@
 use std::alloc::System;
 
 use i3tui_kernel::{
-    Canvas, Cx, Draw, DrawCx, Element, Event, Kernel, KeyCode, KeyEvent, Mods, PartId, Stack, Text,
-    Viewport, component, leaf,
+    Canvas, Cx, Draw, DrawCx, Element, Event, Handled, Kernel, KeyCode, KeyEvent, Mods, PartId,
+    Stack, Text, Viewport, component, leaf,
 };
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
@@ -58,6 +58,33 @@ fn a_steady_frame_with_focus_in_an_open_modal_allocates_nothing() {
     kernel.frame(view, &mut buf);
     kernel.event(view, Event::Key(KeyEvent::new(KeyCode::Tab, Mods::NONE)));
     kernel.frame(view, &mut buf);
+    kernel.frame(view, &mut buf);
+    let region = Region::new(GLOBAL);
+    for _ in 0..10 {
+        kernel.frame(view, &mut buf);
+    }
+    let stats = region.change();
+    assert_eq!(stats.bytes_allocated, 0, "{stats:?}");
+    with_an_action_and_a_mark_kept();
+}
+
+/// The last action, a mark and a count typed cost a steady frame nothing.
+fn with_an_action_and_a_mark_kept() {
+    let row = Element::from(Text::new("row"))
+        .focusable(true)
+        .on_key(|key| match key.code {
+            KeyCode::Char('d') => Handled::Yes,
+            _ => Handled::No,
+        });
+    let mut kernel = Kernel::new();
+    let view = kernel.add_view(Stack::new().child(row).into(), Viewport::new(40, 10));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 10));
+    kernel.frame(view, &mut buf);
+    let keys = ['d', '.', 'm', 'a', '\'', 'a', '5'].map(KeyCode::Char);
+    for code in [KeyCode::Tab].into_iter().chain(keys) {
+        kernel.event(view, Event::Key(KeyEvent::from(code)));
+        kernel.frame(view, &mut buf);
+    }
     kernel.frame(view, &mut buf);
     let region = Region::new(GLOBAL);
     for _ in 0..10 {

@@ -110,6 +110,37 @@ Each view keeps where the focus has been, up to 100 places, as Neovim's jump lis
 
 A place that's gone is skipped. Most terminals send `Ctrl-i` as Tab, and tell them apart only with the kitty keyboard protocol, so there it's Tab. `Kernel::jump_back` and `jump_ahead` do it from code.
 
+## Marks
+
+| keys | does |
+|---|---|
+| `m` and a letter | marks where the focus is |
+| `'` and the letter | the focus back to the mark |
+
+Each view has its own marks, one for each letter, and `a` isn't `A`. A jump to a mark goes into the jump list, so `Ctrl-o` goes back from it. A mark whose place is gone, or is behind an open modal, does nothing. A component with its own `m` or `'` keeps it. Once the kernel has the `m` or `'`, the letter goes nowhere else, and `Esc` drops it.
+
+`Kernel::set_mark(view, 'a')` and `jump_to_mark(view, 'a')` do it from code. Each says whether it did.
+
+## The last action again
+
+`.` does the last action again, where the focus is now. It goes only to a component of the kind that took the action, as the same key may do something else in another.
+
+An action is a key a component took that isn't a move, so it works with no code in the component. The moves are the keys below that move, choose, search, scroll or fold, and `Esc`. A copy, an undo and a redo aren't done again either, as in Neovim: after `u`, `.` does what was undone. A component whose key means something else says so where it names its keys:
+
+```rust
+KeyAction::new("lap", &["l"], "a lap, counting up").acts(),
+KeyAction::new("today", &["t"], "today").moves(),
+KeyAction::new("buy", &["b"], "buy at the price").once(),
+```
+
+`.once()` is for what must never be done by a slip: `.` sends no order in a Ladder or an OrderTicket.
+
+It has to name a sequence, `d d` say, for `.` to do the whole of it.
+
+A key typed in a field, or taken in an open modal, is no action, and `.` does nothing there. So an action that asks first asks again, and `.` never answers it. A count does it that many times, `3.` say, each by what the one before changed, and stops at the first that asks. With no count it's done as it was, its own count too.
+
+`Kernel::repeat_last(view, times)` does it from code, with `0` as it was done.
+
 ## Counts
 
 Digits typed in Normal mode that nothing took make a count. The next key comes as if it had been pressed that many times, `5` then `j` say. It's the same `KeyEvent::repeat` that a key held down faster than frames are drawn gives, so every handler that moves by `repeat` takes a count with no code. `0` is a count only after another digit, so it's still free for "first column". `Esc` drops the count. `Kernel::pending_count(view)` says what's typed so far, for a footer to show.
@@ -150,5 +181,5 @@ One letter is one verb in every component. In Visual mode it acts on all the row
 
 :::{admonition} Not built yet
 :class: planned
-The kernel part above is built: the modes, the moves between containers, resize mode, `gt` `gT` `[` `]` for tabs, the jump list and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page. Next are `.` and marks.
+The kernel part above is built: the modes, the moves between containers, resize mode, `gt` `gT` `[` `]` for tabs, the jump list, marks, `.` and counts. The keys inside a component, the verbs and the input keys are the design every component is moving to. Today each component still has its own, listed on its page.
 :::

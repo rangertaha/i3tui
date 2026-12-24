@@ -1249,6 +1249,7 @@ impl Kernel {
             if let Some(handler) = node.on_key().cloned()
                 && self.run_handler(*id, || handler(key)) == Handled::Yes
             {
+                self.took = Some((*id, *key));
                 return Handled::Yes;
             }
             if self.tree.scroll_key(*id, key) == Handled::Yes {

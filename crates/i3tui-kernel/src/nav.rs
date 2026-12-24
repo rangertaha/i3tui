@@ -17,6 +17,7 @@
 //! - A count, `5` then `j`: the key comes as if pressed five times.
 //! - `gt`, `gT`, `[`, `]`: the innermost tabs' next or previous, see
 //!   [`crate::TabMove`].
+//! - `.`, `m` and `'`: see `repeat.rs`.
 //!
 //! See docs/kernel/keys.md.
 
@@ -131,11 +132,24 @@ pub(crate) struct Nav {
 impl Kernel {
     /// Whether the kernel's own keys for moving round the tree are on:
     /// `Alt-h/j/k/l`, `Ctrl-w`, `Alt-a`, `Alt-r`, `Ctrl-o`, counts, `gt`,
-    /// `gT`, `[` and `]`. On by default. A host that has its own use for
-    /// the keys no component took turns them off; moving from code still
-    /// works.
+    /// `gT`, `[`, `]`, `.`, `m` and `'`. On by default. A host that has
+    /// its own use for the keys no component took turns them off; moving
+    /// from code still works. Off, a count, `g`, `Ctrl-w` or resize mode
+    /// begun is dropped.
     pub fn set_tree_keys(&mut self, on: bool) {
         self.tree_keys = on;
+        if on {
+            return;
+        }
+        for v in self.views.values_mut() {
+            v.nav.window = false;
+            v.nav.count = 0;
+            v.nav.prefix.drop_all();
+            v.repeat.drop_keys();
+            if v.mode == "resize" {
+                "normal".clone_into(&mut v.mode);
+            }
+        }
     }
 
     /// What keys mean in `view` now.
@@ -330,6 +344,9 @@ impl Kernel {
         if !self.tree_keys {
             return Handled::No;
         }
+        if self.mark_letter(view, key) == Handled::Yes {
+            return Handled::Yes;
+        }
         let mode = self.key_mode(view);
         let Some(v) = self.views.get_mut(view) else {
             return Handled::No;
@@ -433,7 +450,7 @@ impl Kernel {
                 };
                 let _ = self.focus_toward(view, dir);
             }
-            _ => return Handled::No,
+            _ => return self.repeat_key(view, key),
         }
         Handled::Yes
     }

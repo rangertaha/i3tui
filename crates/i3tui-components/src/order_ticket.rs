@@ -176,13 +176,13 @@ struct Props {
 impl OrderTicket {
     /// What it does from the keyboard, and with which keys.
     pub const KEYS: &'static [KeyAction] = &[
-        KeyAction::new("send", &["Ctrl-s"], "send the order"),
-        KeyAction::new("enter", &["Enter"], "edit, change or send the field"),
+        KeyAction::new("send", &["Ctrl-s"], "send the order").once(),
+        KeyAction::new("enter", &["Enter"], "edit, change or send the field").once(),
         KeyAction::new("close", &["Esc"], "stop editing, or clear the ticket"),
-        KeyAction::new("buy", &["b"], "buy"),
+        KeyAction::new("buy", &["b"], "buy").acts(),
         KeyAction::new("sell", &["s"], "sell"),
-        KeyAction::new("market", &["m"], "a market order"),
-        KeyAction::new("limit", &["l"], "a limit order"),
+        KeyAction::new("market", &["m"], "a market order").acts(),
+        KeyAction::new("limit", &["l"], "a limit order").acts(),
         KeyAction::new("stop", &["t"], "a stop order"),
         KeyAction::new("more", &["+"], "more"),
         KeyAction::new("less", &["-"], "less"),

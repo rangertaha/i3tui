@@ -128,7 +128,10 @@ kernel knows it from there, so it can:
   config's [`[keys]`](../customize/app-config.md#keys). The kernel
   translates a remapped key into the action's own before the component's
   handlers hear it. A key the remap took from the action does nothing
-  there and goes on to what's around.
+  there and goes on to what's around;
+- tell an action, which `.` does again, from a move. It goes by the key,
+  unless the action says `.acts()`, `.moves()` or `.once()`
+  ([The last action again](../kernel/keys.md#the-last-action-again)).
 
 ## Theming
 

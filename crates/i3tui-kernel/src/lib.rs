@@ -49,6 +49,7 @@ mod persist;
 mod placing;
 mod prefix;
 mod reconcile;
+mod repeat;
 mod scroll;
 mod sender;
 mod shared;

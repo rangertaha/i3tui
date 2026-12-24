@@ -502,10 +502,7 @@ impl Kernel {
         let handled = guard(|| {
             #[cfg(test)]
             crate::wrappers::fault();
-            if self.tree.has_dirty()
-                || crate::hooks::with_store(self.store, |store| !store.dirty.is_empty())
-                    .unwrap_or(false)
-            {
+            if self.has_changes() {
                 self.render();
             }
             self.input_view = Some(view);
@@ -531,6 +528,13 @@ impl Kernel {
             self.crashed = Some(message.clone());
             crate::kernel::reraise(message);
         }
+    }
+
+    /// Whether something changed since the last render.
+    pub(crate) fn has_changes(&self) -> bool {
+        self.tree.has_dirty()
+            || crate::hooks::with_store(self.store, |store| !store.dirty.is_empty())
+                .unwrap_or(false)
     }
 
     /// Handles `events` in order, as one batch read before a frame.
@@ -614,6 +618,7 @@ impl Kernel {
 
     fn key(&mut self, view: ViewId, key: &KeyEvent) {
         let mut key = *key;
+        let pressed = key.repeat;
         if self.before_key(view, &mut key) == Handled::Yes {
             return;
         }
@@ -624,7 +629,12 @@ impl Kernel {
         if self.capture_key(&from, modal, key) == Handled::Yes {
             return;
         }
-        if self.bubble_key(&from, modal, key) == Handled::Yes {
+        let before = self.before_action(view, key, pressed);
+        self.took = None;
+        let bubbled = self.bubble_key(&from, modal, key);
+        let took = self.took.take();
+        self.note_action(view, key, before, took);
+        if bubbled == Handled::Yes {
             return;
         }
         let back =
