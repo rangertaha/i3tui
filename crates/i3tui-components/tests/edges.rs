@@ -79,6 +79,7 @@ type Make = fn() -> Element;
 
 /// Each component, and the ways out of it. The rest are its own: `h` and
 /// `l` where they fold stay, however little there is to fold.
+#[allow(clippy::too_many_lines, reason = "a list, one after another")]
 fn components() -> Vec<(&'static str, Make, &'static str)> {
     fn rows() -> impl Iterator<Item = serde_json::Value> {
         (0..5).map(|i| json!({"key": format!("k{i}"), "name": format!("row {i}"), "n": i}))

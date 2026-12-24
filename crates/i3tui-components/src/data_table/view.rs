@@ -379,11 +379,7 @@ impl View {
         if self.edit.is_some() {
             return self.editing(key, facts);
         }
-        if let Some(did) = self
-            .two_keys(key, facts)
-            .or_else(|| self.visual_key(key))
-            .or_else(|| self.changes(key, facts))
-        {
+        if let Some(did) = self.not_a_move(key, facts) {
             return did;
         }
         if let Some(shape) = Shape::asked(key) {
@@ -468,13 +464,35 @@ impl View {
             }
             KeyCode::Char('y') => return Did::Copy(Take::Cell),
             KeyCode::Char('Y') => return Did::Copy(Take::Row),
-            KeyCode::Char('u') if facts.editable => return self.steps(Did::Undo, facts),
-            KeyCode::Char('r') => return Did::Reload,
-            KeyCode::Char('*') => return Did::Like,
             KeyCode::Enter => return Did::Pick,
             _ => return Did::No,
         }
         Did::Changed
+    }
+
+    /// The keys that do more than move, tried before those that do.
+    fn not_a_move(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Option<Did> {
+        self.two_keys(key, facts)
+            .or_else(|| self.visual_key(key))
+            .or_else(|| self.changes(key, facts))
+            .or_else(|| self.verb(key, facts))
+    }
+
+    /// The verbs of one letter: `u` undoes, `r` fetches the rows again and
+    /// `*` shows only those like the cell.
+    fn verb(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Option<Did> {
+        if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
+            return None;
+        }
+        let did = match key.code {
+            KeyCode::Char('u') if facts.editable => self.steps(Did::Undo, facts),
+            KeyCode::Char('r') => Did::Reload,
+            KeyCode::Char('*') => Did::Like,
+            _ => return None,
+        };
+        self.count = None;
+        self.g = false;
+        Some(did)
     }
 
     /// The keys of two, `g g` aside: `z z`, `z t` and `z b` scroll the
