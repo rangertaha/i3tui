@@ -715,7 +715,10 @@ fn the_mode_shown_follows_the_focused_pane_s_tree() {
         press(&mut m, key);
         let drawn = screen(&mut m, 60, 12);
         assert_eq!(m.chip(), chip, "{key}");
-        assert!(drawn.contains(chip), "{chip} is drawn:\n{drawn}");
+        // Its letter, on the status line of a screen this narrow.
+        let line = drawn.lines().rfind(|line| !line.trim().is_empty());
+        let letter = line.and_then(|line| line.trim_start().chars().next());
+        assert_eq!(letter, chip.chars().next(), "{chip} is drawn:\n{drawn}");
         assert_eq!(m.mode(), typing, "{key}: tiling's mode stays");
     }
     // Under tiling's VISUAL it isn't said twice, and in RESIZE tiling
