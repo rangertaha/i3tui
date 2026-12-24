@@ -65,12 +65,15 @@ pub(crate) struct View {
     pub(crate) deleting: Option<String>,
     /// Where a selection started: it runs from here to the cursor.
     pub(crate) anchor: Option<(usize, usize)>,
-    /// What the selection takes: the block of cells, whole rows or whole
-    /// columns.
+    /// What the selection takes: the block of cells, whole rows, whole
+    /// columns, or the rows visual mode chooses.
     pub(crate) shape: Shape,
     /// The selection was started with a key, `v` or `V`: moves stretch
-    /// it until Esc, as in vim's visual mode.
+    /// it until Esc.
     pub(crate) held: bool,
+    /// A copy or a pick of visual mode's rows found some not here: they're
+    /// fetched, and how it goes is said until the next key.
+    pub(crate) short: bool,
     /// The last row and column when the selection started, for one of
     /// whole rows or columns.
     pub(crate) extent: (usize, usize),
@@ -102,14 +105,18 @@ pub(crate) enum Shape {
     Rows,
     /// Every cell of the columns it runs over.
     Columns,
+    /// The rows visual mode chooses, to copy or pick: no key fills,
+    /// empties or pastes over them.
+    Visual,
 }
 
 impl Shape {
-    /// The selection `key` starts: `v` cells, `V` or Shift+Space whole
-    /// rows, Ctrl+Space whole columns.
+    /// The selection `key` starts: `v` visual mode, Ctrl+v cells, `V` or
+    /// Shift+Space whole rows, Ctrl+Space whole columns.
     fn asked(key: &KeyEvent) -> Option<Self> {
         match (key.code, key.mods) {
-            (KeyCode::Char('v'), m) if m.is_empty() => Some(Self::Cells),
+            (KeyCode::Char('v'), m) if m.is_empty() => Some(Self::Visual),
+            (KeyCode::Char('v'), m) if m == Mods::CTRL => Some(Self::Cells),
             (KeyCode::Char('V'), m) if m.is_empty() || m == Mods::SHIFT => Some(Self::Rows),
             (KeyCode::Char(' '), m) if m == Mods::SHIFT => Some(Self::Rows),
             (KeyCode::Char(' '), m) if m == Mods::CTRL => Some(Self::Columns),
@@ -206,6 +213,8 @@ pub(crate) struct Facts<'a> {
     pub(crate) row: Option<String>,
     /// Rows can be added and deleted.
     pub(crate) editable: bool,
+    /// There are rows, as far as the source has said.
+    pub(crate) any: bool,
 }
 
 /// What a key did.
@@ -213,12 +222,14 @@ pub(crate) struct Facts<'a> {
 pub(crate) enum Did {
     /// The view changed.
     Changed,
-    /// Enter on a row: pick it.
+    /// Enter on a row: pick it, with visual mode's rows while it's on.
     Pick,
     /// A cell edited: save it, the view changed too.
     Save(Save),
     /// Copy to the clipboard.
     Copy(Take),
+    /// Copy visual mode's rows, and back to normal.
+    Yank,
     /// Take back the last change saved.
     Undo,
     /// Make again the last change taken back.
@@ -255,7 +266,9 @@ impl View {
     }
 
     /// Sorts by column `key`: up, then down, then the source's own order.
+    /// The rows visual mode chose by place are others then, so it ends.
     pub(crate) fn sort_by(&mut self, key: &str) {
+        self.end_visual();
         self.sort = match &self.sort {
             Some((k, Dir::Asc)) if k == key => Some((key.to_owned(), Dir::Desc)),
             Some((k, Dir::Desc)) if k == key => None,
@@ -275,7 +288,7 @@ impl View {
         let (last_row, last_col) = self.extent;
         Some(match self.shape {
             Shape::Cells => ((rows.0, cols.0), (rows.1, cols.1)),
-            Shape::Rows => ((rows.0, 0), (rows.1, last_col.max(cols.1))),
+            Shape::Rows | Shape::Visual => ((rows.0, 0), (rows.1, last_col.max(cols.1))),
             Shape::Columns => ((0, cols.0), (last_row.max(rows.1), cols.1)),
         })
     }
@@ -283,6 +296,9 @@ impl View {
     /// Starts a selection of `shape` at the cursor, held till Esc; the
     /// same key again lets it go.
     fn start(&mut self, shape: Shape, facts: &Facts<'_>) {
+        // A count typed before it isn't the next move's.
+        self.count = None;
+        self.g = false;
         if self.held && self.shape == shape {
             self.let_go();
             return;
@@ -295,10 +311,11 @@ impl View {
     }
 
     /// No selection.
-    fn let_go(&mut self) {
+    pub(super) fn let_go(&mut self) {
         self.anchor = None;
         self.shape = Shape::Cells;
         self.held = false;
+        self.short = false;
     }
 
     /// A move held with Shift starts a selection, or stretches it; one
@@ -326,8 +343,10 @@ impl View {
         }
     }
 
-    /// Back to the first row, as after the rows asked for changed.
+    /// Back to the first row, as after the rows asked for changed, and out
+    /// of visual mode, whose rows they were.
     fn back_to_top(&mut self) {
+        self.end_visual();
         self.row = 0;
         self.scroll.set(0);
     }
@@ -336,16 +355,20 @@ impl View {
     pub(crate) fn key(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
         self.refused = None;
         self.note = None;
+        self.short = false;
         if self.prompt.is_some() {
             return self.typed(key, facts);
         }
         if self.edit.is_some() {
             return self.editing(key, facts);
         }
-        if let Some(did) = self.changes(key, facts) {
+        if let Some(did) = self.visual_key(key).or_else(|| self.changes(key, facts)) {
             return did;
         }
         if let Some(shape) = Shape::asked(key) {
+            if shape == Shape::Visual && !facts.any {
+                return Did::No;
+            }
             self.start(shape, facts);
             return Did::Changed;
         }
@@ -353,7 +376,7 @@ impl View {
             return self.ctrl_key(key, facts);
         }
         if key.mods == Mods::CTRL | Mods::SHIFT && key.code == KeyCode::Char('Z') {
-            return Did::Redo;
+            return self.steps(Did::Redo, facts);
         }
         if !(key.mods.is_empty() || key.mods == Mods::SHIFT) {
             return Did::No;
@@ -430,9 +453,18 @@ impl View {
         Did::Changed
     }
 
+    /// Undo or redo, `did`: a change, so visual mode ends before it.
+    fn steps(&mut self, did: Did, facts: &Facts<'_>) -> Did {
+        if facts.editable {
+            self.end_visual();
+        }
+        did
+    }
+
     /// A key with Ctrl: a copy, undo and redo, a fill down when it's
     /// editable, and half and whole pages, `Ctrl-d`, `Ctrl-u`, `Ctrl-f`
-    /// and `Ctrl-b`, as many as a count says.
+    /// and `Ctrl-b`, as many as a count says. In visual mode `Ctrl-d`
+    /// always moves.
     fn ctrl_key(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Did {
         let times = self.count.take().unwrap_or(1);
         let half = (facts.page / 2).max(1) * times;
@@ -441,9 +473,9 @@ impl View {
         let row = self.row;
         match key.code {
             KeyCode::Char('c') => return Did::Copy(Take::Cell),
-            KeyCode::Char('d') if facts.editable => return Did::FillDown,
-            KeyCode::Char('z') => return Did::Undo,
-            KeyCode::Char('y') => return Did::Redo,
+            KeyCode::Char('d') if facts.editable && !self.visual() => return Did::FillDown,
+            KeyCode::Char('z') => return self.steps(Did::Undo, facts),
+            KeyCode::Char('y') => return self.steps(Did::Redo, facts),
             KeyCode::Char('d') => self.row = clamp(row + half),
             KeyCode::Char('u') => self.row = row.saturating_sub(half),
             KeyCode::Char('f') => self.row = clamp(row + page),
@@ -453,9 +485,18 @@ impl View {
         Did::Changed
     }
 
+    /// Asks about deleting the cursor's row, when it's here: that one
+    /// alone, so visual mode ends.
+    fn ask_delete(&mut self, facts: &Facts<'_>) {
+        self.deleting.clone_from(&facts.row);
+        if self.deleting.is_some() {
+            self.end_visual();
+        }
+    }
+
     /// A key that starts a change, while the table is editable: Enter, F2
     /// or `i` edits the cell, `o` adds a row, `D` or Delete asks about
-    /// deleting one, and the answer to that.
+    /// deleting one, and the answer to that. Each ends visual mode.
     fn changes(&mut self, key: &KeyEvent, facts: &Facts<'_>) -> Option<Did> {
         if let Some(row) = self.deleting.take() {
             if key.code == KeyCode::Char('y') && key.mods.is_empty() {
@@ -470,10 +511,15 @@ impl View {
         }
         if facts.editable && key.mods.is_empty() {
             match key.code {
-                KeyCode::Char('o') => return Some(Did::Add),
-                KeyCode::Delete if self.anchor.is_some() => return Some(Did::Clear),
+                KeyCode::Char('o') => {
+                    self.end_visual();
+                    return Some(Did::Add);
+                }
+                KeyCode::Delete if self.anchor.is_some() && !self.visual() => {
+                    return Some(Did::Clear);
+                }
                 KeyCode::Delete => {
-                    self.deleting.clone_from(&facts.row);
+                    self.ask_delete(facts);
                     return Some(Did::Changed);
                 }
                 _ => {}
@@ -483,7 +529,7 @@ impl View {
             && key.code == KeyCode::Char('D')
             && (key.mods.is_empty() || key.mods == Mods::SHIFT)
         {
-            self.deleting.clone_from(&facts.row);
+            self.ask_delete(facts);
             return Some(Did::Changed);
         }
         let Some((row_key, text, editing)) = &facts.cell else {
@@ -500,7 +546,7 @@ impl View {
         if let Editing::Turned(to) = editing
             && (opens || key.code == KeyCode::Char(' '))
         {
-            self.anchor = None;
+            self.let_go();
             return Some(Did::Save(Save {
                 row: self.row,
                 col: self.col,
@@ -511,7 +557,7 @@ impl View {
         if !opens {
             return None;
         }
-        self.anchor = None;
+        self.let_go();
         self.edit = Some(Edit {
             row: self.row,
             col: self.col,
@@ -687,6 +733,7 @@ mod tests {
             cell: None,
             row: None,
             editable: false,
+            any: true,
         }
     }
 
@@ -721,6 +768,7 @@ mod tests {
             cell: None,
             row: None,
             editable: false,
+            any: true,
         };
         let _ = view.key(&KeyEvent::new(code, mods), &facts);
     }
@@ -736,6 +784,7 @@ mod tests {
             cell: Some(("k7".to_owned(), was.to_owned(), Editing::Typed)),
             row: Some("k7".to_owned()),
             editable: true,
+            any: true,
         };
         view.key(&KeyEvent::new(code, mods), &facts)
     }
@@ -835,7 +884,7 @@ mod tests {
         assert_eq!(view.range(), Some(((0, 0), (9, 1))));
         on_cell(&mut view, KeyCode::Char(' '), Mods::CTRL, "x");
         assert_eq!(view.range(), None);
-        on_cell(&mut view, KeyCode::Char('v'), none, "x");
+        on_cell(&mut view, KeyCode::Char('v'), Mods::CTRL, "x");
         on_cell(&mut view, KeyCode::Char('j'), none, "x");
         assert_eq!(view.range(), Some(((2, 1), (3, 1))));
     }
@@ -894,6 +943,7 @@ mod tests {
             cell: None,
             row: None,
             editable: false,
+            any: true,
         };
         assert_eq!(
             view.key(&KeyEvent::new(KeyCode::Enter, Mods::NONE), &facts),
@@ -1015,6 +1065,7 @@ mod tests {
                     cell: None,
                     row: None,
                     editable: false,
+                    any: true,
                 }
             ),
             Did::Pick

@@ -22,7 +22,7 @@ use super::actions::{self, Actions, Does, Step, Target, actions_panel, copy_text
 use super::feed::{Fed, Feed, use_feed_keeping};
 use super::marks::{FLASH, Flashes, SLIDE, Times, cell_text, field_text, time_text};
 use super::menu::{self, Act, Facts, Menu, Tab, fields, menu_panel};
-use super::out::{Format, ListEvent, Sinks, Taps, Writer, emit};
+use super::out::{Format, ListEvent, Sinks, Taps, Writer, chosen_rows, emit};
 use super::window::{Order, View, Window};
 use crate::base::fire;
 use crate::list::Dir;
@@ -538,11 +538,7 @@ impl<H: Host> Ctl<H> {
                 kept.checked.clear();
             }
         }
-        self.emit(ListEvent {
-            event: "mode".to_owned(),
-            state: Some(if on { "visual" } else { "normal" }.to_owned()),
-            ..ListEvent::default()
-        });
+        self.emit(ListEvent::mode(on));
         self.redraw();
     }
 
@@ -586,7 +582,7 @@ impl<H: Host> Ctl<H> {
                     .filter_map(|key| model.get(key))
                     .map(cells_of)
                     .collect();
-                json!({ "chosen": keys, "cells": cells })
+                chosen_rows(&keys, &cells)
             });
             let fed = &*fed;
             let Some(row) = kept.win.cursor().and_then(|key| fed.model.get(key)) else {
@@ -1449,12 +1445,7 @@ pub(crate) fn use_rows<H: Host>(
         sinks.source = source;
         sinks.clipboard = clipboard;
         let mut st = kept.borrow_mut();
-        if st.writer.as_ref() != wiring.events_to {
-            st.writer = wiring.events_to.cloned();
-            if let Some(w) = wiring.events_to {
-                *sinks.events_to.borrow_mut() = w.0.borrow_mut().take();
-            }
-        }
+        sinks.write_to(&mut st.writer, wiring.events_to);
         // A context from the channel moves the cursor and isn't sent back:
         // only a pick broadcasts.
         if let Some(heard) = heard {

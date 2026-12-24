@@ -36,6 +36,17 @@ pub(crate) enum Row<'a> {
     Past,
 }
 
+/// Why a run of rows can't be had whole now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Gap {
+    /// It's longer than the pages held can be: the most rows it can be.
+    TooMany(usize),
+    /// A page of it failed, with why.
+    Failed(String),
+    /// This many of its rows aren't here.
+    Missing(usize),
+}
+
 /// The pages held for one query.
 #[derive(Clone, Debug)]
 pub(crate) struct Cache {
@@ -52,6 +63,8 @@ pub(crate) struct Cache {
     /// The last order's loaded pages and total, while the new one has no
     /// page in yet.
     stale: Option<(BTreeMap<usize, Slot>, Option<usize>)>,
+    /// Pages fetched and kept wherever the view is, first to last.
+    held: Option<(usize, usize)>,
 }
 
 impl Cache {
@@ -64,7 +77,42 @@ impl Cache {
             pages: BTreeMap::new(),
             total: None,
             stale: None,
+            held: None,
         }
+    }
+
+    /// Fetches the pages of rows `first` to `last` too, and keeps them
+    /// wherever the view goes; none lets them go again. More than can be
+    /// held aren't asked for.
+    pub(crate) fn hold(&mut self, rows: Option<(usize, usize)>) {
+        self.held = rows
+            .map(|(first, last)| (first / self.page, last / self.page))
+            .filter(|(first, last)| last - first < self.keep);
+    }
+
+    /// The pages [`Cache::hold`] keeps, up to the last there is.
+    fn held_pages(&self) -> std::ops::Range<usize> {
+        let end = self.total.map(|total| total.div_ceil(self.page));
+        self.held.map_or(0..0, |(first, last)| {
+            first..end.map_or(last + 1, |end| end.min(last + 1))
+        })
+    }
+
+    /// Why rows `first` to `last` can't all be had now, if they can't.
+    pub(crate) fn gap(&self, first: usize, last: usize) -> Option<Gap> {
+        if last / self.page - first / self.page >= self.keep {
+            // A run this long fits however it falls on the pages.
+            return Some(Gap::TooMany((self.keep - 1) * self.page));
+        }
+        let mut missing = 0;
+        for at in first..=last {
+            match self.row(at) {
+                Row::Loaded(_) => {}
+                Row::Failed(why) => return Some(Gap::Failed(why.to_owned())),
+                _ => missing += 1,
+            }
+        }
+        (missing > 0).then_some(Gap::Missing(missing))
     }
 
     pub(crate) const fn generation(&self) -> u64 {
@@ -139,8 +187,8 @@ impl Cache {
     }
 
     /// The pages to fetch for `height` rows from `top`, half a page either
-    /// side as well, each marked on its way. Pages far from there go when
-    /// more than `keep` are held.
+    /// side as well, and those of [`Cache::hold`], each marked on its way.
+    /// Pages far from there go when more than `keep` are held.
     pub(crate) fn wanted(&mut self, top: usize, height: usize) -> Vec<usize> {
         let from = top.saturating_sub(self.page / 2) / self.page;
         let mut last = (top + height + self.page / 2).saturating_sub(1) / self.page;
@@ -151,7 +199,9 @@ impl Cache {
             }
         }
         let mut fetch = Vec::new();
-        for index in from..=last {
+        let held = self.held_pages();
+        let rest = held.clone().filter(|index| !(from..=last).contains(index));
+        for index in (from..=last).chain(rest) {
             match self.pages.entry(index) {
                 std::collections::btree_map::Entry::Vacant(slot) => {
                     slot.insert(Slot::Loading);
@@ -165,19 +215,19 @@ impl Cache {
                 }
             }
         }
-        self.evict(from, last);
+        self.evict(from, last, &held);
         fetch
     }
 
     /// Drops the pages farthest from `from..=last` until `keep` are left,
-    /// never one in that range.
-    fn evict(&mut self, from: usize, last: usize) {
+    /// never one in that range or in `held`.
+    fn evict(&mut self, from: usize, last: usize, held: &std::ops::Range<usize>) {
         while self.pages.len() > self.keep {
             let far = self
                 .pages
                 .keys()
                 .copied()
-                .filter(|i| *i < from || *i > last)
+                .filter(|i| (*i < from || *i > last) && !held.contains(i))
                 .max_by_key(|i| if *i < from { from - i } else { i - last });
             match far {
                 Some(i) => {
@@ -260,7 +310,7 @@ impl Cache {
 mod tests {
     use serde_json::json;
 
-    use super::{Cache, Row};
+    use super::{Cache, Gap, Row};
     use crate::data_table::source::{DataSource, MemorySource, Page, Query};
     use crate::list::Dir;
 
@@ -373,5 +423,25 @@ mod tests {
         // A new source shows nothing of the old one.
         cache.forget();
         assert_eq!(cache.row(0), Row::Loading);
+    }
+
+    /// Rows held are fetched though the view is elsewhere, and stay when
+    /// others go; a run longer than the pages held is never asked for.
+    #[test]
+    fn rows_held_are_fetched_and_kept() {
+        let source = numbers(1_000);
+        let mut cache = Cache::new(10, 4, Query::default());
+        fill(&mut cache, &source, 0, 5);
+        assert_eq!(cache.gap(0, 24), Some(Gap::Missing(15)));
+        cache.hold(Some((0, 24)));
+        fill(&mut cache, &source, 500, 5);
+        assert_eq!(cache.gap(0, 24), None);
+        cache.hold(None);
+        fill(&mut cache, &source, 900, 5);
+        assert!(cache.gap(0, 24).is_some(), "let go, they went");
+        // 31 rows fit four pages of ten however they fall on them.
+        assert_eq!(cache.gap(5, 44), Some(Gap::TooMany(30)));
+        cache.hold(Some((5, 44)));
+        assert_eq!(fill(&mut cache, &source, 900, 5), [0usize; 0]);
     }
 }

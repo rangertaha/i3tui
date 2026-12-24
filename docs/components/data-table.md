@@ -203,10 +203,12 @@ Two `DataTable`s over one `LiveSource`: forty prices, a few ticking every tenth 
 | `.on_submit(f)` | `Fn(String, String)` | none | Enter on a cell or a click on one, with the row's key and the column's: for columns that lead to different places |
 | `.on_cursor(f)` | `Fn(String)` | none | the cursor came to a row, with its key, the first included |
 | `.on_position(f)` | `Fn(usize, usize)` | none | the cursor's row, from 1, and the total, as either changes, once the total is known |
+| `.on_event(f)` | `Fn(&TableEvent)` | none | called with each `pick`, `copy` and `mode`, as a StreamTable's (see [Events](#events)) |
+| `.events_to(w)` | `Write + Send` | none | writes the same events to it, a line of JSON each |
 | `.editable(b)` | `bool` | `false` | cells edited in place, each saved to the source as you leave it (see [Editing](#editing)) |
 | `.upper_headings(b)` | `bool` | `true` | headings in upper case; `false` shows the columns' names as given |
 | `.headings_when_focused(on)` | `bool` | `false` | the headings only while it has the focus; their line stays, blank, so the rows don't move |
-| `.bar(on)` | `bool` | `true` | the status line under the rows; off, it shows only while a search or filter is typed, a delete asked or a change refused |
+| `.bar(on)` | `bool` | `true` | the status line under the rows; off, it shows only while a search or filter is typed, a delete asked, a change refused or chosen rows waited for |
 | `.autofocus(b)` | `bool` | `false` | take the focus when first shown, so its keys work without `Tab` first |
 
 Columns are a StreamTable's: text, `Column::number` (right-aligned, 10 wide) and `Column::time` (in the zone the config sets, 19 wide); a column given `.width(n)` keeps it, and the rest share what's left. Three more are for editing (see [Typed cells](#typed-cells)): `Column::check` (yes or no, shown `[x]` and `[ ]`), `Column::date` and `Column::pick(name, options)`.
@@ -229,15 +231,35 @@ The sort, the filters and the search are the source's to do: the table asks for 
 | `Enter` | `on_select` with the row's key; when editable, edits the cell instead |
 | `F2`, `i` | when editable: edit the cell |
 | `y`, `Ctrl+C` / `Y` | copy the cell as shown, the row with tabs between its cells |
+| `v` | [visual mode](#visual-mode): the rows from here to the cursor are chosen as it moves; it sends a `mode` event, `visual` or `normal` |
+| `y` in visual mode | copy the rows chosen, as `Ctrl+C` does, and back to normal |
+| `Enter` in visual mode | a pick with the rows chosen, their keys in `values.chosen` and their cells in `values.cells`, and back to normal |
+| `Esc` in visual mode | back to normal, nothing chosen |
 | `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | when editable: take back the last change saved, make it again |
 | `o` | when editable: add a row |
 | `Shift` + arrows, `PgUp`, `PgDn`, `Home`, `End` | select cells from where you were; a move without Shift, or `Esc`, lets them go |
-| `v`, `V` or `Shift+Space`, `Ctrl+Space` | select cells, whole rows or whole columns from the cursor; moves stretch the selection until `Esc` or the same key again |
+| `Ctrl+V`, `V` or `Shift+Space`, `Ctrl+Space` | select cells, whole rows or whole columns from the cursor; moves stretch the selection until `Esc` or the same key again |
 | `Ctrl+D` | when editable: fill the selection down from its top row |
 | `Delete` with a selection | when editable: empty the selected cells |
 | `D`, `Delete` | when editable: delete the cursor's row, once `y` answers the question |
 
 The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the line under the rows says what's searched and filtered. While the source works out a new order, the rows you were looking at stay, dimmed, and the line says the new order is on its way; nothing on screen waits for it.
+
+### Visual mode
+
+`v` chooses whole rows, as in a [StreamTable](table.md#keys): every move, a click and the wheel choose the rows from where it was pressed to the cursor, and the line under the rows counts them. `y` copies them, a line a row with tabs between the cells, `Enter` picks them, and a double click picks those up to the row clicked. `Esc` or `v` again goes back to normal. While it's on, `cx.use_key_mode()` says `Visual`.
+
+It only chooses rows. It never changes one:
+
+- `Enter` picks, on a cell that can be edited too. `F2` and `i` still edit the cursor's cell, and visual mode ends as they do.
+- `Ctrl+D` goes half a page down, in an editable table too, and `Space` turns no cell over.
+- `Delete`, `D`, `o`, a paste, undo and redo end it first, then mean the cursor's row or cell, as in normal mode. To fill, empty or paste over many cells, [select a range](#selecting-filling-down).
+- `V`, `Ctrl+V` and `Ctrl+Space` let the rows go and start a range at the cursor, and `v` lets a range go.
+- While a cell, a search or a filter is typed, `v`, `y` and `Enter` belong to it.
+
+Rows are chosen by their place, as the cursor is, so another sort, search or filter ends visual mode, and so does a row this table adds or deletes.
+
+Chosen rows may be on pages the table doesn't hold. `y` and `Enter` never leave them out: nothing is copied or picked, the line under the rows says how many aren't here yet, and their pages are fetched. Once it says they're here, press the key again. More rows than the pages kept can hold (1,900 by default, see `.keep_pages`) are refused, saying how many can be taken.
 
 <!-- actions: DataTable -->
 `DataTable`'s actions, remapped in `[keys.datatable]` (see [Keys](../customize/app-config.md#keys)):
@@ -265,11 +287,13 @@ The sorted column's heading says `▲` or `▼`, a filtered one `≈`, and the l
 | `filter` | `f` | filter the column |
 | `clear` | `F` | clear the search and filters |
 | `pick` | `Enter` | pick the row, or edit the cell when editable |
-| `select-cells` | `v` | select cells from here, till Esc |
+| `visual` | `v` | visual mode: choose the rows from here as you move |
+| `yank` | `y` | in visual mode, copy the rows chosen; else the cell or the selection |
+| `select-cells` | `Ctrl-v` | select cells from here, till Esc |
 | `select-rows` | `V`, `Shift-Space` | select whole rows from here, till Esc |
 | `select-columns` | `Ctrl-Space` | select whole columns from here, till Esc |
 | `edit` | `F2`, `i` | edit the cell, when editable |
-| `copy` | `y`, `Ctrl-c` | copy the cell |
+| `copy` | `Ctrl-c` | copy the cell or the selection |
 | `copy-row` | `Y` | copy the row, tabs between its cells |
 | `undo` | `Ctrl-z` | take back the last change |
 | `fill-down` | `Ctrl-d` | fill the selection down, when editable |
@@ -315,7 +339,7 @@ Pasting in an editable table (your terminal's paste, `Ctrl+Shift+V` or `Cmd+V`) 
 
 ### Selecting, filling down
 
-Shift with the arrows (or `PgUp`, `PgDn`, `Home`, `End`) selects a block of cells from where the cursor was, drawn on a ground of its own. `v` starts one at the cursor that the moves then stretch, as vim's visual mode does; `V` (or `Shift+Space`) takes whole rows and `Ctrl+Space` whole columns. `Esc`, or the same key again, lets it go. With a selection, `y` copies the block, rows on lines and tabs between cells; a paste starts at its top left; `Ctrl+D` fills each of its columns down from its top row; and `Delete` empties its cells rather than deleting a row. Each is one step `Ctrl+Z` takes back. The key column is never changed.
+Shift with the arrows (or `PgUp`, `PgDn`, `Home`, `End`) selects a block of cells from where the cursor was, drawn on a ground of its own. `Ctrl+V` starts one at the cursor that the moves then stretch, as vim's block mode does (a terminal that pastes with `Ctrl+V` keeps it: remap `select-cells` there); `V` (or `Shift+Space`) takes whole rows and `Ctrl+Space` whole columns. `Esc`, or the same key again, lets it go. With a selection, `y` copies the block, rows on lines and tabs between cells; a paste starts at its top left; `Ctrl+D` fills each of its columns down from its top row; and `Delete` empties its cells rather than deleting a row. Each is one step `Ctrl+Z` takes back. The key column is never changed.
 
 ### Adding and deleting rows
 
@@ -351,8 +375,21 @@ DataTable::new([Column::new("Name"), Column::number("N")], source)
 |---|---|---|
 | `on_select` | `String` (the key) | Enter on a row |
 | `on_submit` | `(String, String)` (row key, column key) | Enter on a cell, or a click on one |
-| `on_copy` | `String` (the text) | `y`, `Ctrl+C` or `Y` copied a cell or a row |
+| `on_copy` | `String` (the text) | `y`, `Ctrl+C` or `Y` copied a cell, a row or what's selected |
+| `on_event` | `&TableEvent` | a `pick`, a `copy` or a `mode`, below |
 | `on_error` | `Option<String>` (why) | the source failed to give rows, once however many pages failed, and `None` once it gives them again |
 | `on_layout` | `TableLayout` | a heading was dragged to another place, or the sort changed |
+
+`on_event` and `events_to` give the events a [StreamTable](table.md#events) does, in the same shape:
+
+```json
+{"event":"pick","row":"ord-0000002","path":["city"],"cells":{"city":"Lisbon","total":2}}
+{"event":"copy","values":{"text":"Lisbon"}}
+{"event":"mode","state":"visual"}
+{"event":"mode","state":"normal"}
+{"event":"pick","row":"b","path":["city"],"cells":{"city":"Porto"},"values":{"chosen":["a","b"],"cells":[{"city":"Lisbon"},{"city":"Porto"}]}}
+```
+
+`cells` is the row without its key. A pick in visual mode calls `on_select` and `on_submit` too, with the cursor's row.
 
 A page the source fails to give shows as empty rows, and why goes on the status line once. With `on_error`, the table leaves the reason to the app, so several tables over one service can share one alert.

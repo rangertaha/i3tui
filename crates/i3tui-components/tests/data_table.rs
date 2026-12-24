@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use i3tui_components::{
-    Column, DataSource, DataTable, Dir, MemorySource, Page, Query, TableLayout,
+    Column, DataSource, DataTable, Dir, MemorySource, Page, Query, StreamTable, TableEvent,
+    TableLayout,
 };
 use i3tui_kernel::KeyCode;
 use serde_json::{Map, Value, json};
@@ -1212,4 +1213,366 @@ fn the_filter_row_shows_what_is_typed_and_filters_the_rows() {
         "only rows with `row 1`:\n{}",
         t.screen()
     );
+}
+
+/// The events a table sent, as JSON.
+type Heard = Rc<RefCell<Vec<Value>>>;
+
+/// A list of events, and the closure that adds to it.
+fn hears() -> (Heard, impl Fn(&TableEvent) + 'static) {
+    let heard = Heard::default();
+    let put = Rc::clone(&heard);
+    let add = move |e: &TableEvent| {
+        put.borrow_mut()
+            .push(serde_json::to_value(e).unwrap_or_default());
+    };
+    (heard, add)
+}
+
+/// The states of the `mode` events heard, in order.
+fn modes(heard: &Heard) -> Vec<Value> {
+    let heard = heard.borrow();
+    let modes = heard.iter().filter(|e| e["event"] == "mode");
+    modes.map(|e| e["state"].clone()).collect()
+}
+
+/// The keys of the rows picked last, in visual mode.
+fn chosen(heard: &Heard) -> Value {
+    let heard = heard.borrow();
+    let pick = heard.iter().rfind(|e| e["event"] == "pick");
+    pick.map_or(Value::Null, |e| e["values"]["chosen"].clone())
+}
+
+fn keys(t: &mut i3tui_kernel::testing::TestApp, typed: &str) {
+    for c in typed.chars() {
+        t.press(KeyCode::Char(c));
+        t.frame();
+    }
+}
+
+fn key_mode(t: &mut i3tui_kernel::testing::TestApp) -> i3tui_kernel::KeyMode {
+    let view = t.view();
+    t.with(|k| k.key_mode(view))
+}
+
+/// A `StreamTable` and a `DataTable` of the same rows, given the same
+/// keys, say the same: the events and the key mode after each key.
+#[test]
+fn visual_mode_says_what_a_stream_tables_does() {
+    let rows =
+        || (0..20).map(|i| json!({"key": format!("k{i}"), "n": i, "name": format!("row {i}")}));
+    let run = |table: i3tui_kernel::Element, heard: &Heard| {
+        let mut t = app(table, 60, 12);
+        assert!(frames_until(&mut t, "row 1"), "{}", t.screen());
+        let mut said = Vec::new();
+        for key in [
+            "l", "v", "j", "2", "j", "k", "\n", "v", "k", "y", "v", "j", "\u{1b}", "v", "v", "\n",
+        ] {
+            t.press(match key {
+                "\n" => KeyCode::Enter,
+                "\u{1b}" => KeyCode::Esc,
+                key => KeyCode::Char(key.chars().next().unwrap_or(' ')),
+            });
+            t.frame();
+            said.push(key_mode(&mut t));
+        }
+        let mut heard = heard.borrow().clone();
+        // A StreamTable's copy starts with its headings.
+        for copy in heard.iter_mut().filter(|e| e["event"] == "copy") {
+            let text = copy["values"]["text"].as_str().unwrap_or_default();
+            copy["values"]["text"] = text.trim_start_matches("Name\tN\n").into();
+        }
+        (heard, said)
+    };
+    let (heard, add) = hears();
+    let stream = StreamTable::new(columns())
+        .rows(rows())
+        .autofocus(true)
+        .on_event(add);
+    let stream = run(stream.into(), &heard);
+    let (heard, add) = hears();
+    let data = DataTable::new(columns(), MemorySource::new(rows()))
+        .autofocus(true)
+        .on_event(add);
+    let data = run(data.into(), &heard);
+    assert_eq!(stream, data);
+    let (events, said) = data;
+    assert_eq!(said[1], i3tui_kernel::KeyMode::Visual);
+    assert_eq!(
+        events[..3],
+        [
+            json!({"event": "mode", "state": "visual"}),
+            json!({"event": "mode", "state": "normal"}),
+            json!({"event": "pick", "row": "k2", "path": ["n"],
+                "cells": {"name": "row 2", "n": 2},
+                "values": {"chosen": ["k0", "k1", "k2"], "cells": [
+                    {"name": "row 0", "n": 0}, {"name": "row 1", "n": 1},
+                    {"name": "row 2", "n": 2}]}}),
+        ]
+    );
+    assert_eq!(events[4]["values"]["text"], "row 1\t1\nrow 2\t2");
+}
+
+/// The rows chosen are drawn on a ground of their own and counted, `y`
+/// puts them on the clipboard, and `events_to` writes each event a line.
+#[test]
+fn visual_mode_shows_and_copies_the_rows_chosen() {
+    #[derive(Clone, Default)]
+    struct Lines(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Lines {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            held.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let clipboard = i3tui_kernel::Clipboard::new();
+    let lines = Lines::default();
+    let table = DataTable::new(columns(), numbers(20))
+        .autofocus(true)
+        .events_to(lines.clone());
+    let mut t = app(with_clipboard(table, &clipboard), 60, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    let plain = t.buffer()[(1, 4)].bg;
+    keys(&mut t, "vj");
+    assert_ne!(t.buffer()[(1, 1)].bg, plain, "chosen");
+    assert_eq!(t.buffer()[(1, 4)].bg, plain, "not chosen");
+    assert!(t.screen().contains("2 chosen"), "{}", t.screen());
+    // Ctrl+c copies them too, and stays.
+    t.press_with(KeyCode::Char('c'), i3tui_kernel::Mods::CTRL);
+    assert_eq!(clipboard.take().as_deref(), Some("row 0\t0\nrow 1\t1"));
+    assert!(t.screen().contains("2 chosen"), "{}", t.screen());
+    keys(&mut t, "y");
+    assert_eq!(clipboard.take().as_deref(), Some("row 0\t0\nrow 1\t1"));
+    assert!(t.screen().contains("copied 2 rows"), "{}", t.screen());
+    assert_eq!(t.buffer()[(1, 1)].bg, plain, "let go");
+    let wrote = lines.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let wrote = String::from_utf8_lossy(&wrote);
+    let last = wrote.lines().last();
+    assert_eq!(last, Some(r#"{"event":"mode","state":"normal"}"#));
+    assert_eq!(wrote.lines().count(), 4, "{wrote}");
+}
+
+/// A range and visual mode are never on together: each key starts its
+/// own at the cursor, and Esc lets go of the one that's on.
+#[test]
+fn a_range_and_visual_mode_take_over_from_each_other() {
+    use i3tui_kernel::Mods;
+    let clipboard = i3tui_kernel::Clipboard::new();
+    let (heard, add) = hears();
+    let table = DataTable::new(columns(), numbers(20))
+        .autofocus(true)
+        .on_event(add);
+    let mut t = app(with_clipboard(table, &clipboard), 60, 12);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    // Ctrl+v is a block of cells, no mode.
+    t.press_with(KeyCode::Char('v'), Mods::CTRL);
+    keys(&mut t, "jy");
+    assert_eq!(clipboard.take().as_deref(), Some("row 0\nrow 1"));
+    assert_eq!(modes(&heard), [Value::Null; 0]);
+    // `v` lets the block go and chooses from the cursor's row.
+    keys(&mut t, "v");
+    t.press_with(KeyCode::Down, Mods::SHIFT);
+    assert!(t.screen().contains("2 chosen"), "{}", t.screen());
+    keys(&mut t, "V");
+    assert_eq!(modes(&heard), ["visual", "normal"]);
+    keys(&mut t, "v");
+    t.press(KeyCode::Enter);
+    assert_eq!(chosen(&heard), json!(["k2"]));
+    // Another order, and the rows chosen by place would be others.
+    keys(&mut t, "vjs");
+    assert_eq!(modes(&heard).last(), Some(&json!("normal")));
+    assert_eq!(key_mode(&mut t), i3tui_kernel::KeyMode::Normal);
+}
+
+/// While a cell is edited `v`, `y` and Enter are the cell's; in visual
+/// mode Enter picks where it would edit, and an edit started ends it.
+#[test]
+fn visual_mode_leaves_an_edit_alone() {
+    let source = Arc::new(numbers(20));
+    let (heard, add) = hears();
+    let mut t = app(editable(&source).autofocus(true).on_event(add), 60, 12);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    t.press(KeyCode::Enter);
+    keys(&mut t, "vy");
+    assert!(t.screen().contains("row 0vy"), "{}", t.screen());
+    assert_eq!(key_mode(&mut t), i3tui_kernel::KeyMode::Input);
+    t.press(KeyCode::Enter);
+    assert!(saved(&mut t, &source, |s| field_in(s, "k0", "name")
+        == json!("row 0vy")));
+    assert!(heard.borrow().is_empty(), "{:?}", heard.borrow());
+    keys(&mut t, "vj");
+    t.press(KeyCode::Enter);
+    assert_eq!(chosen(&heard), json!(["k1", "k2"]));
+    assert!(!t.screen().contains("Enter saves"), "{}", t.screen());
+    keys(&mut t, "vji");
+    assert!(t.screen().contains("Enter saves"), "{}", t.screen());
+    assert_eq!(modes(&heard), ["visual", "normal", "visual", "normal"]);
+    keys(&mut t, "v");
+    assert!(t.screen().contains("row 3v"), "{}", t.screen());
+}
+
+/// No key changes the rows chosen: Ctrl+D moves, Space does nothing, and
+/// Delete and a paste end visual mode and mean the cursor's row and cell.
+#[test]
+fn visual_mode_changes_no_cell() {
+    let source = typed_rows();
+    let (heard, add) = hears();
+    let mut t = app(typed_table(&source).autofocus(true).on_event(add), 70, 8);
+    assert!(frames_until(&mut t, "row 1 of 3"), "{}", t.screen());
+    keys(&mut t, "lv");
+    t.press(KeyCode::Char(' '));
+    t.press_with(KeyCode::Char('d'), i3tui_kernel::Mods::CTRL);
+    assert!(t.screen().contains("3 chosen"), "{}", t.screen());
+    t.press(KeyCode::Delete);
+    assert!(t.screen().contains("delete row k2?"), "{}", t.screen());
+    assert_eq!(modes(&heard), ["visual", "normal"]);
+    keys(&mut t, "nhgg");
+    keys(&mut t, "vj");
+    paste(&mut t, "pasted");
+    assert_eq!(modes(&heard).len(), 4);
+    assert!(saved(&mut t, &source, |s| field_in(s, "k1", "name")
+        == json!("pasted")));
+    // The paste is the last job asked: nothing before it was a change.
+    assert_eq!(field_in(&source, "k0", "name"), json!("row 0"));
+    assert_eq!(field_in(&source, "k0", "on"), json!(false));
+    assert_eq!(count(&source), 3);
+}
+
+/// Rows chosen over pages not here are never left out: the copy or the
+/// pick waits, says so, and the pages come without scrolling to them.
+#[test]
+fn rows_chosen_that_are_not_here_are_said_and_fetched() {
+    let gate = Arc::new(Mutex::new(()));
+    let source = Held {
+        inner: numbers(500),
+        gate: Arc::clone(&gate),
+    };
+    let clipboard = i3tui_kernel::Clipboard::new();
+    let (heard, add) = hears();
+    let table = DataTable::new(columns(), source)
+        .page_size(20)
+        .bar(false)
+        .autofocus(true)
+        .on_event(add);
+    let mut t = app(with_clipboard(table, &clipboard), 70, 8);
+    assert!(frames_until(&mut t, "row 5"), "{}", t.screen());
+    keys(&mut t, "vG");
+    assert!(frames_until(&mut t, "row 499"), "{}", t.screen());
+    // Pages 0 and 24 are here: 25 pages are more than are held.
+    keys(&mut t, "y");
+    assert!(
+        t.screen().contains("500 rows chosen, 380 at most"),
+        "{}",
+        t.screen()
+    );
+    keys(&mut t, "200G");
+    assert!(frames_until(&mut t, "row 199"), "{}", t.screen());
+    let closed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    t.press(KeyCode::Enter);
+    t.frame();
+    assert!(
+        t.screen().contains("of 200 chosen rows not here yet"),
+        "{}",
+        t.screen()
+    );
+    assert_eq!(modes(&heard), ["visual"], "still on");
+    assert_eq!((chosen(&heard), clipboard.take()), (Value::Null, None));
+    drop(closed);
+    assert!(
+        frames_until(&mut t, "200 chosen rows here now"),
+        "{}",
+        t.screen()
+    );
+    t.press(KeyCode::Enter);
+    let want: Vec<String> = (0..200).map(|i| format!("k{i}")).collect();
+    assert_eq!(chosen(&heard), json!(want));
+    assert_eq!(modes(&heard), ["visual", "normal"]);
+}
+
+/// A chosen page the source can't give is said, nothing taken.
+#[test]
+fn chosen_rows_that_cant_be_fetched_say_why() {
+    struct Hole(MemorySource);
+    impl DataSource for Hole {
+        fn query(&self, query: &Query) -> Result<Page, String> {
+            if query.offset == 40 {
+                return Err("no page three".into());
+            }
+            self.0.query(query)
+        }
+        fn update(&self, key: &str, changes: &Map<String, Value>) -> Result<Value, String> {
+            self.0.update(key, changes)
+        }
+        fn insert(&self, row: &Value) -> Result<Value, String> {
+            self.0.insert(row)
+        }
+        fn delete(&self, key: &str) -> Result<(), String> {
+            self.0.delete(key)
+        }
+    }
+    let (heard, add) = hears();
+    let table = DataTable::new(columns(), Hole(numbers(200)))
+        .page_size(20)
+        .autofocus(true)
+        .on_event(add);
+    let mut t = app(table, 70, 8);
+    assert!(frames_until(&mut t, "row 5"), "{}", t.screen());
+    keys(&mut t, "vG");
+    assert!(frames_until(&mut t, "row 199"), "{}", t.screen());
+    keys(&mut t, "y");
+    assert!(
+        frames_until(&mut t, "nothing taken, can't fetch rows: no page three"),
+        "{}",
+        t.screen()
+    );
+    assert_eq!(modes(&heard), ["visual"]);
+    t.press(KeyCode::Esc);
+    assert_eq!(modes(&heard), ["visual", "normal"]);
+}
+
+/// A double click in visual mode picks the rows up to the one clicked,
+/// as Enter does; with no rows `v` does nothing.
+#[test]
+fn a_double_click_picks_the_rows_chosen() {
+    use i3tui_kernel::MouseKind;
+    let (heard, add) = hears();
+    let table = DataTable::new(columns(), numbers(20))
+        .autofocus(true)
+        .on_event(add);
+    let mut t = app(table, 60, 10);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    keys(&mut t, "v");
+    for _ in 0..2 {
+        mouse(&mut t, MouseKind::Down, 1, 3);
+    }
+    assert_eq!(chosen(&heard), json!(["k0", "k1", "k2"]));
+    assert_eq!(modes(&heard), ["visual", "normal"]);
+
+    let (heard, add) = hears();
+    let table = DataTable::new(columns(), numbers(0))
+        .autofocus(true)
+        .on_event(add);
+    let mut t = app(table, 60, 8);
+    assert!(frames_until(&mut t, "no rows"), "{}", t.screen());
+    keys(&mut t, "v");
+    assert!(heard.borrow().is_empty(), "{:?}", heard.borrow());
+}
+
+/// `visual` and `yank` take other keys from the config.
+#[test]
+fn visual_mode_s_keys_are_remapped_by_name() {
+    let clipboard = i3tui_kernel::Clipboard::new();
+    let table = DataTable::new(columns(), numbers(20)).autofocus(true);
+    let mut t = app(with_clipboard(table, &clipboard), 60, 8);
+    let mut keymap = i3tui_kernel::Keymap::new();
+    assert!(keymap.kind("DataTable", "visual", ["x"]).is_ok());
+    assert!(keymap.kind("DataTable", "yank", ["c"]).is_ok());
+    t.with(|k| k.set_keymap(keymap));
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    keys(&mut t, "xjc");
+    assert_eq!(clipboard.take().as_deref(), Some("row 0\t0\nrow 1\t1"));
 }
