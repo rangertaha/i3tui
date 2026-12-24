@@ -5,7 +5,8 @@ leader, help, the picker, the map, the menu, the command line, the
 settings, the explorer, the timer and choosers. While one is open it is
 handed every key but a `$mod` key that leaves the program (`exit`),
 and `Escape` closes it. The timer is the one you can't leave: it holds
-every key, `$mod`'s too, until it ends or its `unlock` key stops it.
+every key, `$mod`'s too, until it ends or you stop it
+([Timer](#timer)).
 The away card, and the leader's panel while it shows a pane's tab, hand
 the keys they don't use on to what's under them, so `Ctrl+c` still
 reaches the pane.
@@ -109,7 +110,7 @@ on the focused node without opening the map (keys).
 
 ## Menu
 
-A click on `MENU` at the bar's left end, `Space s m`, `menu`, or a
+A click on `≡` at the bar's left end, `Space s m`, `menu`, or a
 right-click on a pane: a bar of menus over the main bar (the pane's
 keys and commands, the workspaces, the modes, the keys, help). An item
 drops its submenu below it, and a deeper one cascades sideways; each
@@ -192,8 +193,10 @@ The explorer closes if the pane it types into ends.
 `:timer +10m ./script.sh` counts up to ten minutes, `:timer -10m` counts
 down, over the whole screen, then runs its line where the focused pane
 runs: a pause that takes every key and click until it is done. The
-config's `timer { }` block gives its defaults; its `unlock` key, if set,
-stops it early, as does `:timer cancel`.
+config's `timer { }` block gives its defaults. Its `unlock` key stops it
+early, `$mod+Ctrl+u` by default, and so does `Escape` pressed three times
+in a row; a line under the digits says so. With `unlock none` no key
+stops it, only `:timer cancel` from outside.
 
 ## Away
 

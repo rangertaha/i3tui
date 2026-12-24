@@ -1,4 +1,4 @@
-//! The bar, lean: the workspace menu's name (`MENU`) at its left end,
+//! The bar, lean: the workspace menu's name (`≡`) at its left end,
 //! then the workspaces, the time near its right end (the notices not
 //! seen before it while there are any), and, when the screen has no
 //! status line of its own to say it, the mode right of the time, in its
@@ -44,7 +44,7 @@ pub(crate) fn draw<A: App>(
     }
     let ends = Ends::of(manager, status_says_mode, theme);
     let menu = crate::text::printable(&manager.menu_name()).into_owned();
-    // The workspaces' room: less the bar's ends, MENU and the gap after
+    // The workspaces' room: less the bar's ends, the menu's name and the gap after
     // it, and the right's.
     let room = area
         .width

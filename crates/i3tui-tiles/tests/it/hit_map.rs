@@ -489,7 +489,7 @@ fn the_bar_and_the_status_line_are_recorded_where_drawn() {
     let _ = m.run("open");
     let _ = draw(&mut m, 60, 20);
     assert_eq!(m.hit_at(Position::new(40, 0)).as_deref(), Some("Bar"));
-    // MENU, after the bar's first cell.
+    // The menu, after the bar's first cell.
     assert_eq!(m.hit_at(Position::new(1, 0)).as_deref(), Some("Menu"));
     assert_eq!(m.hit_at(Position::new(30, 18)).as_deref(), Some("Status"));
 }

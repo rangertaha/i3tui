@@ -31,8 +31,8 @@ The Bootstrap variants map onto these: `Primary` is `focused`, `Secondary` is `u
 - Lines are single and thin, blended most of the way into the ground so they sit back. Corners are bright: the corner character alone, in the line's colour lifted halfway to white, so a box reads as its four corners first. A container's name sits in its top line, near the left: `── logs ─────────`.
 - The focused container's name is a chip: dark text on `focused`. Other names are `muted` text in the line, with no chip.
 - Containers stacked in a column share one line between them, so there's never a double rule.
-- A component's corners are sharp by default, as ratatui's `BorderType::Plain` draws them (`┌┐└┘`); `.border(Border::Rounded)` rounds them. Tiling panes are rounded by default: `lines middle` squares them, `lines edge` draws them at the screen's edge.
-- The focused pane's lines are heavy by default (`focus_lines heavy`); `focus_lines thin` keeps them thin, so focus shows only by colour and the name chip, and `double` doubles them.
+- A component's corners are sharp by default, as ratatui's `BorderType::Plain` draws them (`┌┐└┘`); `.border(Border::Rounded)` rounds them. Tiling panes are rounded by default: `lines middle` squares them, `lines edge` draws them at the screen's edge. Their corners are bright too.
+- The focused pane's lines are heavy by default (`focus_lines heavy`), corners and joins still thin; `focus_lines thin` keeps them thin, so focus shows only by colour and the name chip, and `double` doubles them.
 
 ## Borders on or off
 

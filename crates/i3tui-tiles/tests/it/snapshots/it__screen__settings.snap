@@ -2,7 +2,7 @@
 source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
-" MENU    1                                                                   P  "
+" ≡    1                                                                      P  "
 "Table 1                                │Table 2                                 "
 "        ┌─ Settings · container hsplit (2) ────────────────────────────┐        "
 "        │> Enter changes · Tab colours · Esc                     3 / 3 │        "

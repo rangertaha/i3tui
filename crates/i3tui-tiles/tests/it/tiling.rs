@@ -58,7 +58,7 @@ fn it_draws_where_the_tree_puts_it_beside_what_else_is_there() {
     let top = t.screen().lines().next().unwrap_or_default().to_owned();
     assert!(top.starts_with("SIDE"), "{top}");
     assert_eq!(
-        top.find("MENU"),
+        top.find("≡"),
         Some(21),
         "the bar from the tiling's corner: {top}"
     );
@@ -90,8 +90,8 @@ fn keys_reach_it_while_it_has_the_focus_and_effects_come_out() {
 #[test]
 fn a_click_lands_where_it_is_on_the_tiling_not_on_the_screen() {
     let (mut t, manager, _) = beside(crate::support::manager());
-    // The bar's MENU, 20 cells in.
-    t.click(22, 0);
+    // The bar's menu, 20 cells in.
+    t.click(21, 0);
     t.frame();
     assert!(
         manager.borrow().overlay_open(),

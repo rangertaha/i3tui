@@ -1104,9 +1104,9 @@ pub trait Components<A: App = NoApp> {
     }
 
     /// The name the menu goes by at the bar's left end, where a click
-    /// opens it: `MENU` by default (imux's: `M`).
+    /// opens it: `≡` by default, as a Navbar's folded links are.
     fn menu_name(&self) -> String {
-        "MENU".to_owned()
+        "≡".to_owned()
     }
 
     /// What the host adds to the workspace menu, after WORKSPACES and

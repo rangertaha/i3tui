@@ -2,7 +2,7 @@
 source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
-" MENU    1                                                                   P  "
+" ≡    1                                                                      P  "
 "Table 1                                                                         "
 "                                                                                "
 "                                                                                "

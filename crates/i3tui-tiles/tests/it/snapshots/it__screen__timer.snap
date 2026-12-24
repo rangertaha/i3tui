@@ -1,8 +1,7 @@
 ---
-source: crates/ctm/tests/it/screen.rs
+source: crates/i3tui-tiles/tests/it/screen.rs
 expression: terminal.backend()
 ---
-"                                                                                "
 "                                                                                "
 "                                                                                "
 "                                                                                "
@@ -18,6 +17,7 @@ expression: terminal.backend()
 "                                                                                "
 "                    ────────────────────────────────────────                    "
 "                                                                                "
+"                       Esc Esc Esc or Alt+Ctrl+u stops it                       "
 "                                                                                "
 "                                                                                "
 "                                                                                "

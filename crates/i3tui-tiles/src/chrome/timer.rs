@@ -1,7 +1,8 @@
 //! `:timer`: a [`Timer`] over the whole screen that takes every key and
 //! click until it is done, then has its line run where the focused pane
-//! runs. The config's `unlock` key, if it names one, stops it early; so
-//! does `imux cmd timer cancel` from outside.
+//! runs. The config's `unlock` key, if it names one, stops it early, as
+//! three Escapes in a row then do; so does `imux cmd timer cancel` from
+//! outside.
 
 use super::Canvas;
 use crate::manager::Spot;
@@ -53,7 +54,7 @@ impl<A: App> Overlay<A> for TimerLock {
     }
 
     /// Every key is held: the manager stops it on the config's unlock
-    /// key before any reaches here.
+    /// key or three Escapes before any reaches here.
     fn key(&mut self, _chord: Chord, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }

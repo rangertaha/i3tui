@@ -827,7 +827,7 @@ pub struct StatusLine {
 impl Default for StatusLine {
     fn default() -> Self {
         Self {
-            left: vec![Segment::Mode, Segment::Pane],
+            left: vec![Segment::Mode],
             right: vec![Segment::Program, Segment::Position],
         }
     }
@@ -1360,8 +1360,8 @@ pub struct TimerConfig {
     pub span: crate::command::TimerSpan,
     /// The line run when it is done (`exec ./done.sh`); none, nothing.
     pub exec: Option<String>,
-    /// The one key that stops it early (`$mod+Ctrl+u` by default); none
-    /// (`unlock none`), no key does: only `imux cmd timer cancel` from
+    /// The key that stops it early (`$mod+Ctrl+u` by default), as Escape
+    /// three times in a row does; none (`unlock none`), no key does: only `imux cmd timer cancel` from
     /// outside.
     pub unlock: Option<Chord>,
     /// Its digits' colour (`colour #e0a030`); none, the theme's.
@@ -4792,14 +4792,12 @@ mod tests {
                 .any(|s| s.name == "timezone" && s.value == "Asia/Tokyo")
         }));
         // The defaults, as the default config shows them commented out.
-        let shown = "statusline mode pane | program position\n";
+        let shown = "statusline mode | program position\n";
         let Ok(shown) = Config::parse(shown) else {
             panic!("the commented-out line reads");
         };
         assert_eq!(shown.statusline, StatusLine::default());
-        assert!(
-            DEFAULT_CONFIG.contains(&format!("# {}", "statusline mode pane | program position"))
-        );
+        assert!(DEFAULT_CONFIG.contains(&format!("# {}", "statusline mode | program position")));
         assert_eq!(Config::default().statusbars, Bars::Screen);
         assert!(
             Config::parse("statusbars screen\n").is_ok_and(|config| config.statusbars.screen())

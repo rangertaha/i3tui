@@ -61,6 +61,8 @@ use i3tui_text::bounded::{BoundedMap, Evict, Ring};
 use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseEvent};
 use ratatui::layout::{Position, Rect};
 
+use std::time::{Duration, Instant};
+
 use crate::app::{App, NoApp};
 use crate::chrome::{Flow, Overlay, bar};
 use crate::command::{Command, FocusArg};
@@ -392,6 +394,28 @@ struct Shown {
     members: Vec<PaneId>,
 }
 
+/// The longest between two Escapes in a row that stop a timer.
+const ESCAPES_WITHIN: Duration = Duration::from_millis(300);
+
+/// Whether the key pressed at `now` is the third Escape in a row, each
+/// soon after the one before; `row` holds the last one's time and how
+/// many there were. Any other key, or a wait, starts over.
+fn third_escape(row: &mut Option<(Instant, u8)>, escape: bool, now: Instant) -> bool {
+    let before = row.take();
+    if !escape {
+        return false;
+    }
+    let count = match before {
+        Some((last, count)) if now.saturating_duration_since(last) <= ESCAPES_WITHIN => count + 1,
+        _ => 1,
+    };
+    if count >= 3 {
+        return true;
+    }
+    *row = Some((now, count));
+    false
+}
+
 /// What `undo` brings back after a `kill`: the closed panes, in the
 /// tree as it was then (`run.rs`'s `undo` keeps every other pane as it
 /// is now).
@@ -540,6 +564,9 @@ pub struct Manager<A: App = NoApp> {
     /// Set by the yes/no question as `y` runs the command it asked
     /// about: its kills close without asking again, until it has run.
     pub(crate) kill_confirmed: bool,
+    /// While a timer is up: when Escape was last pressed, and how many
+    /// times in a row ([`third_escape`]).
+    timer_escapes: Option<(Instant, u8)>,
     /// How deep in [`Self::run`] the command running is: 0 outside it,
     /// 1 for a command a person or the host ran, more for the commands
     /// it runs (a chain's, `close workspace`'s kills).
@@ -782,6 +809,7 @@ impl<A: App> Manager<A> {
             told: BTreeMap::new(),
             overlay: None,
             kill_confirmed: false,
+            timer_escapes: None,
             running: 0,
             last_click: None,
             last_grip: None,
@@ -2774,10 +2802,16 @@ impl<A: App> Manager<A> {
     }
 
     /// A key while a timer is up: it holds every key but its unlock, as
-    /// written or as `$mod` makes it.
+    /// written or as `$mod` makes it, and Escape three times in a row
+    /// ([`third_escape`]), for a terminal that doesn't send the unlock.
     fn locked_key(&mut self, raw: Chord) {
         {
             let unlock = self.config.timer.unlock;
+            let escaped = third_escape(
+                &mut self.timer_escapes,
+                raw == Chord::plain(crate::keys::Key::Esc),
+                Instant::now(),
+            );
             let resolved = match self.config.modkey {
                 ModKey::Alt if raw.alt => Some(Chord { alt: false, ..raw }.under_mod()),
                 ModKey::Prefix(_) if self.prefix_pending => {
@@ -2791,7 +2825,7 @@ impl<A: App> Manager<A> {
                 }
                 ModKey::Alt | ModKey::Prefix(_) => None,
             };
-            if unlock.is_some() && (unlock == Some(raw) || unlock == resolved) {
+            if unlock.is_some() && (escaped || unlock == Some(raw) || unlock == resolved) {
                 if let Some(mut overlay) = self.overlay.take() {
                     overlay.closed(self);
                 }
@@ -3010,8 +3044,15 @@ impl<A: App> Manager<A> {
             TimerArg::Start { span, exec } => {
                 let span = span.unwrap_or(defaults.span);
                 let exec = exec.clone().or(defaults.exec);
-                // Under the digits, the config's text and nothing else.
+                // Under the digits, the config's text and what stops it.
                 let mut timer = crate::widget::Timer::new(span, defaults.text);
+                if let Some(unlock) = defaults.unlock {
+                    timer = timer.foot(format!(
+                        "Esc Esc Esc or {} stops it",
+                        self.show_chord(unlock)
+                    ));
+                }
+                self.timer_escapes = None;
                 if let Some(crate::config::Rgb(r, g, b)) = defaults.colour {
                     timer = timer.colour(ratatui::style::Color::Rgb(r, g, b));
                 }
@@ -5145,5 +5186,37 @@ fn dashed(key: &str) -> String {
             format!("{}-{last}", mods.trim_end_matches('+').replace('+', "-"))
         }
         _ => key.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_third_escape_in_a_row_counts_and_a_wait_or_a_key_starts_over() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let run = |keys: &[(bool, u64)]| -> Vec<bool> {
+            let mut row = None;
+            keys.iter()
+                .map(|&(escape, ms)| third_escape(&mut row, escape, at(ms)))
+                .collect()
+        };
+        assert_eq!(
+            run(&[(true, 0), (true, 300), (true, 600)]),
+            [false, false, true],
+            "each within the limit of the one before"
+        );
+        assert_eq!(
+            run(&[(true, 0), (true, 100), (true, 401), (true, 500)]),
+            [false; 4],
+            "a wait starts over"
+        );
+        assert_eq!(
+            run(&[(true, 0), (true, 50), (false, 80), (true, 100)]),
+            [false; 4],
+            "so does another key"
+        );
     }
 }

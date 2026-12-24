@@ -186,9 +186,8 @@ fn a_status_line_of_their_own_without_the_mode_leaves_it_on_the_bar() {
 }
 
 /// As a person gets it: one status line for the screen at its foot,
-/// the mode written whole on a wide screen, where the focused pane is
-/// in the tiling (`1>2>2`), its program at the right; the command line
-/// on the row below, `:` typed there with the status line kept above.
+/// the mode written whole on a wide screen, its program at the right; the
+/// command line on the row below, `:` typed there with the status line kept above.
 #[test]
 fn the_screen_s_status_line_is_right_above_the_command_line() {
     let mut m = crate::support::plain_manager();
@@ -199,7 +198,11 @@ fn the_screen_s_status_line_is_right_above_the_command_line() {
         !rows[0].ends_with(" C"),
         "the mode is not on the bar: {shown}"
     );
-    assert!(rows[22].starts_with(" Command  1>2>2 "), "{shown}");
+    assert!(rows[22].starts_with(" Command  "), "{shown}");
+    assert!(
+        !rows[22].contains('>'),
+        "not where the pane is, unless asked: {shown}"
+    );
     assert!(
         rows[22].ends_with(" Table"),
         "its program at the right: {shown}"
@@ -214,7 +217,7 @@ fn the_screen_s_status_line_is_right_above_the_command_line() {
         narrow
             .split('\n')
             .nth(22)
-            .is_some_and(|row| row.starts_with(" C  1>2>2 ")),
+            .is_some_and(|row| row.starts_with(" C  ") && !row.contains('>')),
         "{narrow}"
     );
     press(&mut m, "colon");
@@ -226,7 +229,7 @@ fn the_screen_s_status_line_is_right_above_the_command_line() {
         "typed on its own row: {typed}"
     );
     assert!(
-        rows[22].contains("1>2>2"),
+        rows[22].ends_with(" Table"),
         "the status line kept above: {typed}"
     );
 }
@@ -1431,4 +1434,91 @@ fn an_overlay_on_a_tiny_screen_gives_no_cursor_off_it() {
             "{command} at {width}x{height}: {cursor:?}"
         );
     }
+}
+
+/// `colour` as a corner has it: halfway to white.
+fn lifted(colour: Color) -> Color {
+    i3tui_theme::mix(colour, Color::Rgb(255, 255, 255), 50)
+}
+
+const CORNERS: [&str; 4] = ["┌", "┐", "└", "┘"];
+
+#[test]
+fn a_pane_s_corners_are_brighter_than_its_lines_focused_or_not() {
+    let theme = Theme::default();
+    for focus in ["heavy", "double", "thin"] {
+        let mut m = manager_with(&format!(
+            "lines middle\nfocus_border box\nfocus_lines {focus}\n"
+        ));
+        press(&mut m, "$mod+Return $mod+Return");
+        let drawn = terminal(&mut m, 80, 24);
+        let buf = drawn.backend().buffer();
+        let mut seen = std::collections::BTreeSet::new();
+        for y in 0..24 {
+            for x in 0..80 {
+                let cell = &buf[(x, y)];
+                if CORNERS.contains(&cell.symbol()) {
+                    let of = [theme.focused.colour(), theme.unfocused.colour()]
+                        .into_iter()
+                        .position(|line| cell.fg == lifted(line));
+                    assert!(of.is_some(), "{focus} {x},{y}: {:?}", cell.fg);
+                    seen.insert(of);
+                } else if ["┬", "┴", "┳", "┻"].contains(&cell.symbol()) {
+                    assert_eq!(cell.fg, theme.focused.colour(), "a join as its line");
+                }
+            }
+        }
+        assert_eq!(seen.len(), 2, "both panes have corners: {focus}");
+    }
+}
+
+#[test]
+fn the_focus_moving_changes_no_corner_s_shape() {
+    for focus in ["heavy", "double"] {
+        let mut m = manager_with(&format!(
+            "lines middle\nfocus_border box\nfocus_lines {focus}\nstatusbars screen\n"
+        ));
+        press(&mut m, "$mod+Return $mod+Return");
+        let turns = |m: &mut i3tui_tiles::Manager| -> Vec<(u16, u16, String)> {
+            let drawn = terminal(m, 80, 24);
+            let buf = drawn.backend().buffer();
+            (0..24)
+                .flat_map(|y| (0..80).map(move |x| (x, y)))
+                .map(|(x, y)| (x, y, buf[(x, y)].symbol().to_owned()))
+                .filter(|(.., symbol)| "┌┐└┘├┤┬┴┼┏┓┗┛┣┫┳┻╋╔╗╚╝╠╣╦╩╬".contains(symbol.as_str()))
+                .collect()
+        };
+        let right = turns(&mut m);
+        assert_eq!(
+            right.len(),
+            6,
+            "four corners and two joins: {}",
+            screen(&mut m, 80, 24)
+        );
+        assert!(
+            right.iter().all(|(.., s)| "┌┐└┘┬┴".contains(s.as_str())),
+            "all thin: {right:?}"
+        );
+        ok(m.run("focus left"), "it runs");
+        assert_eq!(turns(&mut m), right, "{focus}");
+        ok(m.run("focus parent"), "it runs");
+        assert_eq!(turns(&mut m), right, "the container: {focus}");
+    }
+}
+
+#[test]
+fn a_floating_pane_s_corners_are_bright_and_thin() {
+    let mut m = manager_with("lines middle\nfocus_lines heavy\n");
+    press(&mut m, "$mod+Return $mod+Return");
+    ok(m.run("floating toggle"), "it runs");
+    let drawn = terminal(&mut m, 80, 24);
+    let buf = drawn.backend().buffer();
+    let corners: Vec<_> = buf
+        .content()
+        .iter()
+        .filter(|cell| CORNERS.contains(&cell.symbol()))
+        .map(|cell| cell.fg)
+        .collect();
+    // The grip covers the top left one.
+    assert_eq!(corners, vec![lifted(Theme::default().focused.colour()); 3]);
 }

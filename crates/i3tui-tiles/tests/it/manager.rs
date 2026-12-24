@@ -794,14 +794,33 @@ fn a_timer_takes_the_whole_screen_and_every_key_then_runs_its_line() {
     assert!(m.overlay_open(), "Ctrl+u alone holds");
     press(&mut m, "Ctrl+a Ctrl+u");
     assert!(!m.overlay_open(), "the prefix, then Ctrl+u");
+    // Escape three times in a row, any other key between starting over.
+    assert!(m.run("timer -5m").is_ok());
+    let shown = crate::support::screen(&mut m, 80, 24);
+    assert!(
+        shown.contains("Esc Esc Esc or Ctrl+a Ctrl+u stops it"),
+        "{shown}"
+    );
+    press(&mut m, "Escape Escape x Escape Escape");
+    assert!(m.overlay_open(), "never three in a row");
+    press(&mut m, "x");
+    // Again if a slow machine put too long between two of them.
+    for _ in 0..20 {
+        press(&mut m, "Escape Escape Escape");
+        if !m.overlay_open() {
+            break;
+        }
+    }
+    assert!(!m.overlay_open(), "the third stops it");
     // `unlock none`: no key stops it.
     let mut m = manager_with("timer {\n  unlock none\n  text \"deep work\"\n}\n");
     press(&mut m, "$mod+Return");
     assert!(m.run("timer -5m").is_ok());
-    press(&mut m, "Ctrl+Alt+u");
+    press(&mut m, "Ctrl+Alt+u Escape Escape Escape");
     assert!(m.overlay_open(), "held");
     let shown = crate::support::screen(&mut m, 80, 24);
     assert!(shown.contains("deep work"), "the config's text: {shown}");
+    assert!(!shown.contains("stops it"), "no key does: {shown}");
 }
 
 /// The pane shown fullscreen on the workspace showing.

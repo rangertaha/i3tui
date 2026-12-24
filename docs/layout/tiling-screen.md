@@ -19,7 +19,7 @@ Each has a section below:
 
 ## Bar
 
-One line, at the top by default. From the left: `MENU`, which opens the
+One line, at the top by default. From the left: `≡`, which opens the
 [menu](tiling-overlays.md#menu) when clicked; the workspaces, the one
 showing marked, each clickable (when they don't all fit, those before
 the one showing give way, so it stays in sight); then, near the right end, the time (or
@@ -50,7 +50,10 @@ panes, and its joins keep their arms. Around each pane:
 - **The name** on the pane's top line, the focused pane's as a chip
   (`name_chip off` hides them).
 - **The focus's lines**: the focused pane's outline is drawn heavier
-  than the rest (`━ ┃`), in the mode's colour.
+  than the rest (`━ ┃`), in the mode's colour. Corners and joins stay
+  thin, so moving the focus changes only their colour.
+- **The corners** are brighter than their lines, halfway to white, as a
+  component's are. A join (`├ ┬ ┼`) has its line's colour.
 - **Any line** of a pane, top, bottom, left or right, drags to size it,
   with either mouse button.
 
@@ -73,13 +76,12 @@ focus_lines double`.
 As Neovim draws its global status line (`laststatus=3`): one line across
 the foot of the screen, right above the `:` command line, on the bar's
 band. The mode at the left end, written whole on a wide screen
-(`Command`, `Input`) and by its first letter on a narrow one (`C`); then
-where the focused pane is in the tiling, its workspace and its place at
-each level down (`1>1>3`); its program and position at the right. The
+(`Command`, `Input`) and by its first letter on a narrow one (`C`); the
+focused pane's program and position at the right. The
 config names the segments and their order, left `|` right:
 
 ```text
-statusline mode pane | program position   # the default
+statusline mode | program position   # the default
 statusbars screen      # screen (the default), all, focused, or off
 ```
 
@@ -166,7 +168,7 @@ over a line or an outline takes the click itself.
 | a pane, elsewhere | right-click | its menu |
 | a tab, a workspace on the bar | click | goes there |
 | an exploded container's outline | click | focuses the container |
-| `MENU` | click | the menu |
+| `≡` | click | the menu |
 | the notices' count on the bar | click | their list |
 | a pane | wheel | scrolls its history |
 | a tab line, stacked titles | wheel | goes tab to tab |

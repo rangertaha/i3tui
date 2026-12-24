@@ -1,6 +1,6 @@
 //! The status line, as lualine draws nvim's: the mode in its colour at
 //! the left end, where the pane is in the tiling (`1>1>3`), its program
-//! and where its cursor is at the right (`statusline mode pane | program
+//! and where its cursor is at the right (`statusline mode | program
 //! position`). The config names the segments and their order; more are
 //! there (`git path status | keys host percent`).
 //!
@@ -346,6 +346,11 @@ mod tests {
 
     #[test]
     fn the_screen_s_line_writes_the_mode_whole_when_wide_and_where_the_pane_is() {
+        // The pane's place is left out by default.
+        let with_pane = StatusLine {
+            left: vec![Segment::Mode, Segment::Pane],
+            ..StatusLine::default()
+        };
         let parts = Parts {
             pane: Some("1>1>3".to_owned()),
             position: Some("1:1".to_owned()),
@@ -362,7 +367,8 @@ mod tests {
             &theme,
         );
         let line = text(&buf, 120);
-        assert!(line.starts_with(" Command  1>1>3 "), "{line:?}");
+        assert!(line.starts_with(" Command   "), "{line:?}");
+        assert!(!line.contains("1>1>3"), "{line:?}");
         assert!(line.ends_with(" zsh  1:1 "), "{line:?}");
         // On the bar's band, not the terminal's background.
         assert_eq!(buf[(60, 0)].bg, theme.on_bar().bg.unwrap_or_default());
@@ -373,7 +379,7 @@ mod tests {
             &LineHost::default(),
             &mut buf,
             area,
-            (&StatusLine::default(), &parts),
+            (&with_pane, &parts),
             &theme,
         );
         assert!(

@@ -455,6 +455,7 @@ impl<A: App> Manager<A> {
                 .border_style(style.bg(ratatui::style::Color::Reset))
                 .title(Span::styled(name, label));
             ratatui::widgets::Widget::render(block, area, buf);
+            brighten_corners(buf, area, Borders::ALL, theme);
             if hits {
                 // Its outline alone: what is inside (its panes, their tabs,
                 // a floating pane over it) took its hits already, and keeps
@@ -520,6 +521,7 @@ impl<A: App> Manager<A> {
                 .title(Span::styled(format!(" {} ", self.pane_name(pane)), style));
             let inner = block.inner(at);
             ratatui::widgets::Widget::render(block, at, buf);
+            brighten_corners(buf, at, Borders::ALL, theme);
             if inner.is_empty() {
                 continue;
             }
@@ -827,6 +829,16 @@ impl<A: App> Manager<A> {
             self.draw_outline(placement, tiling, theme, buf);
         }
         self.draw_weights(placement, tiling, theme, buf);
+        // Once every line has its colour, the corners in it, brighter.
+        for placed in placement.panes.iter().filter(|placed| {
+            !placed.floating
+                && !matches!(
+                    placed.frame,
+                    crate::layout::Frame::Bare | crate::layout::Frame::Compact
+                )
+        }) {
+            brighten_corners(buf, placed.area, self.sides(placed), theme);
+        }
         // Over the outline and the weights: how far each has got.
         for placed in placement.panes.iter().filter(|placed| !placed.floating) {
             self.draw_progress(placed, theme, buf);
@@ -1270,6 +1282,10 @@ impl<A: App> Manager<A> {
         // is (`focus_lines`): it has no outline drawn over it.
         if focused && placed.floating {
             thicken_box(buf, placed.area, self.config().focus_lines);
+        }
+        // A tiled pane's, once its lines are joined ([`Self::draw_lines`]).
+        if placed.floating {
+            brighten_corners(buf, placed.area, sides, theme);
         }
         // The mode's letter in the top left corner (`mode_chip`) of a pane
         // with a top line (titled, or under tabs or a stack), then the
@@ -2508,22 +2524,21 @@ fn glyph(arms: u8, rounded: bool) -> &'static str {
     }
 }
 
-/// A thin line's cell drawn as `how` says the focus's lines are, its arms
-/// kept (a join with the lines beside it still joins); a title's letter,
-/// or any other line, as it is.
+/// A thin line's cell drawn as `how` says the focus's lines are, where it
+/// runs straight on. A corner or a join stays thin, so the focus coming
+/// or going never changes its shape; so does a title's letter, or any
+/// other line.
 fn thicken(buf: &mut Buffer, x: u16, y: u16, how: crate::config::FocusLines) {
     use crate::config::FocusLines;
     let Some(cell) = buf.cell_mut((x, y)) else {
         return;
     };
-    let all = arms(cell.symbol());
-    if all == 0 {
-        return;
-    }
-    let symbol = match how {
-        FocusLines::Thin => return,
-        FocusLines::Heavy => heavy(all),
-        FocusLines::Double => double(all),
+    let symbol = match (cell.symbol(), how) {
+        ("─", FocusLines::Heavy) => "━",
+        ("│", FocusLines::Heavy) => "┃",
+        ("─", FocusLines::Double) => "═",
+        ("│", FocusLines::Double) => "║",
+        _ => return,
     };
     cell.set_symbol(symbol);
 }
@@ -2540,38 +2555,40 @@ fn thicken_box(buf: &mut Buffer, area: Rect, how: crate::config::FocusLines) {
     }
 }
 
-/// The heavy box-drawn glyph with `arms`.
-fn heavy(arms: u8) -> &'static str {
-    match arms {
-        a if a == LEFT | RIGHT || a == LEFT || a == RIGHT => "━",
-        a if a == DOWN | RIGHT => "┏",
-        a if a == DOWN | LEFT => "┓",
-        a if a == UP | RIGHT => "┗",
-        a if a == UP | LEFT => "┛",
-        a if a == UP | DOWN | RIGHT => "┣",
-        a if a == UP | DOWN | LEFT => "┫",
-        a if a == DOWN | LEFT | RIGHT => "┳",
-        a if a == UP | LEFT | RIGHT => "┻",
-        a if a == UP | DOWN | LEFT | RIGHT => "╋",
-        _ => "┃",
+/// The corners of `area` where two of its `sides` meet, in their line's
+/// colour lifted halfway to white, as a component's box has them. Only a
+/// corner's own glyph: a join (`├`, `┬`, `┼`) is part of the lines that
+/// run through it, and a chip in the corner stays as it is.
+fn brighten_corners(buf: &mut Buffer, area: Rect, sides: Borders, theme: &Theme) {
+    use ratatui::style::Color;
+    if theme.no_colour || area.is_empty() {
+        return;
+    }
+    let (right, bottom) = (area.right() - 1, area.bottom() - 1);
+    let mut lifted = Vec::with_capacity(4);
+    for (x, y, meet) in [
+        (area.x, area.y, Borders::TOP | Borders::LEFT),
+        (right, area.y, Borders::TOP | Borders::RIGHT),
+        (area.x, bottom, Borders::BOTTOM | Borders::LEFT),
+        (right, bottom, Borders::BOTTOM | Borders::RIGHT),
+    ] {
+        // One cell can be two corners of a one-cell box: lifted once.
+        if !sides.contains(meet) || lifted.contains(&(x, y)) {
+            continue;
+        }
+        if let Some(cell) = buf.cell_mut((x, y))
+            && is_corner(cell.symbol())
+            && matches!(cell.fg, Color::Rgb(..))
+        {
+            cell.set_fg(i3tui_theme::mix(cell.fg, Color::Rgb(255, 255, 255), 50));
+            lifted.push((x, y));
+        }
     }
 }
 
-/// The double box-drawn glyph with `arms`.
-fn double(arms: u8) -> &'static str {
-    match arms {
-        a if a == LEFT | RIGHT || a == LEFT || a == RIGHT => "═",
-        a if a == DOWN | RIGHT => "╔",
-        a if a == DOWN | LEFT => "╗",
-        a if a == UP | RIGHT => "╚",
-        a if a == UP | LEFT => "╝",
-        a if a == UP | DOWN | RIGHT => "╠",
-        a if a == UP | DOWN | LEFT => "╣",
-        a if a == DOWN | LEFT | RIGHT => "╦",
-        a if a == UP | LEFT | RIGHT => "╩",
-        a if a == UP | DOWN | LEFT | RIGHT => "╬",
-        _ => "║",
-    }
+/// Whether `symbol` is a corner, square or rounded.
+fn is_corner(symbol: &str) -> bool {
+    matches!(symbol, "┌" | "┐" | "└" | "┘" | "╭" | "╮" | "╰" | "╯")
 }
 
 /// Whether `symbol` is a line of any kind: box drawing (double, rounded

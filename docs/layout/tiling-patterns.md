@@ -53,8 +53,8 @@ screen's last row, shown only while in use. `chrome/statusline.rs`,
 **One for the screen, above the command line.** By default
 (`statusbars screen`) one status line spans the screen's foot, as
 Neovim's `laststatus=3`, with the `:` line on the row below: the mode
-written whole when the screen is wide (`WHOLE_MODE` columns), where the
-focused pane is (`1>1>3`), its program and position. The bar then keeps
+written whole when the screen is wide (`WHOLE_MODE` columns), the
+focused pane's program and its position. The bar then keeps
 no mode of its own. *Why:* the owner's taste (2026-12-17), from Neovim:
 the mode and where one is read in one place, the command line never
 covering them.
