@@ -103,6 +103,11 @@
 
 ### Changes
 
+- List, LogView, Tree, Inspector, Diff, Markdown, FileViewer and FileBrowser take `Ctrl-f` and `Ctrl-b` for a page. List, LogView, Tree, Inspector and Diff take `z z`, `z t` and `z b` to scroll the cursor's row, and List and LogView `y y` to copy it. Visual mode in a List and a LogView shows the rows chosen, says `KeyMode::Visual`, and copies them with `y`.
+- StreamTable: `l` and `Right` open the row under the cursor and `h` and `Left` fold it in any column of a nested table, not only the first.
+- List with its rows from the bottom up: `Ctrl-d` and `Ctrl-u` go the way they say, and `j`, `k` and the arrows are themselves in the search, the menu, the actions and an open level, where `k` typed a `j`.
+- LogView: `Ctrl-b`, `H`, `M`, `n` and `N` stop following, so the next line doesn't take the cursor back to the end, and the `g` of `g t` no longer does.
+- Diff: `z`, `]` or `[` before `h`, `j`, `k` or `l` no longer moves the focus out of it.
 - Tiling: the mode on the bar, the pane's corner and the status line follows the tree in the focused pane: `VISUAL` while its table chooses rows, `INPUT` while a field in it takes text. It's shown only, so the same keys go to the same places. `Component::shown_mode` says it for a pane of your own, and `ComponentPane::key_mode` reads it.
 - StreamTable takes the keys every component is getting: `z z`, `z t` and `z b` scroll the cursor's row to the middle, the top and the bottom, `y y` copies it as `Ctrl-c` does, and `*` shows only the rows with the same value as the cell under the cursor. `z` and `y` are now taken in every StreamTable, and wait for a second key. A count typed before a `z` no longer goes to the next move.
 - Runtime: an app that quits, or a config that drops a unit, just as that unit's program starts now waits for it to end, and `stop_all` waits longer for one that ignores TERM. Either could leave it running.

@@ -196,10 +196,19 @@ impl List {
         KeyAction::new("prev", &["k", "Up"], "the row above"),
         KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
         KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
-        KeyAction::new("page-down", &["PageDown"], "a page down"),
-        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("page-down", &["PageDown", "Ctrl-f"], "a page down"),
+        KeyAction::new("page-up", &["PageUp", "Ctrl-b"], "a page up"),
         KeyAction::new("first", &["Home", "g g"], "the first row"),
         KeyAction::new("last", &["End", "G"], "the last row"),
+        KeyAction::new("top", &["H"], "the top row in view"),
+        KeyAction::new("middle", &["M"], "the middle row in view"),
+        KeyAction::new("bottom", &["L"], "the bottom row in view"),
+        KeyAction::new("centre", &["z z"], "scroll the row to the middle"),
+        KeyAction::new("to-top", &["z t"], "scroll the row to the top"),
+        KeyAction::new("to-bottom", &["z b"], "scroll the row to the bottom"),
+        KeyAction::new("visual", &["v"], "choose the rows from here as you move"),
+        KeyAction::new("yank", &["y"], "in visual mode, copy the rows chosen"),
+        KeyAction::new("copy-row", &["y y"], "copy the row"),
         KeyAction::new("count", &["1-9"], "a count before a move"),
         KeyAction::new("search", &["/"], "search"),
         KeyAction::new("next-match", &["n"], "the next match, searching"),
@@ -648,9 +657,10 @@ pub(crate) const ROW: &str = "row";
 pub(crate) const HEADER: PartId = PartId::named("header");
 
 /// `key` as a List with its rows run up from the bottom takes it: up is
-/// the next row, down the one before.
-fn upside_down(key: &i3tui_kernel::KeyEvent) -> i3tui_kernel::KeyEvent {
-    use i3tui_kernel::{KeyCode, KeyEvent};
+/// the next row, down the one before. After a `z`, its `t` and `b`.
+fn upside_down(key: &i3tui_kernel::KeyEvent, after_z: bool) -> i3tui_kernel::KeyEvent {
+    use i3tui_kernel::{KeyCode, KeyEvent, Mods};
+    let ctrl = key.mods == Mods::CTRL;
     let code = match key.code {
         KeyCode::Up => KeyCode::Down,
         KeyCode::Down => KeyCode::Up,
@@ -658,6 +668,14 @@ fn upside_down(key: &i3tui_kernel::KeyEvent) -> i3tui_kernel::KeyEvent {
         KeyCode::PageDown => KeyCode::PageUp,
         KeyCode::Char('k') => KeyCode::Char('j'),
         KeyCode::Char('j') => KeyCode::Char('k'),
+        KeyCode::Char('H') => KeyCode::Char('L'),
+        KeyCode::Char('L') => KeyCode::Char('H'),
+        KeyCode::Char('d') if ctrl => KeyCode::Char('u'),
+        KeyCode::Char('u') if ctrl => KeyCode::Char('d'),
+        KeyCode::Char('f') if ctrl => KeyCode::Char('b'),
+        KeyCode::Char('b') if ctrl => KeyCode::Char('f'),
+        KeyCode::Char('t') if after_z => KeyCode::Char('b'),
+        KeyCode::Char('b') if after_z => KeyCode::Char('t'),
         other => other,
     };
     KeyEvent { code, ..*key }
@@ -915,7 +933,11 @@ mod imp {
 
         fn key(ctl: &Ctl<Self>, key: &KeyEvent) -> Option<Handled> {
             let open = ctl.kept.borrow().own.levels.is_open();
-            open.then(|| ctl.levels_key(key))
+            if open {
+                Some(ctl.levels_key(key))
+            } else {
+                ctl.two_keys(key)
+            }
         }
 
         fn sort(ctl: &Ctl<Self>) {
@@ -1436,7 +1458,7 @@ mod imp {
                 lines.push(Some(Line {
                     row: r,
                     number,
-                    checked: p.multi.then(|| st.checked.contains(&row.key)),
+                    checked: (p.multi || st.visual.is_some()).then(|| st.checked.contains(&row.key)),
                     text: path_text(row, &path, &times, ""),
                     style,
                     marks: row
@@ -1479,6 +1501,7 @@ mod imp {
 
             // Its search is typed into: letters go in as typed.
             let typing = st.typing;
+            let choosing = st.visual.is_some() && !typing;
             // The header: the title, or the search, and the count.
             let header = header.then(|| {
                 let mut left = if st.typing || !st.query.is_empty() {
@@ -1628,9 +1651,18 @@ mod imp {
             let rows = leaf(body)
                 .focusable(focusable)
                 .typing(typing)
+                .key_mode(choosing.then_some(i3tui_kernel::KeyMode::Visual))
                 .on_key(move |key: &KeyEvent| {
-                    if from_bottom {
-                        keys.key(&super::upside_down(key))
+                    // Typed, or in what's open over the rows, a key is
+                    // itself.
+                    let (rows, after_z) = {
+                        let kept = keys.kept.borrow();
+                        let over = kept.typing || kept.actions.is_some() || kept.menu.is_some();
+                        let rows = !over && !kept.own.levels.is_open();
+                        (rows, kept.before == Some('z'))
+                    };
+                    if from_bottom && rows {
+                        keys.key(&super::upside_down(key, after_z))
                     } else {
                         keys.key(key)
                     }

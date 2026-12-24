@@ -166,7 +166,7 @@ pub(crate) struct Pending {
 
 /// Where `key` moves a cursor at `at` of `len` rows, `page` of them on
 /// screen: `j` `k` and the arrows, `g g` and `Home`, `G` and `End`,
-/// `Ctrl+d` `Ctrl+u`, `PageDown` `PageUp`. A first `g` is taken and
+/// `Ctrl+d` `Ctrl+u`, `Ctrl+f` `Ctrl+b`, `PageDown` `PageUp`. A first `g` is taken and
 /// waits, `Some(at)`.
 pub(crate) fn motion(
     key: &KeyEvent,
@@ -196,6 +196,8 @@ pub(crate) fn motion(
         KeyCode::Char('k') | KeyCode::Up if none => at.saturating_sub(1),
         KeyCode::Char('d') if ctrl => at.saturating_add(half),
         KeyCode::Char('u') if ctrl => at.saturating_sub(half),
+        KeyCode::Char('f') if ctrl => at.saturating_add(page),
+        KeyCode::Char('b') if ctrl => at.saturating_sub(page),
         KeyCode::PageDown if none => at.saturating_add(page),
         KeyCode::PageUp if none => at.saturating_sub(page),
         KeyCode::Home if none => 0,

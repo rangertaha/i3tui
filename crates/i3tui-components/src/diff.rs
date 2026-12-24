@@ -143,10 +143,13 @@ impl Diff {
         KeyAction::new("up", &["k", "Up"], "the row above"),
         KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
         KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
-        KeyAction::new("page-down", &["PageDown"], "a page down"),
-        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("page-down", &["PageDown", "Ctrl-f"], "a page down"),
+        KeyAction::new("page-up", &["PageUp", "Ctrl-b"], "a page up"),
         KeyAction::new("first", &["Home", "g g"], "the first row"),
         KeyAction::new("last", &["G", "End"], "the last row"),
+        KeyAction::new("centre", &["z z"], "scroll the row to the middle"),
+        KeyAction::new("to-top", &["z t"], "scroll the row to the top"),
+        KeyAction::new("to-bottom", &["z b"], "scroll the row to the bottom"),
         KeyAction::new("left", &["h", "Left"], "scroll left"),
         KeyAction::new("right", &["l", "Right"], "scroll right"),
         KeyAction::new(
@@ -892,6 +895,18 @@ mod imp {
             self.redraw();
         }
 
+        /// `z z`, `z t` and `z b`.
+        fn scroll_row(&self, c: char) {
+            {
+                let mut kept = self.kept.borrow_mut();
+                let Kept {
+                    win, keys, places, ..
+                } = &mut *kept;
+                win.scroll_row(&Rows { keys, places }, c);
+            }
+            self.redraw();
+        }
+
         #[allow(clippy::too_many_lines)]
         fn key(&self, key: &KeyEvent) -> Handled {
             if self.kept.borrow().search.typing {
@@ -908,18 +923,21 @@ mod imp {
                 return Handled::Yes;
             }
             let lead = self.kept.borrow_mut().lead.take();
-            if let (Some(lead), KeyCode::Char(c)) = (lead, key.code) {
+            let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;
+            if let (Some(lead), KeyCode::Char(c), true) = (lead, key.code, plain) {
                 match (lead, c) {
                     (']', 'c') => self.change(true),
                     ('[', 'c') => self.change(false),
                     (']', 'f') => self.next_file(true),
                     ('[', 'f') => self.next_file(false),
                     ('z', c @ ('a' | 'o' | 'c' | 'R' | 'M')) => self.fold(c),
+                    ('z', c @ ('z' | 't' | 'b')) => self.scroll_row(c),
+                    // Not a move out of it, only a pair that's none.
+                    (_, 'h' | 'j' | 'k' | 'l') => {}
                     _ => return Handled::No,
                 }
-                return Handled::Yes;
+                return Handled::stay();
             }
-            let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;
             let searching = !self.kept.borrow().search.query().is_empty();
             match key.code {
                 KeyCode::Char(c @ (']' | '[' | 'z')) if plain => {

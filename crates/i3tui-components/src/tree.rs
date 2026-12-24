@@ -94,10 +94,13 @@ impl<T: Clone + 'static> Tree<T> {
         KeyAction::new("up", &["k", "Up"], "the row above"),
         KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
         KeyAction::new("half-up", &["Ctrl-u"], "half a page up"),
-        KeyAction::new("page-down", &["PageDown"], "a page down"),
-        KeyAction::new("page-up", &["PageUp"], "a page up"),
+        KeyAction::new("page-down", &["PageDown", "Ctrl-f"], "a page down"),
+        KeyAction::new("page-up", &["PageUp", "Ctrl-b"], "a page up"),
         KeyAction::new("first", &["Home", "g g"], "the first row"),
         KeyAction::new("last", &["G", "End"], "the last row"),
+        KeyAction::new("centre", &["z z"], "scroll the row to the middle"),
+        KeyAction::new("to-top", &["z t"], "scroll the row to the top"),
+        KeyAction::new("to-bottom", &["z b"], "scroll the row to the bottom"),
         KeyAction::new("open", &["l", "Right"], "open it, or step in"),
         KeyAction::new("activate", &["Enter"], "open it and pick it"),
         KeyAction::new("close", &["h", "Left"], "close it, or go to its parent"),
@@ -639,6 +642,18 @@ mod imp {
             self.redraw();
         }
 
+        /// `z z`, `z t` and `z b`.
+        fn scroll_row(&self, c: char) {
+            {
+                let mut kept = self.kept.borrow_mut();
+                let Kept {
+                    win, keys, places, ..
+                } = &mut *kept;
+                win.scroll_row(&Lines { keys, places }, c);
+            }
+            self.redraw();
+        }
+
         fn key(&self, key: &KeyEvent) -> Handled {
             if self.kept.borrow().search.typing {
                 let typed = self.kept.borrow_mut().search.key(key);
@@ -655,9 +670,17 @@ mod imp {
             }
             if self.kept.borrow().z {
                 self.kept.borrow_mut().z = false;
-                if let KeyCode::Char(c @ ('a' | 'o' | 'c' | 'R' | 'M')) = key.code {
-                    self.fold(c);
-                    return Handled::Yes;
+                let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;
+                match key.code {
+                    KeyCode::Char(c @ ('a' | 'o' | 'c' | 'R' | 'M')) if plain => {
+                        self.fold(c);
+                        return Handled::stay();
+                    }
+                    KeyCode::Char(c @ ('z' | 't' | 'b')) if plain => {
+                        self.scroll_row(c);
+                        return Handled::stay();
+                    }
+                    _ => {}
                 }
             }
             let plain = key.mods.is_empty() || key.mods == Mods::SHIFT;

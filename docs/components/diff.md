@@ -509,7 +509,7 @@ Below `Md` it's unified, from `Md` it's split, and the bar and the line numbers 
 | `h`, `l` | scroll sideways, both sides together in a split |
 | `]c`, `[c` | the next and last change |
 | `]f`, `[f` | the next and last file |
-| `g g`, `G`, `Ctrl+d`, `Ctrl+u` | the first line, the last, half a page down, up |
+| `g g`, `G`, `Ctrl+d`, `Ctrl+u`, `Ctrl+f`, `Ctrl+b` | the first line, the last, half a page down, up, a page down, up |
 | `za`, `zo`, `zc` | toggle, open, close the hunk you're on |
 | `zR`, `zM` | open every hunk, fold every hunk |
 | `s` | switch between unified and split |
@@ -518,6 +518,7 @@ Below `Md` it's unified, from `Md` it's split, and the bar and the line numbers 
 | `Enter` | pick the line |
 | `y` | copy the hunk as a patch, to `.on_copy(f)` |
 | `/`, `n`, `N` | search the text, the next and last match |
+| `z z`, `z t`, `z b` | scroll the cursor's row to the middle, the top, the bottom |
 
 :::{admonition} Not built yet
 :class: planned
@@ -538,10 +539,13 @@ These keys aren't built yet:
 | `up` | `k`, `Up` | the row above |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the first row |
 | `last` | `G`, `End` | the last row |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
 | `left` | `h`, `Left` | scroll left |
 | `right` | `l`, `Right` | scroll right |
 | `forward` | `]`, `] c`, `] f` | then c the next change, f the next file |

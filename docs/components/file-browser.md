@@ -989,7 +989,7 @@ Folder lays its tiles two wide, running down.
 | `g g`, `Home` | the first row |
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
-| `PageDown`, `PageUp` | a page down, up |
+| `PageDown`, `PageUp`, `Ctrl+f`, `Ctrl+b` | a page down, up |
 | `l`, `Enter` | into it; a file, opened |
 | `h` | up a level |
 | `r` | read it again |
@@ -1015,8 +1015,8 @@ Folder lays its tiles two wide, running down.
 | `up` | `k`, `Up` | the entry above |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the first entry |
 | `last` | `G`, `End` | the last entry |
 | `open` | `Enter` | open it |

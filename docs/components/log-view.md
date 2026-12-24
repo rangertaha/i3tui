@@ -323,12 +323,16 @@ The filter panel isn't built yet: the level toggles and the text filter in an [O
 | `g g`, `Home` | the first row |
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
-| `PageDown`, `PageUp` | a page down, up |
+| `PageDown`, `PageUp`, `Ctrl+f`, `Ctrl+b` | a page down, up |
 | `f` | follow the end, or not |
 | `e`, `w`, `i`, `d`, `t` | that level shown, or not |
 | `/` | keep the lines holding a text |
 | `n`, `N` | the next match, the last one |
 | `Esc` | every line, no filter |
+| `z z`, `z t`, `z b` | scroll the cursor's row to the middle, the top, the bottom |
+| `H`, `M`, `L` | the top, the middle, the bottom row in view |
+| `v` | choose the rows from here as you move; `y` copies them, `Esc` lets them go |
+| `y y` | copy the row's text |
 
 :::{admonition} Not built yet
 :class: planned
@@ -344,10 +348,19 @@ The filter panel isn't built yet: the level toggles and the text filter in an [O
 | `up` | `k`, `Up` | the line above, and stop following |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up, and stop following |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up, and stop following |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up, and stop following |
 | `first` | `Home`, `g g` | the first line |
 | `last` | `G`, `End` | the last line |
+| `top` | `H` | the top row in view |
+| `middle` | `M` | the middle row in view |
+| `bottom` | `L` | the bottom row in view |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
+| `visual` | `v` | choose the rows from here as you move |
+| `yank` | `y` | in visual mode, copy the rows chosen |
+| `copy-row` | `y y` | copy the row |
 | `follow` | `f` | follow new lines or not |
 | `errors` | `e` | show errors or not |
 | `warnings` | `w` | show warnings or not |

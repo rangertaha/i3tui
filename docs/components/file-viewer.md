@@ -378,7 +378,7 @@ At `Md`, under a [Breadcrumb](breadcrumb.md) with the file's path.
 | key | does |
 |---|---|
 | `j` `k` | scroll a line |
-| `PageDown` `PageUp` | scroll a page |
+| `PageDown` `PageUp`, `Ctrl+f` `Ctrl+b` | scroll a page |
 | `g g`, `G` | top, bottom |
 | `w` | wrap on or off |
 | `Esc` | close it, when it was opened over something |
@@ -400,8 +400,8 @@ The views it picks bring their own keys, a Table's, an Inspector's, a Log view's
 | `up` | `k`, `Up` | a line up |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the top |
 | `last` | `G`, `End` | the end |
 | `wrap` | `w` | wrap long lines or not |

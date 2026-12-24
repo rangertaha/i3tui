@@ -528,7 +528,7 @@ Inside a Card the List drops its own lines, and the card's title names it:
 | `g g`, `Home` | the first row |
 | `G`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
-| `PageDown`, `PageUp` | a page down, up |
+| `PageDown`, `PageUp`, `Ctrl+f`, `Ctrl+b` | a page down, up |
 | a count, then a motion | `5j` five rows down, `12G` or `12 g g` row 12 |
 | `Enter` | pick the row and open its fields |
 | `a` | the row's actions |
@@ -537,6 +537,10 @@ Inside a Card the List drops its own lines, and the card's title names it:
 | `/`, `n`, `N` | search, the next match, the last |
 | `Esc` | clear the search, then the filter |
 | `Space` | choose the row, when multi |
+| `z z`, `z t`, `z b` | scroll the cursor's row to the middle, the top, the bottom |
+| `H`, `M`, `L` | the top, the middle, the bottom row in view |
+| `v` | choose the rows from here as you move; `y` copies them, `Esc` lets them go |
+| `y y` | copy the row's text |
 
 In a level:
 
@@ -561,10 +565,19 @@ The cursor is held by its row's key, so it stays on its row as rows come, go or 
 | `prev` | `k`, `Up` | the row above |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the first row |
 | `last` | `End`, `G` | the last row |
+| `top` | `H` | the top row in view |
+| `middle` | `M` | the middle row in view |
+| `bottom` | `L` | the bottom row in view |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
+| `visual` | `v` | choose the rows from here as you move |
+| `yank` | `y` | in visual mode, copy the rows chosen |
+| `copy-row` | `y y` | copy the row |
 | `count` | `1-9` | a count before a move |
 | `search` | `/` | search |
 | `next-match` | `n` | the next match, searching |

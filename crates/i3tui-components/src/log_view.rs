@@ -147,10 +147,23 @@ impl LogView {
         KeyAction::new("up", &["k", "Up"], "the line above, and stop following"),
         KeyAction::new("half-down", &["Ctrl-d"], "half a page down"),
         KeyAction::new("half-up", &["Ctrl-u"], "half a page up, and stop following"),
-        KeyAction::new("page-down", &["PageDown"], "a page down"),
-        KeyAction::new("page-up", &["PageUp"], "a page up, and stop following"),
+        KeyAction::new("page-down", &["PageDown", "Ctrl-f"], "a page down"),
+        KeyAction::new(
+            "page-up",
+            &["PageUp", "Ctrl-b"],
+            "a page up, and stop following",
+        ),
         KeyAction::new("first", &["Home", "g g"], "the first line"),
         KeyAction::new("last", &["G", "End"], "the last line"),
+        KeyAction::new("top", &["H"], "the top row in view"),
+        KeyAction::new("middle", &["M"], "the middle row in view"),
+        KeyAction::new("bottom", &["L"], "the bottom row in view"),
+        KeyAction::new("centre", &["z z"], "scroll the row to the middle"),
+        KeyAction::new("to-top", &["z t"], "scroll the row to the top"),
+        KeyAction::new("to-bottom", &["z b"], "scroll the row to the bottom"),
+        KeyAction::new("visual", &["v"], "choose the rows from here as you move"),
+        KeyAction::new("yank", &["y"], "in visual mode, copy the rows chosen"),
+        KeyAction::new("copy-row", &["y y"], "copy the row"),
         KeyAction::new("follow", &["f"], "follow new lines or not"),
         KeyAction::new("errors", &["e"], "show errors or not"),
         KeyAction::new("warnings", &["w"], "show warnings or not"),
@@ -382,7 +395,8 @@ impl Stream for Lines {
 mod imp {
     use i3tui_content::log::Level;
     use i3tui_kernel::{
-        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, MouseEvent, Stream, leaf,
+        Callback, Component, Cx, Element, Handled, KeyCode, KeyEvent, KeyMode, Mods, MouseEvent,
+        Stream, leaf,
     };
     use i3tui_layout::Breakpoint;
     use i3tui_rows::{Model, Row};
@@ -422,10 +436,33 @@ mod imp {
         }
 
         fn key(ctl: &Ctl<Self>, key: &KeyEvent) -> Option<Handled> {
-            if !key.mods.is_empty() && key.code != KeyCode::Char('u') {
+            if let Some(handled) = ctl.two_keys(key) {
+                return Some(handled);
+            }
+            let none = key.mods.is_empty();
+            let plain = none || key.mods == Mods::SHIFT;
+            let ctrl = key.mods == Mods::CTRL;
+            let mut kept = ctl.kept.borrow_mut();
+            // What leaves the end stops following, and the engine moves.
+            // Drawn paused at once, whether or not the engine moves.
+            let leaves = match key.code {
+                KeyCode::Char('k' | 'v') | KeyCode::Up | KeyCode::PageUp | KeyCode::Home => none,
+                // The second of `g g`: the first may be for `g t`.
+                KeyCode::Char('g') => none && kept.g,
+                KeyCode::Char('u' | 'b') => ctrl,
+                KeyCode::Char('H' | 'M') => plain,
+                KeyCode::Char('n' | 'N') => plain && !kept.query.is_empty(),
+                _ => false,
+            };
+            if leaves {
+                kept.own.follow = false;
+                drop(kept);
+                ctl.redraw();
                 return None;
             }
-            let mut kept = ctl.kept.borrow_mut();
+            if !none {
+                return None;
+            }
             match key.code {
                 KeyCode::Char('f') => kept.own.follow = !kept.own.follow,
                 KeyCode::Char(c @ ('e' | 'w' | 'i' | 'd' | 't')) => {
@@ -439,14 +476,6 @@ mod imp {
                 KeyCode::Esc if kept.own.levels != super::Levels::ALL || !kept.query.is_empty() => {
                     kept.own.levels = super::Levels::ALL;
                     kept.query.clear();
-                }
-                // Moving up stops following, and the engine moves.
-                // Drawn paused at once, whether or not the engine moves.
-                KeyCode::Char('k' | 'g' | 'u') | KeyCode::Up | KeyCode::PageUp | KeyCode::Home => {
-                    kept.own.follow = false;
-                    drop(kept);
-                    ctl.redraw();
-                    return None;
                 }
                 // Sorting, actions and the menu aren't a log's.
                 KeyCode::Char('s' | 'a' | 'm' | ' ') => return Some(Handled::No),
@@ -582,6 +611,7 @@ mod imp {
             let whole = buf.area;
             let inner = boxed.draw(buf, whole, focused);
             let typing = st.typing;
+            let choosing = st.visual.is_some();
             let searching = typing || !st.query.is_empty();
             let bar = 1 + u16::from(searching);
             let rows_h = inner.height.saturating_sub(bar);
@@ -615,6 +645,9 @@ mod imp {
                     buf.set_style(rect, skin.cursor());
                     let mark = if skin.look.plain { ">" } else { "▌" };
                     put(buf, rect, inner.x, y, mark, 1, skin.ink(skin.glow()));
+                }
+                if choosing && st.checked.contains(&row.key) {
+                    buf.set_style(rect, skin.cursor());
                 }
                 let mut x = inner.x + 1;
                 let line = line_of(row);
@@ -744,6 +777,7 @@ mod imp {
             leaf(painted)
                 .focusable(true)
                 .typing(typing)
+                .key_mode(choosing.then_some(KeyMode::Visual))
                 .on_key(move |key: &KeyEvent| keys.key(key))
                 .on_mouse(move |mouse: &MouseEvent| {
                     let handled = wheel.wheel(mouse);

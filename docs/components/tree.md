@@ -292,13 +292,14 @@ Deep nodes shift left as the tree scrolls sideways, so the selected node's name 
 | `g g`, `Home` | the first row |
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
-| `PageDown`, `PageUp` | a page down, up |
+| `PageDown`, `PageUp`, `Ctrl+f`, `Ctrl+b` | a page down, up |
 | `l`, `Enter` | open it, or into it |
 | `h` | close it, or up to its parent |
 | `za`, `zo`, `zc` | toggle, open, close the node you're on |
 | `zR`, `zM` | open every node, close every node |
 | `r` | read its children again |
 | `/`, `n`, `N` | search the nodes read so far, opening folds to show a match; the next and last match |
+| `z z`, `z t`, `z b` | scroll the cursor's row to the middle, the top, the bottom |
 
 :::{admonition} Not built yet
 :class: planned
@@ -316,10 +317,13 @@ The cursor is held by its node's path, not its row, so it stays on its node as n
 | `up` | `k`, `Up` | the row above |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the first row |
 | `last` | `G`, `End` | the last row |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
 | `open` | `l`, `Right` | open it, or step in |
 | `activate` | `Enter` | open it and pick it |
 | `close` | `h`, `Left` | close it, or go to its parent |

@@ -246,7 +246,7 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `g g`, `Home` | the first row |
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
-| `PageDown`, `PageUp` | a page down, up |
+| `PageDown`, `PageUp`, `Ctrl+f`, `Ctrl+b` | a page down, up |
 | `l`, `Enter` | open it |
 | `h` | close it, or up to its parent |
 | `za`, `zo`, `zc` | toggle, open, close the node you're on |
@@ -254,6 +254,7 @@ At `Sm`, under [Nav tabs](nav-tabs.md). Each tab shows another part of the same 
 | `y` | copy its value as JSON |
 | `Shift+y` | copy its path (the root has none, so nothing is copied) |
 | `/`, `n`, `N` | search keys and values; the next and last match |
+| `z z`, `z t`, `z b` | scroll the cursor's row to the middle, the top, the bottom |
 
 :::{admonition} Not built yet
 :class: planned
@@ -273,10 +274,13 @@ The cursor is held by its line's path, so it stays on its key as containers abov
 | `up` | `k`, `Up` | the line above |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the first line |
 | `last` | `G`, `End` | the last line |
+| `centre` | `z z` | scroll the row to the middle |
+| `to-top` | `z t` | scroll the row to the top |
+| `to-bottom` | `z b` | scroll the row to the bottom |
 | `open` | `l`, `Right`, `Enter` | open it, or step in |
 | `close` | `h`, `Left` | close it, or go to its parent |
 | `fold` | `z`, `z a`, `z o`, `z c`, `z R`, `z M` | then a toggle, o open, c close, R open all, M close all |

@@ -1617,8 +1617,6 @@ mod imp {
     struct Own {
         /// The column the cursor's in, by key.
         col: Option<String>,
-        /// The `z` or `y` typed before: the first of `z z` or `y y`.
-        before: Option<char>,
         /// The cursor's on the headings.
         heads: bool,
         /// The first column shown of those that scroll sideways, as kept,
@@ -1811,6 +1809,14 @@ mod imp {
 
         fn picked(_ctl: &Ctl<Self>, _key: &str) {}
 
+        fn fold(ctl: &Ctl<Self>, c: char) {
+            ctl.z_fold(c);
+        }
+
+        fn copy(ctl: &Ctl<Self>) {
+            ctl.copy();
+        }
+
         fn title(kept: &Kept<Self>, row: &Row) -> String {
             let first = kept.own.first.as_ref();
             first
@@ -1856,9 +1862,12 @@ mod imp {
                     own.parts.actions,
                 )
             };
-            let copied = || self.copy_key(key, none);
-            if let Some(handled) = self.two_keys(key, none, plain).or_else(copied) {
+            if let Some(handled) = self.two_keys(key) {
                 return Some(handled);
+            }
+            if key.code == KeyCode::Char('c') && key.mods == Mods::CTRL {
+                self.copy();
+                return Some(Handled::Yes);
             }
             let nests = self.kept.borrow().own.nest.is_some();
             // Changes what only the StreamTable keeps, and draws again.
@@ -1984,16 +1993,16 @@ mod imp {
             self.redraw();
         }
 
-        /// On the first column of a nested table, `Right` (`open`) opens
-        /// the cursor's row and `Left` folds it, or on a row with none
-        /// open under it goes up to the row it's under. False when it
-        /// does neither, for the key to do what it does elsewhere.
+        /// In a nested table `Right` (`open`) opens the cursor's row and
+        /// `Left` folds it, whatever the column. On the first column
+        /// `Left` on a row with none open under it goes up to the row it's
+        /// under. False when it does neither, for the key to do what it
+        /// does elsewhere.
         fn fold(&self, open: bool) -> bool {
             let up = {
                 let mut kept = self.kept.borrow_mut();
-                let own_ok = kept.own.nest.is_some()
-                    && kept.own.nested.built.is_some()
-                    && kept.own.at_first_col();
+                let own_ok = kept.own.nest.is_some() && kept.own.nested.built.is_some();
+                let first = kept.own.at_first_col();
                 let Some(key) = kept.win.cursor().map(ToOwned::to_owned).filter(|_| own_ok) else {
                     return false;
                 };
@@ -2011,7 +2020,7 @@ mod imp {
                     own.unfolded.remove(&key);
                     own.folds = own.folds.wrapping_add(1);
                     None
-                } else if !open {
+                } else if !open && first {
                     match own.nested.parent[p].and_then(|q| own.nested.row_slot[q]) {
                         Some(slot) => Some(slot),
                         None => return false,
@@ -2025,65 +2034,6 @@ mod imp {
                 None => self.redraw(),
             }
             true
-        }
-
-        /// `Ctrl-c` copies, and so does visual mode's yank: what it chose,
-        /// then back to normal.
-        fn copy_key(&self, key: &KeyEvent, none: bool) -> Option<Handled> {
-            match key.code {
-                KeyCode::Char('c') if key.mods == Mods::CTRL => self.copy(),
-                KeyCode::Char('y') if none && self.in_visual() => {
-                    self.copy();
-                    self.visual(false);
-                }
-                _ => return None,
-            }
-            Some(Handled::Yes)
-        }
-
-        /// The keys of two, as nvim's: `z` and a letter scroll the cursor's
-        /// row or fold, and `y y` copies it. The first waits for the
-        /// second. After a `z` any other key does nothing, and after a `y`
-        /// it does what it does alone.
-        fn two_keys(&self, key: &KeyEvent, none: bool, plain: bool) -> Option<Handled> {
-            let before = self.kept.borrow_mut().own.before.take();
-            match (before, key.code) {
-                (Some('z'), KeyCode::Char(c @ ('z' | 't' | 'b'))) if none => self.scroll_row(c),
-                (Some('z'), KeyCode::Char(c @ ('a' | 'o' | 'c' | 'R' | 'M'))) if plain => {
-                    self.z_fold(c);
-                }
-                (Some('z'), _) => {}
-                (Some('y'), KeyCode::Char('y')) if none => self.copy(),
-                (_, KeyCode::Char(c @ ('z' | 'y'))) if none && (c == 'z' || !self.in_visual()) => {
-                    let mut kept = self.kept.borrow_mut();
-                    kept.own.before = Some(c);
-                    kept.count = None;
-                    kept.g = false;
-                }
-                _ => return None,
-            }
-            // A `j` that only ended a `z` isn't at the table's edge.
-            Some(Handled::stay())
-        }
-
-        /// `z z`, `z t` and `z b`: the cursor's row to the middle, the top
-        /// or the bottom of the view.
-        fn scroll_row(&self, c: char) {
-            {
-                let mut fed = self.fed.borrow_mut();
-                let mut kept = self.kept.borrow_mut();
-                let kept = &mut *kept;
-                let order = kept.own.order(kept.found.as_ref(), &mut fed.model);
-                let signed = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
-                let (at, lines) = (signed(kept.win.at()), signed(kept.win.lines.max(1)));
-                let above = match c {
-                    't' => 0,
-                    'b' => lines - 1,
-                    _ => lines / 2,
-                };
-                kept.win.scroll_to(&*order, at - above);
-            }
-            self.redraw();
         }
 
         /// `*`: only the rows with the cell under the cursor, or all of

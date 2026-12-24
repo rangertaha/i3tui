@@ -362,6 +362,7 @@ impl Levels {
     pub(crate) fn key(&mut self, key: &KeyEvent) -> Took {
         let none = key.mods.is_empty();
         let plain = none || key.mods == Mods::SHIFT;
+        let ctrl = key.mods == Mods::CTRL;
         let page = self.lines.max(1);
         let Some(top) = self.stack.last_mut() else {
             return Took::No;
@@ -371,6 +372,10 @@ impl Levels {
         let to = match key.code {
             KeyCode::Char('j') | KeyCode::Down if none => Some(at.saturating_add(1)),
             KeyCode::Char('k') | KeyCode::Up if none => Some(at.saturating_sub(1)),
+            KeyCode::Char('d') if ctrl => Some(at.saturating_add((page / 2).max(1))),
+            KeyCode::Char('u') if ctrl => Some(at.saturating_sub((page / 2).max(1))),
+            KeyCode::Char('f') if ctrl => Some(at.saturating_add(page)),
+            KeyCode::Char('b') if ctrl => Some(at.saturating_sub(page)),
             KeyCode::PageDown if none => Some(at.saturating_add(page)),
             KeyCode::PageUp if none => Some(at.saturating_sub(page)),
             KeyCode::Home if none => Some(0),

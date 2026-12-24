@@ -288,6 +288,8 @@ pub(crate) struct Kept<H> {
     pub(crate) count: Option<usize>,
     /// `g` pressed once, waiting for the second.
     pub(crate) g: bool,
+    /// The `z` or `y` typed before: the first of `z z` or `y y`.
+    pub(crate) before: Option<char>,
     pub(crate) query: String,
     pub(crate) typing: bool,
     pub(crate) found: Option<Found>,
@@ -337,6 +339,7 @@ impl<H> Kept<H> {
             placed: Placed::default(),
             count: None,
             g: false,
+            before: None,
             query: String::new(),
             typing: false,
             found: None,
@@ -443,6 +446,14 @@ pub(crate) trait Host: Sized + 'static {
     /// with `shift`, moved a place earlier (true) or later.
     fn menu_row(ctl: &Ctl<Self>, tab: Tab, at: usize, shift: Option<bool>);
 
+    /// `z` then `c`, one of the fold keys, for a host with folds.
+    fn fold(_ctl: &Ctl<Self>, _c: char) {}
+
+    /// Copies the rows chosen, or the cursor's: each one's title.
+    fn copy(ctl: &Ctl<Self>) {
+        ctl.copy_titles();
+    }
+
     /// What a built in field action does to the view.
     fn field_view(_kept: &mut Kept<Self>, _does: &Does, _path: &[String], _value: &Value) {}
 
@@ -499,6 +510,77 @@ impl<H: Host> Ctl<H> {
         let kept = self.kept.borrow();
         let order = kept.own.order(kept.found.as_ref(), &mut fed.model);
         (order.len(), kept.win.at())
+    }
+
+    /// The keys of two, as nvim's: `z` and a letter scroll the cursor's
+    /// row or fold, and `y y` copies it; choosing rows, one `y` copies them
+    /// and is done. The first waits for the second. After a `z` any other
+    /// key does nothing, and after a `y` it does what it does alone.
+    pub(crate) fn two_keys(&self, key: &KeyEvent) -> Option<Handled> {
+        let none = key.mods.is_empty();
+        let plain = none || key.mods == Mods::SHIFT;
+        let before = self.kept.borrow_mut().before.take();
+        match (before, key.code) {
+            (Some('z'), KeyCode::Char(c @ ('z' | 't' | 'b'))) if none => {
+                {
+                    let mut fed = self.fed.borrow_mut();
+                    let mut kept = self.kept.borrow_mut();
+                    let kept = &mut *kept;
+                    let order = kept.own.order(kept.found.as_ref(), &mut fed.model);
+                    kept.win.scroll_row(&*order, c);
+                }
+                self.redraw();
+            }
+            (Some('z'), KeyCode::Char(c @ ('a' | 'o' | 'c' | 'R' | 'M'))) if plain => {
+                H::fold(self, c);
+            }
+            (Some('z'), _) => {}
+            (Some('y'), KeyCode::Char('y')) if none => H::copy(self),
+            (_, KeyCode::Char('y')) if none && self.in_visual() => {
+                H::copy(self);
+                self.visual(false);
+            }
+            (_, KeyCode::Char(c @ ('z' | 'y'))) if none => {
+                let mut kept = self.kept.borrow_mut();
+                kept.before = Some(c);
+                kept.count = None;
+                kept.g = false;
+            }
+            _ => return None,
+        }
+        // A `j` that only ended a `z` isn't at the edge.
+        Some(Handled::stay())
+    }
+
+    /// Copies the titles of the rows chosen, in the order sorted, or of
+    /// the cursor's row: a line each.
+    fn copy_titles(&self) {
+        let text = {
+            let mut fed = self.fed.borrow_mut();
+            let kept = self.kept.borrow();
+            let model = &mut fed.model;
+            model.resort();
+            let keys: Vec<String> = if kept.checked.is_empty() {
+                kept.win
+                    .cursor()
+                    .map(ToOwned::to_owned)
+                    .into_iter()
+                    .collect()
+            } else {
+                (0..model.len())
+                    .filter_map(|n| model.sorted_key(n))
+                    .filter(|key| kept.checked.contains(*key))
+                    .cloned()
+                    .collect()
+            };
+            let rows = keys.iter().filter_map(|key| model.get(key));
+            let lines: Vec<String> = rows.map(|row| H::title(&kept, row)).collect();
+            if lines.is_empty() {
+                return;
+            }
+            lines.join("\n")
+        };
+        self.emit(ListEvent::copied(&text));
     }
 
     /// From row `at` of `n` to row `place` by a key.

@@ -723,7 +723,7 @@ It takes no variant. Its colours are the colour code above, from the theme.
 | `.colours(c)` | `Colours` | `GreenUp` | `GreenUp`, `RedUp` or `BlueOrange` |
 | `.resort(r)` | `Resort` | `Every(3 s)` | when a live sort is made again: `Every(d)`, `OnKey`, `Live` |
 | `.group_by(key)` | `&str` | none | groups, each opened and closed with `Space` |
-| `.nest_by(key)` | `&str` | none | each row under the row whose key its field holds: `▸` folded, `Right` on the first column opens (`▾`), `Left` folds or goes up |
+| `.nest_by(key)` | `&str` | none | each row under the row whose key its field holds: `▸` folded, `Right` or `l` opens it (`▾`) and `Left` or `h` folds it, whatever the column; on the first column `Left` goes up from a row with none open. `w` and `b` move between columns on any row |
 | `.nest_count(key)` | `&str` | none | the column filled, on each row with rows under it, with how many as a bar and a number |
 | `.pin_columns(n)` | `usize` | `0` | columns that stay put when it scrolls sideways |
 | `.keep_last(n)` | `usize` | every row | only the newest `n`, for a feed that runs on: the oldest go together once a sixteenth more have come |

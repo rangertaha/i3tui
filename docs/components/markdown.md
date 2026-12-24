@@ -267,7 +267,7 @@ At `Sm`, under a [Breadcrumb](breadcrumb.md) that says where the file is.
 | `g g`, `Home` | the first row |
 | `Shift+g`, `End` | the last row |
 | `Ctrl+d`, `Ctrl+u` | half a page down, up |
-| `PageDown`, `PageUp` | a page down, up |
+| `PageDown`, `PageUp`, `Ctrl+f`, `Ctrl+b` | a page down, up |
 | `/` | search |
 | `n`, `Shift+n` | the next match, the one before |
 
@@ -291,8 +291,8 @@ These keys aren't built yet:
 | `up` | `k`, `Up` | a line up |
 | `half-down` | `Ctrl-d` | half a page down |
 | `half-up` | `Ctrl-u` | half a page up |
-| `page-down` | `PageDown` | a page down |
-| `page-up` | `PageUp` | a page up |
+| `page-down` | `PageDown`, `Ctrl-f` | a page down |
+| `page-up` | `PageUp`, `Ctrl-b` | a page up |
 | `first` | `Home`, `g g` | the top |
 | `last` | `G`, `End` | the end |
 | `search` | `/` | search |
