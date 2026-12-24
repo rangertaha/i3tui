@@ -393,6 +393,8 @@ struct Props {
     nest: Option<String>,
     nest_count: Option<String>,
     pin: usize,
+    /// The column the cursor starts in, by key.
+    start_column: Option<String>,
     keep: Option<usize>,
     buffer: i3tui_kernel::Stream,
     taps: Taps,
@@ -487,6 +489,7 @@ impl StreamTable {
                 nest: None,
                 nest_count: None,
                 pin: 0,
+                start_column: None,
                 keep: None,
                 buffer: i3tui_kernel::Stream::default(),
                 taps: Taps::default(),
@@ -685,6 +688,13 @@ impl StreamTable {
     #[must_use]
     pub fn nest_count(mut self, key: &str) -> Self {
         self.props.nest_count = Some(key.to_owned());
+        self
+    }
+
+    /// The column the cursor starts in, by key: the first unless set.
+    #[must_use]
+    pub fn start_column(mut self, key: &str) -> Self {
+        self.props.start_column = Some(key.to_owned());
         self
     }
 
@@ -2540,7 +2550,8 @@ mod imp {
             }
             own.cols = kept_cols.iter().map(|&i| shown[i].0.clone()).collect();
             if own.col.is_none() {
-                own.col = own.cols.first().cloned();
+                let start = p.start_column.as_ref().filter(|k| own.cols.contains(k));
+                own.col = start.or_else(|| own.cols.first()).cloned();
             }
             own.laid = laid
                 .iter()

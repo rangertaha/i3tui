@@ -640,8 +640,8 @@ fn a_seam_draws_a_line_where_it_meets_the_content() {
     assert!(!screen.contains(['▔', '▁', '▕']), "{screen}");
 }
 
-/// Cut corners: the top and bottom of its inner side trimmed by one
-/// diagonal cell each.
+/// Cut corners: the top and bottom of its inner side cut away, each a
+/// thin diagonal in the edge's colour.
 #[test]
 fn cut_corners_trim_the_inner_side_on_a_diagonal() {
     let drawer = Drawer::new(Text::new("panel"))
@@ -655,7 +655,36 @@ fn cut_corners_trim_the_inner_side_on_a_diagonal() {
     let buf = t.buffer();
     let x = (0..40u16)
         .find(|&x| buf[(x, 0)].symbol() == "╱")
-        .unwrap_or_else(|| panic!("no diagonal on row 0:\n{}", t.screen()));
+        .unwrap_or_else(|| panic!("no cut on row 0:\n{}", t.screen()));
     assert_eq!(buf[(x, 9)].symbol(), "╲", "{}", t.screen());
-    assert_ne!(buf[(x, 1)].symbol(), "╱", "{}", t.screen());
+    assert_ne!(buf[(x, 0)].fg, buf[(x, 0)].bg, "{}", t.screen());
+}
+
+/// A notice: one line at its foot, in a thin box.
+#[test]
+fn a_notice_is_one_line_at_the_foot_in_a_thin_box() {
+    let drawer = Drawer::new(Text::new("panel"))
+        .over(Text::new("content"))
+        .share(50)
+        .notice("saved", i3tui_theme::Variant::Success)
+        .open(true);
+    let mut t = app(drawer, 40, 10);
+    t.advance(Duration::from_secs(1));
+    t.frame();
+    let screen = t.screen();
+    let rows: Vec<&str> = screen.lines().collect();
+    // Inside its outline: the box's last line is the row over the
+    // outline's foot.
+    assert!(rows[7].contains("saved"), "{screen}");
+    assert!(rows[6].contains("┌─") && rows[8].contains("└─"), "{screen}");
+    assert!(rows[1].contains("panel"), "{screen}");
+    // Empty, there's none.
+    let drawer = Drawer::new(Text::new("panel"))
+        .share(50)
+        .notice(" ", i3tui_theme::Variant::Success)
+        .open(true);
+    let mut t = app(drawer, 40, 10);
+    t.advance(Duration::from_secs(1));
+    t.frame();
+    assert!(!t.screen().contains('─'), "{}", t.screen());
 }

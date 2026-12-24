@@ -38,6 +38,8 @@ struct Props {
     small: Option<String>,
     variant: Option<Variant>,
     cut: bool,
+    /// A thin line on a row of its own above it.
+    top: bool,
     line: Line,
     report: Reporter,
 }
@@ -118,6 +120,7 @@ impl Footer {
                 small: None,
                 variant: None,
                 cut: false,
+                top: false,
                 line: Line::default(),
                 report: Reporter::default(),
             },
@@ -178,6 +181,16 @@ impl Footer {
     #[must_use]
     pub const fn cut_corners(mut self, on: bool) -> Self {
         self.props.cut = on;
+        self
+    }
+
+    /// A thin line along its top, in the theme's glow lifted toward
+    /// white. The footer reaches one row up and underlines what's drawn
+    /// there, text and all, so place it over the last row of what's
+    /// above: the bar stays one row. Off by default.
+    #[must_use]
+    pub const fn border_top(mut self, on: bool) -> Self {
+        self.props.top = on;
         self
     }
 
@@ -277,6 +290,8 @@ impl From<Footer> for Element {
 /// A side that doesn't fit gets no room, so Tab passes its links.
 struct Sides {
     small: bool,
+    /// A row above for the top line, the rest under it.
+    top: bool,
     /// The left takes the row up to the next side shown, for its line.
     fill: bool,
 }
@@ -322,12 +337,18 @@ impl Layout for Sides {
     fn measure(&self, limits: Limits, _: &mut Children<'_>) -> Size {
         limits.clamp(Size {
             width: limits.max.width,
-            height: 1 + u16::from(self.small),
+            height: 1 + u16::from(self.small) + u16::from(self.top),
         })
     }
 
     fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
         out.push(area);
+        let top = u16::from(self.top && area.height > 0);
+        let area = Rect {
+            y: area.y + top,
+            height: area.height - top,
+            ..area
+        };
         // A cell clear at each end, as the navbar keeps.
         let pad = u16::from(area.width > 2);
         let room = area.width.saturating_sub(pad * 2);
@@ -836,6 +857,11 @@ mod imp {
                 .child(leaf(Ground {
                     style: ground,
                     cut: p.cut,
+                    top: p.top.then(|| {
+                        Style::new()
+                            .add_modifier(ratatui_core::style::Modifier::UNDERLINED)
+                            .underline_color(skin.theme().lifted(skin.glow()))
+                    }),
                 }))
                 .child(Flow::row(GAP).of(left))
                 .child(side(&p.center, "center"))
@@ -846,6 +872,7 @@ mod imp {
             }
             let el = Element::from(stack).layout(Sides {
                 small: p.small.is_some(),
+                top: p.top,
                 fill: p.line.on,
             });
             match opener {
@@ -855,26 +882,45 @@ mod imp {
         }
     }
 
-    /// The footer's ground, its top right and bottom left corners cut off
-    /// on a diagonal when `cut`: the cells at the ends, kept clear of
-    /// the sides, drawn as half a cell each.
+    /// The footer's ground, its top right corner cut off on a diagonal
+    /// when `cut`: on the top line's row when there is one, else half the
+    /// last cell of the first row.
     #[derive(Clone, PartialEq)]
     struct Ground {
         style: Style,
         cut: bool,
+        /// The top line's underline, when it has one, laid on the first row.
+        top: Option<Style>,
     }
 
     impl Draw for Ground {
         fn draw(&self, c: &mut Canvas<'_>, _: &DrawCx) {
-            let area = c.area();
+            let whole = c.area();
+            let below = u16::from(self.top.is_some() && whole.height > 0);
+            let cut = self.cut && whole.width >= 3;
+            // The row above, underlined where it is, so nothing of it is lost.
+            if let Some(line) = self.top
+                && whole.height > 0
+            {
+                c.style(ratatui_core::layout::Rect { height: 1, ..whole }, line);
+            }
+            let area = ratatui_core::layout::Rect {
+                y: below,
+                height: whole.height - below,
+                x: 0,
+                width: whole.width,
+            };
             c.style(area, self.style);
-            if !self.cut || area.width < 3 || area.height == 0 {
+            if !cut || area.height == 0 {
+                return;
+            }
+            // With the line, the cut corner is on its row.
+            if self.top.is_some() {
                 return;
             }
             // The ground's colour on what's behind it: the half that stays.
             let half = Style::new().fg(self.style.bg.unwrap_or(ratatui_core::style::Color::Reset));
-            c.cell((area.width - 1, 0), "◣", half);
-            c.cell((0, area.height - 1), "◥", half);
+            c.cell((area.width - 1, area.y), "◣", half);
         }
     }
 

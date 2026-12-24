@@ -721,6 +721,65 @@ fn a_range_sent_keeps_the_rows_between() {
     assert_eq!(names_in_order(&t, &NAMES), ["apple", "berry", "cherry"]);
 }
 
+/// `Esc` takes a range off, and says so with an `unfiltered` event.
+#[test]
+fn esc_takes_a_range_off_and_says_so() {
+    let control = i3tui_components::TableControl::new();
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let table = StreamTable::new([i3tui_components::Column::new("Name")])
+        .rows(NAMES.map(|name| json!({"key": name, "name": name})))
+        .autofocus(true)
+        .control(control.clone())
+        .on_event(move |e| seen.borrow_mut().push(e.event.clone()));
+    let mut t = app(table, 50, 8);
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    control.send(json!({"between": {"field": "name", "from": "b", "to": "c"}}));
+    t.frame();
+    assert!(!t.screen().contains("apple"), "{}", t.screen());
+    t.press(i3tui_kernel::KeyCode::Esc);
+    t.frame();
+    assert!(t.screen().contains("apple"), "{}", t.screen());
+    assert!(
+        events.borrow().iter().any(|e| e == "unfiltered"),
+        "{:?}",
+        events.borrow()
+    );
+}
+
+/// The cursor starts in the column given, else the first.
+#[test]
+fn the_cursor_starts_in_the_column_given() {
+    for (start, column) in [(None, "name"), (Some("price"), "price")] {
+        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<serde_json::Value>::new()));
+        let seen = std::rc::Rc::clone(&events);
+        let mut table = StreamTable::new([
+            i3tui_components::Column::new("Name"),
+            i3tui_components::Column::new("Price"),
+        ])
+        .rows(NAMES.map(|name| json!({"key": name, "name": name, "price": 1})))
+        .autofocus(true)
+        .on_event(move |e| {
+            seen.borrow_mut()
+                .push(serde_json::to_value(e).unwrap_or_default());
+        });
+        if let Some(start) = start {
+            table = table.start_column(start);
+        }
+        let mut t = app(table, 50, 8);
+        assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+        t.press(i3tui_kernel::KeyCode::Enter);
+        t.frame();
+        let events = events.borrow();
+        let pick = events.iter().rev().find(|e| e["event"] == "pick");
+        assert_eq!(
+            pick.map(|e| e["path"].clone()),
+            Some(json!([column])),
+            "{events:?}"
+        );
+    }
+}
+
 /// A pick tells the column the cursor's in, so Enter can mean the cell.
 #[test]
 fn a_pick_tells_the_cursors_column() {

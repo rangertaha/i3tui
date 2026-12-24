@@ -968,6 +968,16 @@ impl<H: Host> Ctl<H> {
         Handled::Yes
     }
 
+    /// Takes the filter off, and says so, so code that set it knows.
+    fn unfilter(&self) {
+        self.kept.borrow_mut().filter = None;
+        self.emit(ListEvent {
+            event: "unfiltered".to_owned(),
+            ..ListEvent::default()
+        });
+        self.redraw();
+    }
+
     pub(crate) fn key(&self, key: &KeyEvent) -> Handled {
         if self.kept.borrow().typing {
             return self.typing(key);
@@ -1058,10 +1068,7 @@ impl<H: Host> Ctl<H> {
                 self.kept.borrow_mut().query.clear();
                 self.redraw();
             }
-            KeyCode::Esc if none && filtered => {
-                self.kept.borrow_mut().filter = None;
-                self.redraw();
-            }
+            KeyCode::Esc if none && filtered => self.unfilter(),
             KeyCode::Char('s') if none => H::sort(self),
             KeyCode::Char(' ') if none && self.multi && n > 0 => self.choose(),
             KeyCode::Enter if none && n > 0 => self.pick(),

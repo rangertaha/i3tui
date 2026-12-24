@@ -406,10 +406,10 @@ fn a_command_with_words_after_it_is_sent_on_enter() {
     );
 }
 
-/// Cut corners: the top right and bottom left cells are half a cell of
+/// Cut corners: the top right cell is half a cell of
 /// the ground, on a diagonal.
 #[test]
-fn cut_corners_draw_a_diagonal_at_two_ends() {
+fn cut_corners_draw_a_diagonal_at_the_top_right() {
     let footer = i3tui_components::Footer::new()
         .hint("q", "quit")
         .small("v1")
@@ -418,5 +418,31 @@ fn cut_corners_draw_a_diagonal_at_two_ends() {
     t.frame();
     let rows: Vec<String> = t.screen().lines().map(str::to_owned).collect();
     assert!(rows[0].ends_with('◣'), "{rows:?}");
-    assert!(rows[1].starts_with('◥'), "{rows:?}");
+    assert!(!rows[1].starts_with('◥'), "{rows:?}");
+}
+
+#[test]
+fn border_top_underlines_the_row_above_the_bar() {
+    use ratatui_core::style::Modifier;
+    let footer = i3tui_components::Footer::new()
+        .hint("q", "quit")
+        .border_top(true);
+    let mut t = i3tui_kernel::testing::TestApp::new(footer.into()).size(20, 2);
+    t.frame();
+    let rows: Vec<String> = t.screen().lines().map(str::to_owned).collect();
+    assert!(
+        rows[0].trim().is_empty() && rows[1].contains("q quit"),
+        "{rows:?}"
+    );
+    let buf = t.buffer();
+    for x in 0..20 {
+        let (line, bar) = (&buf[(x, 0)], &buf[(x, 1)]);
+        assert!(line.modifier.contains(Modifier::UNDERLINED), "{x}");
+        assert_ne!(
+            line.underline_color,
+            ratatui_core::style::Color::Reset,
+            "{x}"
+        );
+        assert!(!bar.modifier.contains(Modifier::UNDERLINED), "{x}");
+    }
 }

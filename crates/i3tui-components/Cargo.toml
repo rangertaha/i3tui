@@ -18,7 +18,8 @@ i3tui-kernel.workspace = true
 i3tui-layout.workspace = true
 i3tui-theme.workspace = true
 # The buffer, rects and styles a leaf draws with.
-ratatui-core.workspace = true
+# The footer's line is an underline in its own colour.
+ratatui-core = { workspace = true, features = ["underline-color"] }
 # Text measured and cut grapheme by grapheme, as the buffer draws it.
 unicode-segmentation.workspace = true
 # The editor behind every typed field, shared with the widgets.

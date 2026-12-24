@@ -34,6 +34,7 @@ struct Props {
     outline: bool,
     seam: bool,
     cut: bool,
+    notice: Option<(String, i3tui_theme::Variant)>,
     dim: Option<u16>,
     refocus: u64,
     on_close: Option<Callback<CloseReason>>,
@@ -62,6 +63,7 @@ impl Drawer {
                 outline: true,
                 seam: false,
                 cut: false,
+                notice: None,
                 dim: None,
                 refocus: 0,
                 on_close: None,
@@ -167,6 +169,15 @@ impl Drawer {
     #[must_use]
     pub const fn cut_corners(mut self, cut: bool) -> Self {
         self.props.cut = cut;
+        self
+    }
+
+    /// A line at its foot, in a thin box in `variant`'s colour: what just
+    /// happened in it, a save or what went wrong. Empty text shows none.
+    #[must_use]
+    pub fn notice(mut self, text: impl Into<String>, variant: i3tui_theme::Variant) -> Self {
+        let text = text.into();
+        self.props.notice = (!text.trim().is_empty()).then_some((text, variant));
         self
     }
 
@@ -297,53 +308,103 @@ mod imp {
             Some(right) if p.cut => {
                 Element::from(Stack::new().child(edged).child(i3tui_kernel::leaf(Corners {
                     right,
-                    line: skin.ink(skin.glow()),
+                    fill: skin.glow(),
+                    under: skin.role(i3tui_theme::Role::Ground),
                 })))
             }
             _ => edged,
         }
     }
 
-    /// Two corners of one side cut on a diagonal 3 cells across: the
-    /// cells past it cleared, the diagonal drawn in the outline's colour.
+    /// The two corners of one side cut on a diagonal: a thin line in the
+    /// edge line's colour from the end of the edge out to the corner, on
+    /// the app's ground. The edge runs down the side of its cells, so the
+    /// diagonal, corner to corner, meets it.
     #[derive(Clone, PartialEq)]
     struct Corners {
         /// The right side's corners, else the left's.
         right: bool,
-        line: ratatui_core::style::Style,
+        /// The edge line's colour, and the app's ground behind it.
+        fill: ratatui_core::style::Color,
+        under: ratatui_core::style::Color,
     }
-
-    /// How many cells across and down a cut corner takes.
-    const CUT: u16 = 1;
 
     impl i3tui_kernel::Draw for Corners {
         fn draw(&self, c: &mut i3tui_kernel::Canvas<'_>, _: &i3tui_kernel::DrawCx) {
             let area = c.area();
-            if area.width < CUT * 2 || area.height < CUT * 2 {
+            if area.width < 2 || area.height < 2 {
                 return;
             }
-            let clear = ratatui_core::style::Style::reset();
-            for d in 0..CUT {
-                for e in 0..CUT - d {
-                    // `d` in from the side, `e` in from the top or bottom:
-                    // on the diagonal when they make CUT - 1.
-                    let x = if self.right { area.width - 1 - d } else { d };
-                    let on = d + e == CUT - 1;
-                    let (top, bottom) = (e, area.height - 1 - e);
-                    let (up, down) = if self.right {
-                        ("╲", "╱")
-                    } else {
-                        ("╱", "╲")
-                    };
-                    if on {
-                        c.cell((x, top), up, self.line);
-                        c.cell((x, bottom), down, self.line);
-                    } else {
-                        c.cell((x, top), " ", clear);
-                        c.cell((x, bottom), " ", clear);
-                    }
-                }
+            let style = ratatui_core::style::Style::new()
+                .fg(self.fill)
+                .bg(self.under);
+            let (x, top, bottom) = if self.right {
+                (area.width - 1, "╲", "╱")
+            } else {
+                (0, "╱", "╲")
+            };
+            c.cell((x, 0), top, style);
+            c.cell((x, area.height - 1), bottom, style);
+        }
+    }
+
+    /// `framed` with its notice under it, when it has one.
+    fn noticed(p: &Props, skin: &Skin, framed: Element) -> Element {
+        let Some((text, variant)) = &p.notice else {
+            return framed;
+        };
+        Column::of([
+            framed.hint(Grow),
+            i3tui_kernel::leaf(Notice {
+                text: text.clone(),
+                line: skin.ink(skin.variant(*variant)),
+                text_style: skin.text(),
+            }),
+        ])
+    }
+
+    /// One line in a thin box: a drawer's notice.
+    #[derive(Clone, PartialEq)]
+    struct Notice {
+        text: String,
+        line: ratatui_core::style::Style,
+        text_style: ratatui_core::style::Style,
+    }
+
+    impl i3tui_kernel::Draw for Notice {
+        fn draw(&self, c: &mut i3tui_kernel::Canvas<'_>, _: &i3tui_kernel::DrawCx) {
+            let area = c.area();
+            if area.width < 4 || area.height < 3 {
+                return;
             }
+            let (right, bottom) = (area.width - 1, area.height - 1);
+            for x in 1..right {
+                c.cell((x, 0), "─", self.line);
+                c.cell((x, bottom), "─", self.line);
+            }
+            for y in 1..bottom {
+                c.cell((0, y), "│", self.line);
+                c.cell((right, y), "│", self.line);
+            }
+            c.cell((0, 0), "┌", self.line);
+            c.cell((right, 0), "┐", self.line);
+            c.cell((0, bottom), "└", self.line);
+            c.cell((right, bottom), "┘", self.line);
+            crate::base::write_fit(
+                c,
+                (2, 1),
+                &self.text,
+                area.width - 4,
+                crate::base::Shrink::End,
+                self.text_style,
+            );
+        }
+
+        fn measure(&self, limits: i3tui_kernel::Limits) -> i3tui_kernel::Size {
+            limits.clamp(i3tui_kernel::Size {
+                width: limits.max.width,
+                height: 3,
+            })
         }
     }
 
@@ -481,6 +542,7 @@ mod imp {
                     },
                 )
             };
+            let framed = noticed(p, &skin, framed);
             let framed = dimmed(edged(p, &skin, framed), p.dim.is_some());
             // Slid away, it's hidden, so the focus in it goes back to
             // what's under it, and nothing in it hears a key.
