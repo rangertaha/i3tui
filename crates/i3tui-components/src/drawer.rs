@@ -34,6 +34,7 @@ struct Props {
     outline: bool,
     seam: bool,
     cut: bool,
+    top_line: bool,
     notice: Option<(String, i3tui_theme::Variant)>,
     dim: Option<u16>,
     refocus: u64,
@@ -63,6 +64,7 @@ impl Drawer {
                 outline: true,
                 seam: false,
                 cut: false,
+                top_line: false,
                 notice: None,
                 dim: None,
                 refocus: 0,
@@ -163,12 +165,22 @@ impl Drawer {
         self
     }
 
-    /// Trims the two corners on the side it meets the content with a
-    /// diagonal three cells each way: the top and bottom left of one that
-    /// slides in from the right. Off unless set.
+    /// Cuts the two corners on the side it meets the content, each a thin
+    /// diagonal one cell big: the top and bottom left of one that slides
+    /// in from the right. Off unless set.
     #[must_use]
     pub const fn cut_corners(mut self, cut: bool) -> Self {
         self.props.cut = cut;
+        self
+    }
+
+    /// A bright line along the top of a drawer on the left or right, in
+    /// its edge's colour, on the row kept clear there: it stands out from
+    /// what's above, and joins the cut corner. Off unless set; one with
+    /// an outline has one already.
+    #[must_use]
+    pub const fn top_line(mut self, line: bool) -> Self {
+        self.props.top_line = line;
         self
     }
 
@@ -252,6 +264,7 @@ mod imp {
         element,
     };
     use ratatui_core::layout::Rect;
+    use ratatui_core::style::Style;
 
     use super::{CloseReason, Props, between, share_of, shown};
     use crate::base::{Column, Grow, Reporter, Skin, Slot, Strip, bold, fire};
@@ -297,53 +310,87 @@ mod imp {
     /// side it meets the content, or flat.
     fn edged(p: &Props, skin: &Skin, framed: Element) -> Element {
         let edged = plain_edged(p, skin, framed);
-        // Its inner side's corners trimmed, when asked and it's tall
-        // and wide enough; only a drawer from the left or right has one.
+        // Its inner side's corners and its top trimmed, when asked; only
+        // a drawer from the left or right has them.
         let inner = match p.edge {
             Edge::Right => Some(false),
             Edge::Left => Some(true),
             Edge::Top | Edge::Bottom => None,
         };
-        match inner {
-            Some(right) if p.cut => {
-                Element::from(Stack::new().child(edged).child(i3tui_kernel::leaf(Corners {
-                    right,
-                    fill: skin.glow(),
-                    under: skin.role(i3tui_theme::Role::Ground),
-                })))
+        let line = p.top_line && !p.outline && !p.bare;
+        let Some(right) = inner.filter(|_| p.cut || line) else {
+            return edged;
+        };
+        let style = Style::new().fg(skin.glow());
+        let mut stack = Stack::new().child(edged);
+        if line {
+            let style = style.bg(skin.shade());
+            stack = stack.child(i3tui_kernel::leaf(Fill("▔", style)));
+        }
+        if p.cut {
+            let style = style.bg(skin.role(i3tui_theme::Role::Ground));
+            let (top, bottom) = if right {
+                ("╲", "╱")
+            } else {
+                ("╱", "╲")
+            };
+            stack = stack
+                .child(i3tui_kernel::leaf(Fill(top, style)))
+                .child(i3tui_kernel::leaf(Fill(bottom, style)));
+        }
+        Element::from(stack).layout(Trimmed { right, line })
+    }
+
+    /// One symbol in every cell it has.
+    #[derive(Clone, PartialEq)]
+    struct Fill(&'static str, Style);
+
+    impl i3tui_kernel::Draw for Fill {
+        fn draw(&self, c: &mut i3tui_kernel::Canvas<'_>, _: &i3tui_kernel::DrawCx) {
+            let area = c.area();
+            for y in 0..area.height {
+                for x in 0..area.width {
+                    c.cell((x, y), self.0, self.1);
+                }
             }
-            _ => edged,
         }
     }
 
-    /// The two corners of one side as a box's: `┌` and `└` on the left,
-    /// `┐` and `┘` on the right, in the edge line's colour on the app's
-    /// ground.
-    #[derive(Clone, PartialEq)]
-    struct Corners {
-        /// The right side's corners, else the left's.
+    /// The panel over the whole area, then what trims its edge: the line
+    /// along its top if it has one, then its inner side's two corners.
+    /// Each has only the cells it draws, as a leaf takes the clicks on
+    /// the cells it has.
+    struct Trimmed {
+        /// The inner side is the right one.
         right: bool,
-        /// The edge line's colour, and the app's ground behind it.
-        fill: ratatui_core::style::Color,
-        under: ratatui_core::style::Color,
+        line: bool,
     }
 
-    impl i3tui_kernel::Draw for Corners {
-        fn draw(&self, c: &mut i3tui_kernel::Canvas<'_>, _: &i3tui_kernel::DrawCx) {
-            let area = c.area();
-            if area.width < 2 || area.height < 2 {
-                return;
+    impl Layout for Trimmed {
+        fn measure(&self, limits: Limits, children: &mut Children<'_>) -> Size {
+            children.measure(0, limits)
+        }
+
+        fn arrange(&self, area: Rect, children: &mut Children<'_>, out: &mut Vec<Rect>) {
+            out.push(area);
+            let fits = area.width > 1 && area.height > 1;
+            if self.line {
+                out.push(Rect {
+                    height: u16::from(fits),
+                    ..area
+                });
             }
-            let style = ratatui_core::style::Style::new()
-                .fg(self.fill)
-                .bg(self.under);
-            let (x, top, bottom) = if self.right {
-                (area.width - 1, "┐", "┘")
+            let x = if self.right {
+                area.right().saturating_sub(1)
             } else {
-                (0, "┌", "└")
+                area.x
             };
-            c.cell((x, 0), top, style);
-            c.cell((x, area.height - 1), bottom, style);
+            let size = u16::from(fits);
+            for y in [area.y, area.bottom().saturating_sub(1)] {
+                if out.len() < children.len() {
+                    out.push(Rect::new(x, y, size, size));
+                }
+            }
         }
     }
 

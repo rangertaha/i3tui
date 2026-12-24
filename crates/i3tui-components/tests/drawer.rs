@@ -641,24 +641,27 @@ fn a_seam_draws_a_line_where_it_meets_the_content() {
     assert!(!screen.contains(['▔', '▁', '▕']), "{screen}");
 }
 
-/// Cut corners: the top and bottom of its inner side drawn as a box's,
-/// in the edge's colour.
+/// Cut corners: the top and bottom of its inner side, each a thin
+/// diagonal in the edge's colour, from the right and from the left.
 #[test]
-fn cut_corners_draw_the_inner_side_as_a_box() {
-    let drawer = Drawer::new(Text::new("panel"))
-        .over(Text::new("content"))
-        .share(50)
-        .cut_corners(true)
-        .open(true);
-    let mut t = app(drawer, 40, 10);
-    t.advance(Duration::from_secs(1));
-    t.frame();
-    let buf = t.buffer();
-    let x = (0..40u16)
-        .find(|&x| buf[(x, 0)].symbol() == "┌")
-        .unwrap_or_else(|| panic!("no cut on row 0:\n{}", t.screen()));
-    assert_eq!(buf[(x, 9)].symbol(), "└", "{}", t.screen());
-    assert_ne!(buf[(x, 0)].fg, buf[(x, 0)].bg, "{}", t.screen());
+fn cut_corners_trim_the_inner_side_on_a_diagonal() {
+    for (edge, top, bottom) in [(Edge::Right, "╱", "╲"), (Edge::Left, "╲", "╱")] {
+        let drawer = Drawer::new(Text::new("panel"))
+            .over(Text::new("content"))
+            .edge(edge)
+            .share(50)
+            .cut_corners(true)
+            .open(true);
+        let mut t = app(drawer, 40, 10);
+        t.advance(Duration::from_secs(1));
+        t.frame();
+        let buf = t.buffer();
+        let x = (0..40u16)
+            .find(|&x| buf[(x, 0)].symbol() == top)
+            .unwrap_or_else(|| panic!("no cut on row 0:\n{}", t.screen()));
+        assert_eq!(buf[(x, 9)].symbol(), bottom, "{}", t.screen());
+        assert_ne!(buf[(x, 0)].fg, buf[(x, 0)].bg, "{}", t.screen());
+    }
 }
 
 /// A notice: one line at its foot, in a thin box.
@@ -709,4 +712,60 @@ fn on_a_side_its_content_starts_a_line_down() {
     assert_eq!(row_of(Edge::Right), [1]);
     assert_eq!(row_of(Edge::Left), [1]);
     assert_eq!(row_of(Edge::Bottom), [4]);
+}
+
+/// Its cut corners and top line are drawn over its edge and take no
+/// clicks: a button in it is still pressed.
+#[test]
+fn cut_corners_leave_the_clicks_to_what_is_in_it() {
+    let pressed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = std::rc::Rc::clone(&pressed);
+    let drawer =
+        Drawer::new(i3tui_components::Button::new("Go").on_press(move || seen.set(seen.get() + 1)))
+            .over(Text::new("content"))
+            .outline(false)
+            .seam(true)
+            .share(50)
+            .cut_corners(true)
+            .top_line(true)
+            .open(true);
+    let mut t = app(drawer, 40, 10);
+    t.advance(Duration::from_secs(1));
+    t.frame();
+    let (x, y) = (0..10u16)
+        .flat_map(|y| (0..40u16).map(move |x| (x, y)))
+        .find(|&at| t.buffer()[at].symbol() == "G")
+        .unwrap_or_else(|| panic!("no button:\n{}", t.screen()));
+    t.click(x, y);
+    t.frame();
+    assert_eq!(pressed.get(), 1, "{}", t.screen());
+}
+
+/// A line along its top, in the edge's colour, from the cut corner to
+/// the far side; none unless asked.
+#[test]
+fn a_top_line_runs_from_the_corner_in_the_edge_s_colour() {
+    for on in [true, false] {
+        let drawer = Drawer::new(Text::new("panel"))
+            .over(Text::new("content"))
+            .outline(false)
+            .seam(true)
+            .share(50)
+            .cut_corners(true)
+            .top_line(on)
+            .open(true);
+        let mut t = app(drawer, 40, 10);
+        t.advance(Duration::from_secs(1));
+        t.frame();
+        let buf = t.buffer();
+        let from = (0..40u16)
+            .find(|&x| buf[(x, 0)].symbol() == "╱")
+            .unwrap_or_else(|| panic!("no corner:\n{}", t.screen()));
+        let line = (from + 1..40).all(|x| {
+            let cell = &buf[(x, 0)];
+            cell.symbol() == "▔" && cell.fg == buf[(from, 4)].fg
+        });
+        assert_eq!(line, on, "{}", t.screen());
+        assert!(t.screen().contains("panel"), "{}", t.screen());
+    }
 }
