@@ -1010,3 +1010,69 @@ fn a_star_keeps_the_rows_like_the_cell_and_lets_go() {
     assert!(screen.contains("21/40"), "all, on the same row: {screen}");
     assert!(events.borrow().iter().any(|e| e == "unfiltered"));
 }
+
+/// Three rows of a name and a price, the headings always on.
+fn priced() -> StreamTable {
+    StreamTable::new([
+        i3tui_components::Column::new("Name"),
+        i3tui_components::Column::number("Price"),
+    ])
+    .rows([
+        json!({"key": "a", "name": "apple", "price": 3}),
+        json!({"key": "b", "name": "berry", "price": 1}),
+    ])
+    .headings(i3tui_components::Headings::Always)
+}
+
+/// Where the `≡` is on the screen, by column and row.
+fn button(t: &i3tui_kernel::testing::TestApp) -> Option<(u16, u16)> {
+    t.screen().lines().enumerate().find_map(|(y, line)| {
+        let x = line.chars().position(|c| c == '≡')?; // ascii: one-cell glyphs
+        Some((u16::try_from(x).ok()?, u16::try_from(y).ok()?))
+    })
+}
+
+/// A click on the `≡` opens the menu `m` opens, and sorts nothing.
+#[test]
+fn a_click_on_the_headings_button_opens_the_menu() {
+    let mut t = app(priced(), 60, 16);
+    assert!(frames_until(&mut t, "berry"), "{}", t.screen());
+    let (x, y) = button(&t).expect("the button");
+    let screen = t.screen();
+    let heads = screen.lines().nth(usize::from(y)).unwrap_or_default();
+    assert!(
+        heads.contains("NAME") && heads.contains("PRICE"),
+        "{screen}"
+    );
+    t.click(x, y);
+    assert!(frames_until(&mut t, "Sources"), "{}", t.screen());
+    let mut by_key = app(priced(), 60, 16);
+    assert!(frames_until(&mut by_key, "berry"));
+    by_key.press(i3tui_kernel::KeyCode::Tab);
+    by_key.type_text("m");
+    assert!(frames_until(&mut by_key, "Sources"), "{}", by_key.screen());
+    assert_eq!(t.screen(), by_key.screen(), "the same menu");
+}
+
+/// The `≡` covers no heading at any width, goes from a narrow table, and
+/// `.menu(false)` leaves it out.
+#[test]
+fn the_headings_button_leaves_the_titles_whole() {
+    for width in 10..40 {
+        let mut t = app(priced(), width, 10);
+        assert!(frames_until(&mut t, "berry"), "{}", t.screen());
+        let screen = t.screen();
+        let Some((x, y)) = button(&t) else {
+            assert!(width < 20, "gone at {width}\n{screen}");
+            continue;
+        };
+        assert!(width >= 16, "there at {width}\n{screen}");
+        let line = screen.lines().nth(usize::from(y)).unwrap_or_default();
+        assert!(line.contains("NAME") && line.contains("PRICE"), "{screen}");
+        let before = line.chars().nth(usize::from(x) - 1); // ascii: one-cell glyphs
+        assert_eq!(before, Some(' '), "clear of the last title\n{screen}");
+    }
+    let mut t = app(priced().menu(false), 60, 10);
+    assert!(frames_until(&mut t, "berry"), "{}", t.screen());
+    assert_eq!(button(&t), None, "{}", t.screen());
+}

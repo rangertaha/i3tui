@@ -106,6 +106,7 @@
 - Tiling: `Esc` three times in a row stops a running `:timer`, as its `unlock` key does, and a line under the digits says both. With `unlock none` no key stops it, as before.
 - Tiling: a pane's corners are brighter than its lines, halfway to white, as a component's are, and corners and joins stay thin when the focus thickens its sides. A join (`├ ┬ ┼`) has its line's colour.
 - Tiling: the menu's name on the bar is `≡`, not `MENU` (`Components::menu_name` gives another), and the default status line no longer says where the pane is in the tree. `statusline mode pane | program position` brings `1>1>3` back.
+- StreamTable: a `≡` at the right end of the headings opens its menu, as `m` does. `.menu(false)` leaves it out, and so does a table under 16 cells wide.
 - Tiling: `close workspace` by hand asks first, once for all its panes, as `kill` does: `Close workspace 1 and its 3 panes? y/n`. A script or the API is never asked, and `confirm_kill off` turns both questions off.
 - FileBrowser: read again (`r`, `zh`) it stays scrolled where it was. The cursor stays on its entry from view to view. In the tree `/` filters the lines and `Enter` opens the match, a double click opens a file, and a folder that can't be read says so. Set-user, set-group and sticky show in the permissions, and `PathJumped` isn't sent for a jump refused.
 - FileViewer: a log, a table and Markdown say when the file was cut, a file that fails again calls `on_error` again, and a file is laid out once, not on each draw.
