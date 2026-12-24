@@ -791,7 +791,10 @@ impl Runtime {
         for name in &names {
             self.unit(name).stop();
         }
-        let deadline = Instant::now() + GRACE + Duration::from_millis(500);
+        // Each is killed once its own grace is over, so on a busy machine
+        // the last goes a while after this one's. It returns as soon as
+        // all have gone: the rest is only for one that can't be killed.
+        let deadline = Instant::now() + GRACE * 4;
         let mut core = self.lock();
         while core.units.values().any(|unit| unit.live.is_some()) {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -1447,13 +1450,21 @@ fn supervise(runtime: &Runtime, name: &str, turn: u64) {
 /// Says a unit of the thread `turn` didn't start or connect, and why.
 fn no_start(runtime: &Runtime, name: &str, turn: u64, why: String) {
     runtime.edit(|core| {
-        if let Some(unit) = core.units.get_mut(name).filter(|u| u.turn == turn) {
-            unit.go(Step::NoStart);
-            unit.system(why.clone());
-            unit.note(Instant::now(), why.clone());
-            unit.last_exit = Some(why);
-            unit.exit_code = None;
+        if let Some(unit) = core.units.get_mut(name) {
+            if unit.live == Some(turn) {
+                unit.live = None;
+            }
+            if unit.turn == turn {
+                unit.go(Step::NoStart);
+                unit.system(why.clone());
+                unit.note(Instant::now(), why.clone());
+                unit.last_exit = Some(why);
+                unit.exit_code = None;
+            } else if unit.state == State::Stopping {
+                unit.go(Step::Ended { ok: true });
+            }
         }
+        core.retire(name);
     });
 }
 
@@ -1475,6 +1486,18 @@ fn run_service(runtime: &Runtime, name: &str, turn: u64, spec: &Spec) -> Option<
     let program = &spec.program;
     if source {
         runtime.wire(name).fresh();
+    }
+    // Counted before it starts, so a stop or a quit right then waits for
+    // it as for one that's up.
+    let wanted = runtime.edit(|core| {
+        let wanted = !ended(core, name, turn);
+        if wanted && let Some(unit) = core.units.get_mut(name) {
+            unit.live = Some(turn);
+        }
+        wanted
+    });
+    if !wanted {
+        return None;
     }
     match process::start(program, &sink, io) {
         Err(err) => {

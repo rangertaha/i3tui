@@ -394,11 +394,23 @@ fn pid_in(path: &std::path::Path) -> String {
 }
 
 fn gone(pid: &str) -> bool {
-    until(|| {
-        // A zombie has ended too: its parent just hasn't waited yet.
-        std::fs::read_to_string(format!("/proc/{pid}/stat"))
-            .map_or(true, |stat| stat.split_whitespace().nth(2) == Some("Z"))
-    })
+    until(|| ended(pid))
+}
+
+fn ended(pid: &str) -> bool {
+    // A zombie has ended too: its parent just hasn't waited yet.
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .map_or(true, |stat| stat.split_whitespace().nth(2) == Some("Z"))
+}
+
+/// Stops everything as the test ends, failed too, so no script that
+/// ignores TERM is left running.
+struct Stops(Runtime);
+
+impl Drop for Stops {
+    fn drop(&mut self) {
+        self.0.stop_all();
+    }
 }
 
 #[test]
@@ -526,41 +538,43 @@ fn a_unit_a_reload_took_out_is_still_waited_for_as_the_app_quits() {
     let _ = rt.apply(&BTreeMap::new());
     rt.stop_all();
     // The app ends right after: nothing may be left to end later.
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-    assert!(
-        stat.is_empty() || stat.split_whitespace().nth(2) == Some("Z"),
-        "process {pid} outlived stop_all"
-    );
+    assert!(ended(&pid), "process {pid} outlived stop_all");
 }
 
 #[test]
 fn a_unit_put_back_while_it_still_ends_runs_one_copy() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("count");
-    // Each copy adds a line as it starts, and ignores TERM.
+    // Each copy adds a line as it starts, its pid and whether the one
+    // before still runs, and ignores TERM.
     let line = format!(
-        "trap '' TERM; echo up >> {}; while true; do sleep 1; done",
+        "trap '' TERM; f={}; was=$(tail -n 1 $f 2>/dev/null | cut -d' ' -f1); \
+         if [ -n \"$was\" ] && kill -0 $was 2>/dev/null; then how=beside; else how=alone; fi; \
+         echo $$ $how >> $f; while true; do sleep 1; done",
         file.display()
     );
+    let copies = || -> Vec<String> {
+        std::fs::read_to_string(&file)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    };
     let rt = Runtime::new();
+    let _stops = Stops(rt.clone());
     let one = BTreeMap::from([("svc".to_owned(), Spec::service(sh(&line)).start(true))]);
     let _ = rt.apply(&one);
-    assert!(until(
-        || std::fs::read_to_string(&file).is_ok_and(|t| t.lines().count() == 1)
-    ));
+    assert!(until(|| copies().len() == 1));
     let _ = rt.apply(&BTreeMap::new());
     let _ = rt.apply(&one);
     // The new copy waits for the old to be killed, never runs beside it.
-    std::thread::sleep(Duration::from_millis(300));
-    let pids = std::process::Command::new("pgrep")
-        .args(["-f", &format!("echo up >> {}", file.display())])
-        .output()
-        .map_or(1, |out| {
-            String::from_utf8_lossy(&out.stdout).lines().count()
-        });
-    assert_eq!(pids, 1, "two copies run at once");
-    assert!(until(|| rt.unit("svc").state() == State::Running
-        && std::fs::read_to_string(&file)
-            .is_ok_and(|t| t.lines().count() == 2)));
+    assert!(until(
+        || copies().len() == 2 && rt.unit("svc").state() == State::Running
+    ));
+    let copies = copies();
+    assert!(
+        copies.iter().all(|copy| copy.ends_with(" alone")),
+        "two copies ran at once: {copies:?}"
+    );
     rt.stop_all();
 }
