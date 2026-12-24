@@ -47,6 +47,7 @@ mod nav;
 mod parts;
 mod persist;
 mod placing;
+mod prefix;
 mod reconcile;
 mod scroll;
 mod sender;
@@ -94,6 +95,7 @@ pub use parts::{Hit, PartId};
 pub use persist::{
     MAX_SHARED_ID, ModuleSnap, RestoreError, SharedSnap, Snapshot, Values, ViewSnap,
 };
+pub use prefix::TabMove;
 pub use scroll::Scroll;
 pub use sender::Sender;
 pub use shared::{Mount, SharedId};

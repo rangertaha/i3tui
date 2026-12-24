@@ -15,6 +15,8 @@
 //!   last place.
 //! - `Alt-r`: resize mode, see [`Resize`].
 //! - A count, `5` then `j`: the key comes as if pressed five times.
+//! - `gt`, `gT`, `[`, `]`: the innermost tabs' next or previous, see
+//!   [`crate::TabMove`].
 //!
 //! See docs/kernel/keys.md.
 
@@ -117,6 +119,7 @@ const JUMPS: usize = 100;
 pub(crate) struct Nav {
     window: bool,
     count: u32,
+    prefix: crate::prefix::Prefix,
     back: Vec<String>,
     ahead: Vec<String>,
     jumping: bool,
@@ -127,9 +130,10 @@ pub(crate) struct Nav {
 
 impl Kernel {
     /// Whether the kernel's own keys for moving round the tree are on:
-    /// `Alt-h/j/k/l`, `Ctrl-w`, `Alt-a`, `Alt-r`, `Ctrl-o`, counts. On by
-    /// default. A host that has its own use for the keys no component
-    /// took turns them off; moving from code still works.
+    /// `Alt-h/j/k/l`, `Ctrl-w`, `Alt-a`, `Alt-r`, `Ctrl-o`, counts, `gt`,
+    /// `gT`, `[` and `]`. On by default. A host that has its own use for
+    /// the keys no component took turns them off; moving from code still
+    /// works.
     pub fn set_tree_keys(&mut self, on: bool) {
         self.tree_keys = on;
     }
@@ -330,6 +334,11 @@ impl Kernel {
         let Some(v) = self.views.get_mut(view) else {
             return Handled::No;
         };
+        if crate::prefix::read_in(mode) {
+            v.nav.prefix.hear(key);
+        } else {
+            v.nav.prefix.drop_all();
+        }
         let tab = matches!(key.code, KeyCode::Tab | KeyCode::BackTab);
         if v.mode == "resize" && !tab {
             match key.code {
@@ -390,6 +399,10 @@ impl Kernel {
             let _ = moved;
             return Handled::Yes;
         }
+        if let Some(to) = v.nav.prefix.tab_move(key) {
+            self.switch_tab(view, key, to);
+            return Handled::Yes;
+        }
         match key.code {
             KeyCode::Char('w') if key.mods == Mods::CTRL => v.nav.window = true,
             KeyCode::Char(c @ '1'..='9') if none => {
@@ -427,6 +440,7 @@ impl Kernel {
 
     /// Renders again what reads the key mode, when a view's changed.
     pub(crate) fn share_mode(&mut self) {
+        self.share_tab_keys();
         // A shared container shows one: the input view's, else the first.
         let mode = self
             .input_view

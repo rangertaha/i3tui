@@ -145,6 +145,8 @@ pub(crate) struct Store {
     pub(crate) window_blurred: bool,
     /// What keys mean now, in the view keys go to.
     pub(crate) key_mode: crate::KeyMode,
+    /// The tabs `gt` goes to in each view, what `Cx::use_tab_keys` reads.
+    pub(crate) tab_keys: Vec<NodeId>,
     /// Nodes that asked for focus, applied in order.
     pub(crate) focus_requests: Vec<NodeId>,
     /// Those of them that wait while nothing in them can take focus.
