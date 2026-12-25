@@ -1,10 +1,8 @@
 name: Release
 
-# Runs on release tags only. CI runs once; the docs, the crates and the
+# Run by hand on a release tag. CI runs once; the docs, the crates and the
 # GitHub release are published only if it passes.
 on:
-  push:
-    tags: ['v*.*.*']
   workflow_dispatch:
 
 permissions:

@@ -1,17 +1,8 @@
 name: Pages
 
 # Builds the docs and the API docs and deploys them to GitHub Pages.
-# Runs on every push to main that changes the docs or the code, so the
-# site follows main. release.yml calls it too after CI passes on a
-# release tag, and you can run it by hand.
+# Run by hand. release.yml calls it too, after CI passes on a release tag.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - 'crates/**'
-      - 'contrib/site.sh'
-      - '.github/workflows/pages.yml'
   workflow_call:
   workflow_dispatch:
 
