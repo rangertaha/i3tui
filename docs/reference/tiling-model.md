@@ -703,7 +703,8 @@ They are listed, with what each does, its values and its default, in
 [settings](settings.md), made from `settings()`.
 
 `client.ROLE` names one of: `focused`, `selected`, `unfocused`,
-`indicator`, `scope`, `bar`, `ground`, `tabs`, `heading`, `column`,
+`indicator`, `scope`, `bar`, `ground`, `tabs`, `panel`,
+`heading`, `column`,
 `text`, `title`, `muted`, `mode`, `danger`, `warning`, `ok`, `info`,
 `new`, `target`, `rule.1` to `rule.4`, `series.1` to `series.5`
 (`config::Role`, its `named`, `name` and `all`). A colour is an `Rgb`,

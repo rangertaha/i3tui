@@ -58,6 +58,7 @@ pub struct Roles {
     pub bar: Bg,
     pub ground: Bg,
     pub tabs: Bg,
+    pub panel: Bg,
     pub heading: Bg,
     pub title: Fg,
     pub column: Bg,
@@ -126,7 +127,7 @@ pub struct Theme {
 impl Default for Theme {
     /// `i3tui`.
     fn default() -> Self {
-        tron("i3tui")
+        tron("i3tui").with_panel()
     }
 }
 
@@ -158,7 +159,7 @@ impl Theme {
     /// The built-in theme named `name` ([`THEMES`]).
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        match name {
+        let theme = match name {
             "i3tui" | "tron" => Some(tron(name)),
             "amber" => Some(amber()),
             "mono" => Some(mono()),
@@ -167,7 +168,32 @@ impl Theme {
             "bootstrap-light" => Some(bootstrap_light()),
             "i3tui-cb" => Some(colour_blind()),
             _ => scenes::scene(name),
-        }
+        };
+        theme.map(Self::with_panel)
+    }
+
+    /// This, with what floats on the tabs' ground, mixed towards the
+    /// theme's own until its text and lines read there.
+    fn with_panel(self) -> Self {
+        let (tabs, ground) = (self.colour(Role::Tabs), self.colour(Role::Ground));
+        let reads = |panel: Color| {
+            Role::all().all(|role| {
+                let least = match role.kind() {
+                    Kind::Text => 4.5,
+                    Kind::Line => 3.0,
+                    Kind::Ground => return true,
+                };
+                crate::contrast(self.colour(role), panel) >= least
+            })
+        };
+        let panel = (0..=10)
+            .map(|step| crate::mix(tabs, ground, step * 10))
+            .find(|panel| reads(*panel));
+        let source = match panel {
+            Some(Color::Rgb(r, g, b)) => Source::Rgb(Rgb(r, g, b)),
+            _ => self.source(Role::Tabs),
+        };
+        self.with_role(Role::Panel, source)
     }
 
     /// Its name.
@@ -259,6 +285,7 @@ impl Theme {
             bar: bg(Role::Bar),
             ground: bg(Role::Ground),
             tabs: bg(Role::Tabs),
+            panel: bg(Role::Panel),
             heading: bg(Role::Heading),
             title: fg(Role::Title),
             column: bg(Role::Column),
@@ -585,6 +612,33 @@ mod tests {
                 assert!(c >= 4.5, "{} text on {}: {c:.2}", scene.name, band.name());
             }
         }
+    }
+
+    /// What floats stands apart from the ground in every theme, and its
+    /// text and lines read on it.
+    #[test]
+    fn every_themes_panel_is_shaded_and_reads() {
+        for name in THEMES {
+            let Some(theme) = Theme::named(name) else {
+                panic!("{name} is built in")
+            };
+            let panel = theme.colour(Role::Panel);
+            let apart = crate::contrast(panel, theme.colour(Role::Ground));
+            assert!(apart >= 1.05, "{name}: {apart:.2} from the ground");
+            for role in Role::all() {
+                let least = match role.kind() {
+                    Kind::Text => 4.5,
+                    Kind::Line => 3.0,
+                    Kind::Ground => continue,
+                };
+                let c = crate::contrast(theme.colour(role), panel);
+                assert!(c >= least, "{name} {}: {c:.2}", role.name());
+            }
+        }
+        assert_eq!(
+            Theme::default().colour(Role::Panel),
+            Color::Rgb(0x0b, 0x2a, 0x33)
+        );
     }
 
     /// `THEMES` lists every scene, after the first eight, and each is had

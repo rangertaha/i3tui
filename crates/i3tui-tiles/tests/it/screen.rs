@@ -1522,3 +1522,46 @@ fn a_floating_pane_s_corners_are_bright_and_thin() {
     // The grip covers the top left one.
     assert_eq!(corners, vec![lifted(Theme::default().focused.colour()); 3]);
 }
+
+/// The backgrounds drawn, and how many cells are on each.
+fn grounds(m: &mut i3tui_tiles::Manager) -> std::collections::HashMap<Color, usize> {
+    let drawn = terminal(m, 80, 24);
+    let mut grounds = std::collections::HashMap::new();
+    for cell in drawn.backend().buffer().content() {
+        *grounds.entry(cell.bg).or_default() += 1;
+    }
+    grounds
+}
+
+#[test]
+fn what_floats_is_shaded_and_the_panes_are_not() {
+    let panel = Theme::default().panel.colour();
+    let mut m = manager_with("client.tabs #010203\n");
+    press(&mut m, "$mod+Return $mod+Return");
+    assert_eq!(grounds(&mut m).get(&panel), None, "tiled panes alone");
+    ok(m.run("floating toggle"), "it runs");
+    let float = grounds(&mut m).get(&panel).copied().unwrap_or(0);
+    assert!(float > 100, "the floating pane, {float} cells");
+    ok(m.run("floating toggle"), "it runs");
+    assert_eq!(grounds(&mut m).get(&panel), None, "tiled again");
+    ok(m.run("help"), "it runs");
+    let help = grounds(&mut m).get(&panel).copied().unwrap_or(0);
+    assert!(help > 100, "help, {help} cells");
+    press(&mut m, "Escape");
+    ok(m.run("timer 5m"), "it runs");
+    assert_eq!(
+        grounds(&mut m).get(&panel),
+        None,
+        "the timer takes the screen"
+    );
+}
+
+#[test]
+fn a_transparent_panel_leaves_what_floats_on_the_panes_ground() {
+    let panel = Theme::default().panel.colour();
+    let mut m = manager_with("client.panel transparent\nclient.tabs #010203\n");
+    press(&mut m, "$mod+Return $mod+Return");
+    ok(m.run("floating toggle"), "it runs");
+    ok(m.run("help"), "it runs");
+    assert_eq!(grounds(&mut m).get(&panel), None);
+}

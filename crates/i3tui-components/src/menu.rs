@@ -266,10 +266,10 @@ mod imp {
     }
 
     impl Looks {
-        /// A menu's look in `skin`: on the tabs' ground, keys in the focus
+        /// A menu's look in `skin`: on what floats' ground, keys in the focus
         /// colour, the cursor as a block.
         pub(crate) fn of(skin: &Skin) -> Self {
-            let ground = skin.ground(skin.role(Role::Tabs));
+            let ground = skin.ground(skin.floating());
             Self {
                 ground,
                 text: ground.patch(skin.text()),

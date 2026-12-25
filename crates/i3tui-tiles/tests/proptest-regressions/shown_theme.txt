@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc c334b7793ea0f21d682bf1ea96cb389e41b0a9266386c72300b4164fc7c452aa # shrinks to steps = [Open, Paint(0), Swap]
+cc 5eebc78a2638d194ea5cf4f4a8dba800e1c28a0f2c656f12ab39c4b3fbbf2fc6 # shrinks to steps = [Look(0, true), Open]

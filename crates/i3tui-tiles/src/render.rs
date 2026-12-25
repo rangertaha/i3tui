@@ -318,6 +318,11 @@ impl<A: App> Manager<A> {
                 .and_then(|number| self.pane_shot(number, screen.tiling));
             // Only the areas it placed reach the screen.
             let me = &*self;
+            let theme = if overlay.floats() {
+                theme.on_panel()
+            } else {
+                theme
+            };
             on_canvas(buf, area, Some(Target::Overlay(Spot::Inside)), |canvas| {
                 overlay.draw(me, &screen, &theme, canvas)
             })
@@ -730,9 +735,9 @@ impl<A: App> Manager<A> {
             }
             if held {
                 let line = Rect::new(inner.x, inner.y + inner.height - 1, inner.width, 1);
-                let pane = (placed.pane, is_focused);
-                self.draw_status_held(pane, line, theme, (buf, &mut scratch));
+                self.draw_status_held((placed.pane, is_focused), line, theme, (buf, &mut scratch));
             }
+            shade_float(placed, theme, buf);
         }
         if !outlined {
             self.draw_lines(&placement, area, theme, buf);
@@ -2552,6 +2557,24 @@ fn thicken_box(buf: &mut Buffer, area: Rect, how: crate::config::FocusLines) {
     for y in area.top()..area.bottom() {
         thicken(buf, area.left(), y, how);
         thicken(buf, area.right().saturating_sub(1), y, how);
+    }
+}
+
+/// A floating pane on the ground of what floats (`client.panel`), its
+/// lines and name too: each cell on the panes' ground or the terminal's.
+/// A background its program set stays, and the program is told nothing.
+fn shade_float(placed: &crate::layout::Placed, theme: &Theme, buf: &mut Buffer) {
+    use ratatui::style::Color;
+    let panel = theme.panel.colour();
+    if !placed.floating || panel == Color::Reset {
+        return;
+    }
+    let ground = theme.ground.colour();
+    for at in placed.area.intersection(buf.area).positions() {
+        let cell = &mut buf[at];
+        if cell.bg == Color::Reset || cell.bg == ground {
+            cell.set_bg(panel);
+        }
     }
 }
 

@@ -56,7 +56,7 @@ Components don't use palette colours directly. They use roles, which the theme m
 | `ok`, `danger`, `warning`, `info` | the variants | states |
 | `series.1` … `series.5` | primary, info, success, warning, danger | chart series |
 
-The config's `client.<role>` lines set any role's colour (`client.focused #ff9a1f`), and so does a [theme file](theme.md#from-a-file). The roles not in this table, like `scope`, `heading` and `title`, are on [The look](look.md#colours). In Rust, `theme.colour(Role::Danger)` or `theme.role("danger")` gives one, and `theme.roles()` gives them all, each typed as text, a line or a ground so a ground can't be drawn as text by mistake.
+The config's `client.<role>` lines set any role's colour (`client.focused #ff9a1f`), and so does a [theme file](theme.md#from-a-file). The roles not in this table, like `scope`, `heading` and `panel`, are on [The look](look.md#colours). In Rust, `theme.colour(Role::Danger)` or `theme.role("danger")` gives one, and `theme.roles()` gives them all, each typed as text, a line or a ground so a ground can't be drawn as text by mistake.
 
 ## Colour blindness
 

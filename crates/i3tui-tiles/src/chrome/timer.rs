@@ -84,6 +84,10 @@ impl<A: App> Overlay<A> for TimerLock {
         self.timer.changed()
     }
 
+    fn floats(&self) -> bool {
+        false
+    }
+
     fn locks(&self) -> bool {
         true
     }

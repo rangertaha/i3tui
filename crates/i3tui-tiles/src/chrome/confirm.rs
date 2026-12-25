@@ -112,6 +112,10 @@ impl<A: App> Overlay<A> for Confirm {
         "confirm"
     }
 
+    fn floats(&self) -> bool {
+        false
+    }
+
     /// `y` and `n` answer it: a paste is no answer.
     fn takes_paste(&self) -> bool {
         false

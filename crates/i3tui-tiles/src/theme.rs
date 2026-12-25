@@ -53,6 +53,10 @@ pub struct Theme {
     pub ground: Bg,
     /// A tab line's background: the tabs not selected are drawn on it.
     pub tabs: Bg,
+    /// The background of what floats over the panes: the finders, help,
+    /// the menu, the settings, a floating pane (`client.panel`).
+    /// Transparent, they are on the panes' ground.
+    pub panel: Bg,
     /// A table's heading row's background.
     pub heading: Bg,
     /// A heading's text: a table's or a list's column names, a folder in
@@ -514,6 +518,7 @@ impl Theme {
             bar: roles.bar,
             ground: roles.ground,
             tabs: roles.tabs,
+            panel: roles.panel,
             heading: roles.heading,
             title: roles.title,
             column: roles.column,
@@ -655,6 +660,7 @@ impl Theme {
             Role::Bar => self.bar.colour(),
             Role::Ground => self.ground.colour(),
             Role::Tabs => self.tabs.colour(),
+            Role::Panel => self.panel.colour(),
             Role::Heading => self.heading.colour(),
             Role::Column => self.column.colour(),
             Role::Text => self.text.colour(),
@@ -689,6 +695,7 @@ impl Theme {
             Role::Bar => self.bar = bg,
             Role::Ground => self.ground = bg,
             Role::Tabs => self.tabs = bg,
+            Role::Panel => self.panel = bg,
             Role::Heading => self.heading = bg,
             Role::Column => self.column = bg,
             Role::Text => self.text = fg,
@@ -725,7 +732,9 @@ impl Theme {
         }
         let line = matches!(role, Role::Unfocused | Role::Indicator | Role::Scope);
         let grounds: &[(&str, Color)] = match role {
-            Role::Ground | Role::Bar | Role::Tabs | Role::Heading | Role::Column => return None,
+            Role::Ground | Role::Bar | Role::Tabs | Role::Panel | Role::Heading | Role::Column => {
+                return None;
+            }
             _ if line => &[("the ground", self.ground.colour())],
             _ => &[
                 ("the ground", self.ground.colour()),
@@ -761,6 +770,7 @@ impl Theme {
             bar: bg,
             ground: bg,
             tabs: bg,
+            panel: bg,
             heading: bg,
             title: fg,
             column: bg,
@@ -799,6 +809,25 @@ impl Theme {
             .get(usize::from(slot).wrapping_sub(1))
             .copied()
             .unwrap_or(self.text)
+    }
+
+    /// This theme as a panel over the panes draws in it: on `panel`, its
+    /// tabs and marked rows halfway to the panes' ground. As it is when
+    /// `panel` is the terminal's own colour, as with no colour drawn.
+    pub(crate) fn on_panel(&self) -> Self {
+        let panel = self.panel.colour();
+        if panel == Color::Reset {
+            return *self;
+        }
+        let marked = match self.ground.colour() {
+            Color::Reset => i3tui_theme::mix(panel, self.text.colour(), 10),
+            ground => i3tui_theme::mix(panel, ground, 50),
+        };
+        Self {
+            ground: self.panel,
+            tabs: Bg::new(marked),
+            ..*self
+        }
     }
 
     /// Plain text.
@@ -953,6 +982,7 @@ mod tests {
                 ("bar", theme.bar),
                 ("heading", theme.heading),
                 ("column", theme.column),
+                ("panel", theme.panel),
             ] {
                 pairs.push((name.clone(), ink, ground, colour.colour(), 4.5));
             }

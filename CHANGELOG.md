@@ -99,10 +99,12 @@
 - `Ctrl+4`, `Ctrl+5`, `Ctrl+6`, `Ctrl+7`, `Ctrl+/`, `Ctrl+@` and `Ctrl+2` read as `Ctrl+\`, `Ctrl+]`, `Ctrl+^`, `Ctrl+_`, `Ctrl+_`, `Ctrl+Space` and `Ctrl+Space`, the keys that send the same byte. A line that binds one of the first spellings is listed in `:config issues`. `Alt+Ctrl+i`, `m` and `[` read as `Alt+Tab`, `Alt+Return` and `Alt+Escape`.
 - `KeyCode` has an `Insert` key. A `match` on `KeyCode` with no `_` arm needs one for it.
 - Times with an offset or in epoch milliseconds now show in your zone, not as sent, in table and list time columns, logs, charts and notifications. Charts read epoch seconds in your zone, not UTC. Set `timezone UTC` to see UTC.
+- `Role` has a `Panel`, and `Roles` and the tiling `Theme` a `panel` field: a `match` on `Role` with no `_` arm, or either written out in full, needs it.
 - The tiling `Theme` has a `zone` field: a `Theme { .. }` written out in full needs it.
 
 ### Changes
 
+- What floats has a ground of its own, the role `panel` (`client.panel`): menus, drawers and popups, and in tiling the Explorer, Help, the menu, the finders, the settings, the map and floating panes, which were on the panes' ground. A background a floating pane's program sets itself stays. `client.panel transparent` puts tiling's back.
 - Tiling: `Esc` three times in a row stops a running `:timer`, as its `unlock` key does, and a line under the digits says both. With `unlock none` no key stops it, as before.
 - Tiling: a pane's corners are brighter than its lines, halfway to white, as a component's are, and corners and joins stay thin when the focus thickens its sides. A join (`├ ┬ ┼`) has its line's colour.
 - Tiling: the menu's name on the bar is `≡`, not `MENU` (`Components::menu_name` gives another), and the default status line no longer says where the pane is in the tree. `statusline mode pane | program position` brings `1>1>3` back.

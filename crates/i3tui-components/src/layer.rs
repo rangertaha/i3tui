@@ -282,7 +282,7 @@ pub(crate) struct Panel {
 
 impl Panel {
     pub(crate) fn new(skin: &Skin, edge: Color) -> Self {
-        let ground = skin.shade();
+        let ground = skin.floating();
         if skin.look.plain {
             Self {
                 ground: Style::new(),
@@ -439,7 +439,7 @@ pub(crate) fn flat_panel(skin: &Skin, content: Element) -> Element {
     Stack::new()
         .child(i3tui_kernel::leaf(Panel {
             edge: None,
-            ..Panel::new(skin, skin.shade())
+            ..Panel::new(skin, skin.floating())
         }))
         .child(content)
         .into()
@@ -466,14 +466,14 @@ pub(crate) fn seamed_panel(skin: &Skin, lines: Lines, content: Element) -> Eleme
     let edge = if skin.look.plain {
         Style::new()
     } else {
-        Style::new().bg(skin.shade()).fg(skin.glow())
+        Style::new().bg(skin.floating()).fg(skin.glow())
     };
     Element::from(
         Stack::new()
             .child(i3tui_kernel::leaf(Seam {
                 panel: Panel {
                     edge: None,
-                    ..Panel::new(skin, skin.shade())
+                    ..Panel::new(skin, skin.floating())
                 },
                 lines,
                 edge,

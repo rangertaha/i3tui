@@ -325,7 +325,7 @@ mod imp {
         let style = Style::new().fg(skin.glow());
         let mut stack = Stack::new().child(edged);
         if line {
-            let style = style.bg(skin.shade());
+            let style = style.bg(skin.floating());
             stack = stack.child(i3tui_kernel::leaf(Fill("▔", style)));
         }
         if p.cut {

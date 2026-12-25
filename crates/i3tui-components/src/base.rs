@@ -120,6 +120,11 @@ impl Skin {
         self.role(Role::Tabs)
     }
 
+    /// The ground of what floats over the rest.
+    pub(crate) fn floating(&self) -> Color {
+        self.role(Role::Panel)
+    }
+
     /// The ground of a footer band.
     pub(crate) fn band(&self) -> Color {
         self.role(Role::Heading)

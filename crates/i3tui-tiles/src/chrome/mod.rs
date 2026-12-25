@@ -189,6 +189,13 @@ pub(crate) trait Overlay<A: App> {
     /// says, so a new one never drops a paste by being left out.
     fn takes_paste(&self) -> bool;
 
+    /// Whether it is a panel over the panes, on the ground of what floats
+    /// (`client.panel`). The timer takes the whole screen, and a question
+    /// the command line's row.
+    fn floats(&self) -> bool {
+        true
+    }
+
     /// Whether it holds every key, `$mod`'s way out included (the
     /// timer).
     fn locks(&self) -> bool {

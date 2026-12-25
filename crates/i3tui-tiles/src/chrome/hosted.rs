@@ -19,6 +19,7 @@ use i3tui_kernel::{Cx, Element, Event, Kernel, Provider, Sender, ViewId, Viewpor
 use i3tui_theme::ThemeProvider;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::{Position, Rect};
+use ratatui::style::Color;
 
 use crate::component_pane::{chrome_theme, key_event, mouse_event};
 use crate::keys::Chord;
@@ -64,6 +65,9 @@ pub(crate) struct Hosted<M: Clone + PartialEq + 'static, O: 'static = ()> {
     /// nothing under it shows: a finder's box. Off, what it leaves blank
     /// shows what's under it, as a Drawer slides.
     opaque: bool,
+    /// Whether a cell the tree gives no background is on the theme's
+    /// ground, not the terminal's.
+    filled: bool,
     /// Where it was last drawn on the screen: its cursor and a click
     /// are placed from there.
     origin: Position,
@@ -154,6 +158,7 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
             slot,
             outbox,
             opaque: false,
+            filled: false,
             origin: Position::new(0, 0),
             started: Instant::now(),
         }
@@ -164,6 +169,12 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
     pub(crate) const fn opaque(mut self) -> Self {
         self.opaque = true;
         self
+    }
+
+    /// [`Self::opaque`], on the ground of the theme it draws in.
+    pub(crate) const fn filled(mut self) -> Self {
+        self.filled = true;
+        self.opaque()
     }
 
     /// Hands the tree `chord`, as the focused component there takes it,
@@ -257,7 +268,11 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
                 if !self.opaque && is_blank(cell) {
                     continue;
                 }
-                buf[(area.x + x, area.y + y)] = cell.clone();
+                let into = &mut buf[(area.x + x, area.y + y)];
+                *into = cell.clone();
+                if self.filled && cell.bg == Color::Reset {
+                    into.set_bg(theme.ground.colour());
+                }
             }
         }
     }

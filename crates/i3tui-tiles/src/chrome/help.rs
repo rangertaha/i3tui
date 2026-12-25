@@ -508,7 +508,7 @@ impl<A: App> Overlay<A> for Help {
             }
             None => self
                 .hosted
-                .insert(Hosted::new(FinderView::tree, view).opaque()),
+                .insert(Hosted::new(FinderView::tree, view).filled()),
         };
         hosted.draw(area, theme, smooth, buf);
         let cursor = hosted.cursor()?;

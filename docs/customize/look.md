@@ -17,7 +17,8 @@ i3tui's default theme, `tron`, looks and feels like imux. Every component is dra
 | `indicator`, `mode` | `#ff9a1f` | a mode that's on, marks, things waiting on you |
 | `heading` | `#101c24` | a table's heading band |
 | `title` | `#7df9ff` | heading text: column names, folders, a month's name, a document's headings |
-| `column`, `tabs` | `#0d1f27`, `#0b2a33` | the cursor's row and column, menus and tab strips |
+| `column`, `tabs` | `#0d1f27`, `#0b2a33` | the cursor's row and column, tab strips |
+| `panel` | `#0b2a33` | what floats: menus, drawers, popups, tiling's Explorer and Help, floating panes |
 | `ok` | `#3dff9a` | up, done, passed |
 | `danger` | `#ff4d5e` | down, failed, destructive |
 | `warning` | `#ff9a1f` | needs a look |
@@ -140,7 +141,7 @@ The [`i3tui-cb`](colors.md#colour-blindness) theme keeps all of this and changes
 | Alert | one line: a line in the variant's colour on its left, one word in that colour (`DONE`, `ERROR`, `WARNING`, `INFO`, `NOTE`), then the text; at `Xs` the word shrinks to its letter |
 | Navbar, Tabs | uppercase names, the active one a chip, the rest `muted` on `tabs` |
 | Modal, Offcanvas | a Tron panel with a glowing edge, over a dimmed screen; drag it by its title or border |
-| Toast | a small `tabs` panel in a corner, its variant's word first |
+| Toast | a small `panel` box in a corner, its variant's word first |
 | Progress | one block: the done part in the variant's colour, the rest a dark shade, with the label, percent and detail written inside |
 | Spinner | the braille spinner in `focused` |
 | Input | text on `column`, cursor a `focused` block, placeholder `muted` |

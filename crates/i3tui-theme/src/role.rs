@@ -19,8 +19,10 @@ pub enum Role {
     Bar,
     /// What everything is drawn on.
     Ground,
-    /// A tab strip or menu's ground.
+    /// A tab strip's ground.
     Tabs,
+    /// What floats over the rest: a panel, a menu, a drawer.
+    Panel,
     /// A table's heading band.
     Heading,
     /// The cursor's row and column tint.
@@ -64,7 +66,7 @@ pub enum Kind {
 
 impl Role {
     /// How many roles there are.
-    pub const COUNT: usize = 29;
+    pub const COUNT: usize = 30;
 
     /// Every role with its name, in the config's order.
     const ALL: [(&'static str, Self); Self::COUNT] = [
@@ -76,6 +78,7 @@ impl Role {
         ("bar", Self::Bar),
         ("ground", Self::Ground),
         ("tabs", Self::Tabs),
+        ("panel", Self::Panel),
         ("heading", Self::Heading),
         ("column", Self::Column),
         ("text", Self::Text),
@@ -134,6 +137,7 @@ impl Role {
             | Self::Bar
             | Self::Ground
             | Self::Tabs
+            | Self::Panel
             | Self::Heading
             | Self::Column
             | Self::Mode => Kind::Ground,
