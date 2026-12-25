@@ -375,12 +375,12 @@ fn workspace_predicted_goes_to_the_workspace_that_usually_follows() {
     for _ in 0..2 {
         press(&mut m, "$mod+1 $mod+3 $mod+2");
     }
-    press(&mut m, "$mod+1 $mod+2 $mod+1 Space n P");
+    press(&mut m, "$mod+1 Space n P");
     assert_eq!(m.tree().current(), 3);
     assert_eq!(
         m.message(),
         Some("Predicted next workspace: 3 (67%)"),
-        "from 1 it went to 3 twice and to 2 once"
+        "from 1 it went to 2 once, making it, and to 3 twice"
     );
     press(&mut m, "Space n P");
     assert_eq!(m.tree().current(), 2);
@@ -705,23 +705,44 @@ fn the_command_line_completes_on_tab_recalls_on_up_and_cuts_a_word() {
 }
 
 #[test]
-fn mod_digits_walk_down_the_tree_and_tree_mode_moves_as_vim() {
+fn a_mod_digit_is_a_workspace_s_however_soon_after_another() {
     let mut m = manager();
+    // Each workspace has a first and a second child to go down to.
+    press(
+        &mut m,
+        "$mod+Return $mod+Return $mod+2 $mod+Return $mod+Return",
+    );
+    press(&mut m, "$mod+1 $mod+2");
+    assert_eq!(m.tree().current(), 2);
+    press(&mut m, "$mod+1");
+    assert_eq!(m.tree().current(), 1, "not workspace 2's first pane");
+    // A plain digit is too, in COMMAND, either side of one.
+    press(&mut m, "2 $mod+1");
+    assert_eq!(m.tree().current(), 1);
+    press(&mut m, "2 1");
+    assert_eq!(m.tree().current(), 1);
+}
+
+#[test]
+fn a_mode_s_digits_walk_down_the_tree_and_tree_mode_moves_as_vim() {
+    let mut m =
+        manager_with("mode \"paths\" {\n  bindsym 1 workspace 1\n  bindsym 2 workspace 2\n}\n");
     // 1 beside a column of 2 over 3.
     press(&mut m, "$mod+Return $mod+Return $mod+v $mod+Return");
     assert_eq!(crate::shape::now(m.tree()), "h[1 v[2 3*]]");
     press(&mut m, "$mod+h");
     assert_eq!(crate::shape::now(m.tree()), "h[1* v[2 3]]");
-    // $mod+1 2 2: workspace 1, its second child (the column), that one's
-    // second: pane 3.
-    press(&mut m, "$mod+1 $mod+2 $mod+2");
+    // 1 2 2 in a mode that binds them: workspace 1, its second child (the
+    // column), that one's second: pane 3.
+    assert!(m.run("mode paths").is_ok());
+    press(&mut m, "1 2 2");
     assert_eq!(crate::shape::now(m.tree()), "h[1 v[2 3*]]");
-    // A pause, and $mod+2 is workspace 2 again.
+    // A pause, and 2 is workspace 2 again.
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    press(&mut m, "$mod+2");
+    press(&mut m, "2");
     assert_eq!(m.tree().current(), 2);
-    // Made with a pane of its own: `$mod+1` now would walk down its tree.
-    assert!(m.run("workspace 1").is_ok());
+    assert!(m.run("mode default").is_ok());
+    press(&mut m, "$mod+1");
     // VISUAL: h up to the column, k to its sibling (pane 1), g, digits.
     press(&mut m, "v");
     assert_eq!(m.mode(), "visual");

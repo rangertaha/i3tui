@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Tiling: `$mod` with a digit always goes to that workspace, as in i3. Pressed within a second of another one it went to a child of the node reached (`$mod+1 1 1`), so `$mod+2` then `$mod+1` stayed on workspace 2. VISUAL's digits (`$mod+1`, then `v 1`) go to a child.
 - Kernel: `h j k l` and the arrows walk the tree, as i3 moves between its containers. What the focused component has no use for, and a move at its edge, `j` on a list's last row say, goes up to the first container with something that way and down into it, to where the focus last was. On a row of tabs `j` goes into the tab and `k` to what's above. `Alt-h/j/k/l` and `Kernel::focus_toward` go the same way now, and no longer to something that isn't level with the focus. `Handled::edge()` and `Handled::stay()` say it for a component of your own.
 - i3tui-tiles: `widget::blocks`, the parts of a terminal that shows its commands in blocks: `BlockHead`, `LabelledRule`, `PromptBox` and `Completions`, drawn with the theme and no component tree, as `Timer` is.
 - DataTable: visual mode, as a StreamTable's. `v` chooses rows as you move, `y` copies them, `Enter` picks them with their keys in `values.chosen` and cells in `values.cells`, `Esc` lets them go. Chosen rows on pages not here are said and fetched, never left out. `v` selected a block of cells before: that's `Ctrl+V` now, still `select-cells`, and `y` is remapped as `yank`, no longer as `copy`. `on_event` and `events_to`, which never sent anything, now give a StreamTable's `TableEvent`s: `pick`, `copy` and `mode`.

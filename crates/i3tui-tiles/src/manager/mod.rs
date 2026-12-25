@@ -650,8 +650,8 @@ pub struct Manager<A: App = NoApp> {
     items: bool,
     /// When keys became pending in the focused pane: its which-key panel
     /// shows `timeoutlen` after.
-    /// A `$mod` digit path (`$mod+1 1 1`): when the last was pressed and
-    /// the node it reached.
+    /// A path of digits in a mode of the config's (`1 1 1`): when the
+    /// last was pressed and the node it reached.
     path: Option<(std::time::Instant, crate::tree::NodeId)>,
     /// The pane the mode that is on was entered on: when the focus leaves
     /// it, INPUT ends.
@@ -3265,9 +3265,6 @@ impl<A: App> Manager<A> {
                 if chord.modifier || (self.reader.is_idle() && !self.gives_way(chord)) =>
             {
                 self.reader.reset();
-                if chord.modifier && self.path_digit(&command) {
-                    return true;
-                }
                 self.path = None;
                 self.run(&command);
                 true
@@ -3346,7 +3343,7 @@ impl<A: App> Manager<A> {
             self.action = Some("mode");
         }
         match bound {
-            Some(command) if self.path_digit(&command) => {}
+            Some(command) if !chord.modifier && self.path_digit(&command) => {}
             Some(command) => {
                 self.path = None;
                 self.run(&command);
@@ -4547,15 +4544,15 @@ impl<A: App> Manager<A> {
         )));
     }
 
-    /// How long after a `$mod` digit another goes a level down rather
+    /// How long after a mode's digit another goes a level down rather
     /// than to a workspace.
     const PATH_WAIT: std::time::Duration = std::time::Duration::from_millis(1000);
 
-    /// A key bound to `workspace N` (COMMAND's digits, `$mod+1`): typed
+    /// A plain key bound to `workspace N` in a mode of the config's (in
+    /// COMMAND, and with `$mod`, it's always the workspace's): typed
     /// alone, workspace N; soon after another, child N of the node the
     /// path is at, a level down each: `1 2 3 4` goes to the node whose
-    /// path is `1234` (its label `4`), a way to a node besides the focus
-    /// keys. False for any other command.
+    /// path is `1234` (its label `4`). False for any other command.
     fn path_digit(&mut self, command: &Command) -> bool {
         let Command::Workspace(crate::command::WorkspaceArg::Number(n)) = *command else {
             return false;

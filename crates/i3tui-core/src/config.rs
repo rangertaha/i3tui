@@ -480,7 +480,7 @@ pub struct Config {
     /// Whether terminals show line numbers (`numbers on`).
     pub numbers: bool,
     /// Whether a pane's title, a tab and a container's corner show the
-    /// node's place among its parent's children, the last digit `$mod`
+    /// node's place among its parent's children, the digit VISUAL
     /// goes to it by (`node_numbers on`; off by default).
     pub node_numbers: bool,
     /// Whether closing a pane or a workspace by hand (a key, the `:` line,

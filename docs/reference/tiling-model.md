@@ -71,7 +71,7 @@ needs no geometry, only the tree.
 | `Tree` | every workspace's nodes in one arena, which workspace shows, the focus history, the locked panes |
 | `NodeId` | a node: a container, or the leaf of a tiled pane. Generational, so an id kept after its node went names nothing |
 | `PaneId` | a pane, numbered from 1; `get()` gives the number |
-| `NodePath` | a node's place by number: its workspace, then its place (from 1) at each level. Written out (`1234`) it is the digits typed in COMMAND to go to it; `label()` is its last step |
+| `NodePath` | a node's place by number: its workspace, then its place (from 1) at each level. Written out it is its steps as digits (`1234`); `label()` is its last step, the digit VISUAL goes to it by from its parent |
 | `Node` | `parent`, `weight` (its share beside its siblings, `Tree::MIN_WEIGHT` 0.25 to `Tree::MAX_WEIGHT` 6.0) and `kind` |
 | `Kind` | `Pane(PaneId)` or `Container(Container)` |
 | `Container` | `layout`, `children`, `focus` (the child last focused), `label`, `last_split` (to go back to), `locked`, `room` |
