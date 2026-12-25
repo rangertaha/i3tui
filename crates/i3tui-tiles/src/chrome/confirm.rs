@@ -112,6 +112,11 @@ impl<A: App> Overlay<A> for Confirm {
         "confirm"
     }
 
+    /// The question and the cursor after it.
+    fn on_line(&self, _: &Manager<A>) -> Option<(u16, bool)> {
+        Some((width(&self.question).get().saturating_add(2), true))
+    }
+
     fn floats(&self) -> bool {
         false
     }

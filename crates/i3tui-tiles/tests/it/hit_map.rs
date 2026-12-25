@@ -87,6 +87,8 @@ const CONFIGS: &[&str] = &[
     "bar {\n  position bottom\n}\nstatusbars screen",
     "mode_chip on\nname_chip off",
     "confirm_kill on",
+    "statusbars line",
+    "bar {\n  position bottom\n}\nstatusbars line",
 ];
 
 pub(crate) fn shape() -> impl Strategy<Value = Shape> {

@@ -400,6 +400,12 @@ impl<A: App> Overlay<A> for CmdLine {
         true
     }
 
+    /// The mark, what is typed, the cursor after it and a cell clear.
+    fn on_line(&self, _: &Manager<A>) -> Option<(u16, bool)> {
+        let typed = i3tui_text::cells::width(self.text.text()).get();
+        self.pane.is_none().then(|| (typed.saturating_add(4), true))
+    }
+
     fn wheel(&mut self, _down: bool, _manager: &mut Manager<A>) -> Flow {
         Flow::Stay
     }
@@ -546,6 +552,12 @@ impl<A: App> Overlay<A> for CmdLine {
             .map_or(screen.line, |area| {
                 Rect::new(area.x, area.y + area.height - 1, area.width, 1)
             });
+        // On the status line's row the mark is a `>`, as it is idle there.
+        let mark = if screen.one_row() && line == screen.line {
+            "> "
+        } else {
+            ":"
+        };
         let height = cells(rows.len()).min(line.y.saturating_sub(screen.tiling.y));
         // Above the input, the focused pane's status line (else the
         // tiling's last row), from where the typing starts, as nvim's: as
@@ -561,7 +573,7 @@ impl<A: App> Overlay<A> for CmdLine {
         };
         let needs = widest(|row| &row.label) + 2 + widest(|row| &row.note) + 2;
         let wide = cells(needs).max(Self::NARROWEST).min(tiling.width);
-        let x = (line.x + 1)
+        let x = (line.x + i3tui_text::cells::width(mark).get())
             .min((tiling.x + tiling.width).saturating_sub(wide))
             .max(tiling.x);
         let menu = buf.place(Rect::new(x, y, wide, height));
@@ -573,6 +585,7 @@ impl<A: App> Overlay<A> for CmdLine {
             lit,
             menu: at(menu),
             line: at(line),
+            mark,
             typed: self.text.text().to_owned(),
             cursor: i3tui_text::cells::width(self.text.split().0).count(),
         };
@@ -606,6 +619,7 @@ pub(crate) struct CmdView {
     lit: Option<usize>,
     menu: Rect,
     line: Rect,
+    mark: &'static str,
     typed: String,
     cursor: usize,
 }
@@ -641,7 +655,7 @@ fn cmd_view(cx: &mut Cx, (view, out): &(CmdView, Outbox<usize>)) -> Element {
     let line = component(
         super::finder::typed_line,
         super::finder::Prompt::line(
-            ":",
+            view.mark,
             &view.typed,
             view.cursor,
             Style::new().fg(theme.colour(Role::Text)),

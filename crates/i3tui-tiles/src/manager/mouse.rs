@@ -348,6 +348,10 @@ impl<A: App> Manager<A> {
                 self.act("click");
                 self.run(&Command::Menu);
             }
+            Some(Target::Line) => {
+                self.act("click");
+                self.run(&Command::CommandLine(String::new()));
+            }
             Some(Target::Notices) => {
                 self.run(&Command::Notices(crate::command::NoticesArg::List));
             }

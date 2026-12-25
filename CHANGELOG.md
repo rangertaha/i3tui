@@ -104,6 +104,7 @@
 
 ### Changes
 
+- Tiling: `statusbars line` puts the status line and the command line on one row, and gives the panes the row saved. What you type, or a message, is at the left behind a `>`, the status at the right; short of room the status's segments go one by one, the mode last. A click at the left opens the command line.
 - What floats has a ground of its own, the role `panel` (`client.panel`): menus, drawers and popups, and in tiling the Explorer, Help, the menu, the finders, the settings, the map and floating panes, which were on the panes' ground. A background a floating pane's program sets itself stays. `client.panel transparent` puts tiling's back.
 - Tiling: `Esc` three times in a row stops a running `:timer`, as its `unlock` key does, and a line under the digits says both. With `unlock none` no key stops it, as before.
 - Tiling: a pane's corners are brighter than its lines, halfway to white, as a component's are, and corners and joins stay thin when the focus thickens its sides. A join (`├ ┬ ┼`) has its line's colour.

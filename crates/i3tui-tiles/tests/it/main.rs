@@ -42,6 +42,7 @@ mod mouse;
 mod moves;
 mod new_workspace_layout;
 mod notices;
+mod one_row;
 mod operator;
 mod overlay_cursors;
 mod overlay_tops;

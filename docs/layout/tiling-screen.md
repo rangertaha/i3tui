@@ -82,7 +82,7 @@ config names the segments and their order, left `|` right:
 
 ```text
 statusline mode | program position   # the default
-statusbars screen      # screen (the default), all, focused, or off
+statusbars screen      # screen (the default), line, all, focused, or off
 ```
 
 | segment | shows |
@@ -100,14 +100,20 @@ statusbars screen      # screen (the default), all, focused, or off
 | any other name | a segment the program or a plugin gives (imux's scripts: `imux::segment("clock", …)`) |
 
 `statusbars` says where the line is: one for the screen (`screen`, the
-default), every pane's own last row (`all`), only the focused pane's
+default), one on the command line's own row (`line`), every pane's own
+last row (`all`), only the focused pane's
 (`focused`: the others keep the row, so the focus moving never resizes a
 program), or none but those pinned with `zS` (`off`, the mode then on
-the bar). With `screen`, the bar at the top keeps no mode of its own,
-except on a screen under 5 rows, which has no room for the line.
+the bar). With `screen` or `line`, the bar at the top keeps no mode of its own,
+except on a screen under 5 rows (4 with `line`), which has no room.
 
 With `screen` the command line has the row below the status line. With
-pane status lines it opens on the focused pane's, else on the screen's
+`line` they share one, and the panes have a row more: what you type, or a
+message, is at the left behind a `>`, and the status at the right.
+`statusline | program position mode` puts the mode at the far end. Short
+of room, the segments go one by one, the mode last, and what you type is
+never cut for them. A click left of the status opens the command line.
+With pane status lines it opens on the focused pane's, else on the screen's
 last row ([Overlays](tiling-overlays.md#command-line)).
 
 ## Layouts

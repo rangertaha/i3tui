@@ -180,6 +180,65 @@ pub(crate) fn draw_screen(
     draw_on(host, buf, line, (shows, parts), (Ground::Bar, whole), theme);
 }
 
+/// Draws the screen's status line at the right end of `row`, the command
+/// line's own (`statusbars line`), in what the `need` cells at the left
+/// leave: its segments left out one at a time, the first first, the mode
+/// last and only for what is `typed`. Gives the cells left of it.
+pub(crate) fn draw_right(
+    host: &LineHost,
+    buf: &mut Buffer,
+    row: Rect,
+    (shows, parts): (&StatusLine, &Parts),
+    (need, typed): (u16, bool),
+    theme: &Theme,
+) -> Rect {
+    let row = row.intersection(buf.area);
+    if row.is_empty() {
+        return row;
+    }
+    blank(buf, row, theme.on_bar());
+    let whole = row.width >= WHOLE_MODE;
+    let mut segs: Vec<(bool, Seg)> = shows
+        .left
+        .iter()
+        .chain(&shows.right)
+        .map(|segment| {
+            let seg = parts.segment(segment, whole, theme);
+            (*segment == Segment::Mode, seg)
+        })
+        .filter(|(_, seg)| seg.width() > 0)
+        .collect();
+    let wide = |segs: &[(bool, Seg)]| segs.iter().map(|(_, seg)| seg.width()).sum::<usize>();
+    let room = usize::from(row.width.saturating_sub(need));
+    while wide(&segs) > room {
+        if let Some(at) = segs.iter().position(|(mode, _)| !mode) {
+            segs.remove(at);
+        } else {
+            // The mode alone: what is typed takes its cells, a message
+            // is cut before it.
+            if typed || wide(&segs) > usize::from(row.width) {
+                segs.clear();
+            }
+            break;
+        }
+    }
+    let width = u16::try_from(wide(&segs)).unwrap_or(row.width);
+    let left = Rect {
+        width: row.width - width,
+        ..row
+    };
+    if width > 0 {
+        let view = LineView {
+            left: Vec::new(),
+            right: segs.into_iter().map(|(_, seg)| seg).collect(),
+            ground: Ground::Bar,
+        };
+        let at = Rect::new(left.right(), row.y, width, 1);
+        draw_view(host, buf, at, view, theme);
+    }
+    left
+}
+
 /// Draws a status line on `line`, on `ground`, the mode whole or not.
 fn draw_on(
     host: &LineHost,
@@ -203,6 +262,11 @@ fn draw_on(
         right: segments(&shows.right),
         ground,
     };
+    draw_view(host, buf, line, view, theme);
+}
+
+/// Draws `view` on `line`.
+fn draw_view(host: &LineHost, buf: &mut Buffer, line: Rect, view: LineView, theme: &Theme) {
     // What marks the row (the underline of the edge the next pane opens
     // at) stays: the line is drawn over it.
     let marks: Vec<(u16, Option<ratatui::style::Color>)> = (line.x..line.right())

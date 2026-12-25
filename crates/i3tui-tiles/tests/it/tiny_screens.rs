@@ -151,15 +151,17 @@ fn every_overlay_fits_every_small_screen() {
             "open",
             "floating toggle",
         ];
-        let shape = Shape {
-            config: "statusbars screen\nmode_chip on".to_owned(),
-            steps: steps.iter().map(|name| step(name)).collect(),
-            overlay,
-        };
-        for width in 0..12 {
-            for height in 0..8 {
-                if let Err(err) = check(&shape, width, height) {
-                    panic!("{opened:?} at {width}x{height}: {err}");
+        for bars in ["screen", "line"] {
+            let shape = Shape {
+                config: format!("statusbars {bars}\nmode_chip on"),
+                steps: steps.iter().map(|name| step(name)).collect(),
+                overlay,
+            };
+            for width in 0..12 {
+                for height in 0..8 {
+                    if let Err(err) = check(&shape, width, height) {
+                        panic!("{opened:?}, {bars}, at {width}x{height}: {err}");
+                    }
                 }
             }
         }

@@ -901,6 +901,9 @@ pub enum Bars {
     /// own but those pinned on (`zS`). The default.
     #[default]
     Screen,
+    /// One for the screen on the command line's own row: what is typed or
+    /// said at the left behind a `>`, the status at the right.
+    Line,
     /// Every pane its whole line.
     All,
     /// The focused pane its whole line, every other's hidden: each keeps
@@ -1048,8 +1051,8 @@ const SETTINGS: [(&str, &[&str], &str); 28] = [
     ("theme", &THEMES, "the colours: one of the built-in themes"),
     (
         "statusbars",
-        &["screen", "all", "focused", "off"],
-        "the status line: one for the screen above the command line, every pane's, the focused one's, or none",
+        &["screen", "line", "all", "focused", "off"],
+        "the status line: one for the screen above the command line or on its row, every pane's, the focused one's, or none",
     ),
     (
         "lines",
@@ -1309,17 +1312,19 @@ impl Bars {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Screen => "screen",
+            Self::Line => "line",
             Self::All => "all",
             Self::Focused => "focused",
             Self::Off => "off",
         }
     }
 
-    /// The setting named `name` (`screen`, `all`, `focused`, `off`).
+    /// The setting named `name` (`screen`, `line`, `all`, `focused`, `off`).
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         match name {
             "screen" => Some(Self::Screen),
+            "line" => Some(Self::Line),
             "all" => Some(Self::All),
             "focused" => Some(Self::Focused),
             "off" => Some(Self::Off),
@@ -1338,10 +1343,21 @@ impl Bars {
     }
 
     /// Whether the screen has a status line of its own, across its foot
-    /// above the command line.
+    /// above the command line or on its row.
     #[must_use]
     pub const fn screen(self) -> bool {
-        matches!(self, Self::Screen)
+        self.rows() > 0
+    }
+
+    /// The rows the screen's status line and the command line take below
+    /// the tiling: one each, one for both, or none.
+    #[must_use]
+    pub const fn rows(self) -> u16 {
+        match self {
+            Self::Screen => 2,
+            Self::Line => 1,
+            Self::All | Self::Focused | Self::Off => 0,
+        }
     }
 
     /// Whether a pane that holds the row draws its whole line there (else
@@ -2595,7 +2611,7 @@ impl Config {
             }
             (Block::Top, ["statusbars", which]) => {
                 self.statusbars = Bars::named(which).ok_or_else(|| {
-                    format!("statusbars is screen, all, focused or off, not {which}")
+                    format!("statusbars is screen, line, all, focused or off, not {which}")
                 })?;
                 Ok(Block::Top)
             }

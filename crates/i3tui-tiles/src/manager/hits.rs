@@ -91,6 +91,9 @@ pub(crate) enum Target {
     Bar,
     /// The screen's status line: a click there does nothing.
     Status,
+    /// The command line, idle, at the left of the status line's row: it
+    /// opens.
+    Line,
     /// The open overlay.
     Overlay(Spot),
 }
@@ -120,6 +123,7 @@ impl Target {
             Self::Reach(_) | Self::Monitor => "monitor",
             Self::Bar => "bar",
             Self::Status => "status line",
+            Self::Line => "command line",
             Self::Overlay(_) => "overlay",
         }
     }

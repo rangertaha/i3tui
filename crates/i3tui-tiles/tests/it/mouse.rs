@@ -22,7 +22,7 @@ fn pane(m: &i3tui_tiles::Manager, n: u64) -> i3tui_tiles::PaneId {
 }
 
 /// A left click at `column`, `row`.
-fn click(m: &mut i3tui_tiles::Manager, column: u16, row: u16) {
+pub(crate) fn click(m: &mut i3tui_tiles::Manager, column: u16, row: u16) {
     // What is where comes from the last draw.
     let _ = terminal(m, 80, 24);
     let mouse = MouseEvent {

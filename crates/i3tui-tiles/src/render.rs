@@ -215,7 +215,7 @@ impl<A: App> Manager<A> {
         self.running_drawn.set(i3tui_core::usage::now_ms() / 1000);
         let _span = crate::trace::span("i3tui.render");
         let theme = *self.theme();
-        let screen = Screen::of(area, self.config().bar, self.statusbars.screen());
+        let screen = Screen::of(area, self.config().bar, self.statusbars.rows());
         buf.set_style(area, theme.plain());
         // What the focused pane matched of the watch is seen.
         self.see_matches();
@@ -227,22 +227,7 @@ impl<A: App> Manager<A> {
             self.draw_tiling(screen.tiling, &theme, buf);
         }
         self.draw_monitor(screen.tiling, &theme, buf);
-        // The screen's status line, right above the command line; else
-        // the command line is the focused pane's status line when it has
-        // one: `:` types over it, a message shows on it, Esc gives it back.
-        let screen = if screen.status.is_empty() {
-            Screen {
-                line: self.focus_bar.unwrap_or(screen.line),
-                ..screen
-            }
-        } else {
-            let ((), drawn) = on_canvas(buf, area, Some(Target::Status), |canvas| {
-                let line = canvas.place(screen.status);
-                self.draw_screen_status(line, &theme, canvas);
-            });
-            self.record_drawn(Layer::Bar, &drawn);
-            screen
-        };
+        let screen = self.draw_foot(area, screen, &theme, buf);
         let bar_span = crate::trace::span("i3tui.bar");
         // The bar leaves the mode to the status line only when that line
         // is drawn and says it (a `statusline` of their own may not).
@@ -271,10 +256,12 @@ impl<A: App> Manager<A> {
         // The idle line is a message over what it lies on (the focused
         // pane's status line, the tiling's last row) for a moment: a click
         // there is on what is under it.
-        on_canvas(buf, area, None, |canvas| {
-            let line = canvas.place(screen.line);
-            self.draw_line(line, &theme, canvas);
-        });
+        if !screen.one_row() {
+            on_canvas(buf, area, None, |canvas| {
+                let line = canvas.place(screen.line);
+                self.draw_line(line, &theme, canvas);
+            });
+        }
         // A which-key panel, the leader's or a pane's: timed from when it
         // first shows, so it rises from the command line.
         let pending = if self.overlay.is_none() {
@@ -331,6 +318,9 @@ impl<A: App> Manager<A> {
         self.hits.set_typing(drawn.typing);
         self.hits.set_row_on(drawn.row_on);
         self.record_drawn(Layer::Overlay, &drawn);
+        if screen.one_row() {
+            band(buf, screen.line, &theme);
+        }
         // A cursor only in the line it types in, on the screen: never
         // one over a pane or off the screen however small it is.
         cursor.and_then(|at| drawn.cursor(at))
@@ -2096,17 +2086,8 @@ impl<A: App> Manager<A> {
         }
         // A message, else the keys typed so far in the pane (`5d…`); else
         // nothing: the tiling shows through.
-        let pending = self.pending_keys();
-        let (text, style) = match self.message() {
-            Some(message) => (message.to_owned(), Style::from(theme.text)),
-            None if !pending.is_empty() => (format!("{pending}…"), theme.plain()),
-            None => match self.tour_line() {
-                Some(step) => (step, Style::from(theme.focused)),
-                None => match self.start_hint() {
-                    Some(hint) => (hint, theme.dim()),
-                    None => return,
-                },
-            },
+        let Some((text, style)) = self.idle_line(theme) else {
+            return;
         };
         crate::text::clear(buf, area);
         buf.set_style(area, theme.plain());
@@ -2115,6 +2096,89 @@ impl<A: App> Manager<A> {
             style,
         ));
         crate::text::put_line(buf, area.x, area.y, &line, area.width);
+    }
+
+    /// What the command line says while nothing is typed in it, if
+    /// anything.
+    fn idle_line(&self, theme: &Theme) -> Option<(String, Style)> {
+        if let Some(message) = self.message() {
+            return Some((message.to_owned(), Style::from(theme.text)));
+        }
+        let pending = self.pending_keys();
+        if !pending.is_empty() {
+            return Some((format!("{pending}…"), theme.plain()));
+        }
+        if let Some(step) = self.tour_line() {
+            return Some((step, Style::from(theme.focused)));
+        }
+        self.start_hint().map(|hint| (hint, theme.dim()))
+    }
+
+    /// Draws the screen's status line, when it has one, and gives the
+    /// screen with its command line's cells: under the status line, or
+    /// left of it on its row. With none it's the focused pane's status
+    /// line when that has one: `:` types over it, a message shows on it,
+    /// Esc gives it back.
+    fn draw_foot(&mut self, area: Rect, screen: Screen, theme: &Theme, buf: &mut Buffer) -> Screen {
+        if screen.status.is_empty() {
+            Screen {
+                line: self.focus_bar.unwrap_or(screen.line),
+                ..screen
+            }
+        } else if screen.one_row() {
+            self.draw_one_row(area, screen, theme, buf)
+        } else {
+            let ((), drawn) = on_canvas(buf, area, Some(Target::Status), |canvas| {
+                let line = canvas.place(screen.status);
+                self.draw_screen_status(line, theme, canvas);
+            });
+            self.record_drawn(Layer::Bar, &drawn);
+            screen
+        }
+    }
+
+    /// Draws the row the command line and the screen's status line share
+    /// (`statusbars line`): the status at the right, in what the left
+    /// leaves it, and a message or a dim `>` at the left, unless an
+    /// overlay is to draw there. Gives the screen, its command line the
+    /// left's cells.
+    fn draw_one_row(
+        &mut self,
+        area: Rect,
+        screen: Screen,
+        theme: &Theme,
+        buf: &mut Buffer,
+    ) -> Screen {
+        let taken = self
+            .overlay
+            .as_ref()
+            .and_then(|overlay| overlay.on_line(self));
+        let (text, style) = self
+            .idle_line(theme)
+            .unwrap_or_else(|| (">".to_owned(), theme.dim()));
+        let said = i3tui_text::cells::width(&text).get().saturating_add(1);
+        let parts = self.screen_parts(theme);
+        let (line, drawn) = on_canvas(buf, area, Some(Target::Status), |canvas| {
+            let row = canvas.place(screen.status);
+            let line = crate::chrome::statusline::draw_right(
+                &self.screen_line,
+                canvas,
+                row,
+                (&self.config().statusline, &parts),
+                taken.unwrap_or((said, false)),
+                theme,
+            );
+            canvas.target(line, Target::Line);
+            if taken.is_none() {
+                let text = CellStr::new(&text).fit(usize::from(line.width));
+                let style = theme.on_bar().patch(Style { bg: None, ..style });
+                let text = Line::from(Span::styled(text, style));
+                crate::text::put_line(canvas, line.x, line.y, &text, line.width);
+            }
+            line
+        });
+        self.record_drawn(Layer::Bar, &drawn);
+        Screen { line, ..screen }
     }
 
     /// Draws pane `id`'s status line on `line`: whole when it has the
@@ -2162,7 +2226,20 @@ impl<A: App> Manager<A> {
     /// Draws the screen's status line on `line`: the focused pane's, the
     /// mode alone when nothing has the focus.
     fn draw_screen_status(&mut self, line: Rect, theme: &Theme, buf: &mut Buffer) {
-        let parts = if let Some(id) = self.tree().focused() {
+        let parts = self.screen_parts(theme);
+        crate::chrome::statusline::draw_screen(
+            &self.screen_line,
+            buf,
+            line,
+            (&self.config().statusline, &parts),
+            theme,
+        );
+    }
+
+    /// What the screen's status line says: the focused pane's, the mode
+    /// alone when nothing has the focus.
+    fn screen_parts(&mut self, theme: &Theme) -> crate::chrome::statusline::Parts {
+        if let Some(id) = self.tree().focused() {
             self.status_parts(id, true, theme)
         } else {
             let word = self.chip();
@@ -2171,14 +2248,7 @@ impl<A: App> Manager<A> {
                 mode: Some((word, style)),
                 ..crate::chrome::statusline::Parts::default()
             }
-        };
-        crate::chrome::statusline::draw_screen(
-            &self.screen_line,
-            buf,
-            line,
-            (&self.config().statusline, &parts),
-            theme,
-        );
+        }
     }
 
     /// Where pane `id` is in the tiling, as a status line says it: its
@@ -2361,7 +2431,7 @@ impl<A: App> Manager<A> {
     /// what is where.
     #[must_use]
     pub fn shown(&self, area: Rect) -> Vec<(PaneId, Rect)> {
-        let screen = Screen::of(area, self.config().bar, self.statusbars.screen());
+        let screen = Screen::of(area, self.config().bar, self.statusbars.rows());
         place(self.tree(), self.tree().current(), screen.tiling, self)
             .panes
             .into_iter()
@@ -2557,6 +2627,19 @@ fn thicken_box(buf: &mut Buffer, area: Rect, how: crate::config::FocusLines) {
     for y in area.top()..area.bottom() {
         thicken(buf, area.left(), y, how);
         thicken(buf, area.right().saturating_sub(1), y, how);
+    }
+}
+
+/// `line`, typed in by an overlay, on the bar's band as the rest of its
+/// row is.
+fn band(buf: &mut Buffer, line: Rect, theme: &Theme) {
+    use ratatui::style::Color;
+    let grounds = [Color::Reset, theme.ground.colour(), theme.panel.colour()];
+    for at in line.intersection(buf.area).positions() {
+        let cell = &mut buf[at];
+        if grounds.contains(&cell.bg) {
+            cell.set_bg(theme.bar.colour());
+        }
     }
 }
 

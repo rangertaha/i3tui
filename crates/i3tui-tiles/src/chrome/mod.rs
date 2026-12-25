@@ -189,6 +189,13 @@ pub(crate) trait Overlay<A: App> {
     /// says, so a new one never drops a paste by being left out.
     fn takes_paste(&self) -> bool;
 
+    /// How many cells it takes at the left of the row it shares with the
+    /// status line (`statusbars line`), and whether they are typed in,
+    /// never cut for the status. None when it has nothing there.
+    fn on_line(&self, _manager: &Manager<A>) -> Option<(u16, bool)> {
+        None
+    }
+
     /// Whether it is a panel over the panes, on the ground of what floats
     /// (`client.panel`). The timer takes the whole screen, and a question
     /// the command line's row.

@@ -86,6 +86,15 @@ impl Segment {
         self
     }
 
+    /// How many cells it takes.
+    #[must_use]
+    pub fn width(&self) -> usize {
+        self.pieces
+            .iter()
+            .map(|(text, _, _)| i3tui_text::cells::width(text).count())
+            .sum()
+    }
+
     fn is_empty(&self) -> bool {
         self.pieces.iter().all(|(text, _, _)| text.is_empty())
     }
