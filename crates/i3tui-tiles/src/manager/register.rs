@@ -269,11 +269,12 @@ impl<A: App> Manager<A> {
             self.tree.set_focus(pane);
         }
         if !self.fits() {
+            let why = self.no_room();
             self.tree = tree;
             for id in made {
                 self.remove_pane(id);
             }
-            self.fail(Self::NO_ROOM);
+            self.fail(why);
             return;
         }
         let n: usize = shapes.iter().map(|shape| shape.panes().len()).sum();

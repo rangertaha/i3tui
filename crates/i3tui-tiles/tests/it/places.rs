@@ -484,7 +484,7 @@ fn each_place_of_a_pane_keeps_the_size_chosen_for_it() {
     for _ in 0..6 {
         press(&mut m, "l");
     }
-    assert_ne!(m.message(), Some("refused: no room"));
+    assert!(!crate::support::no_room(&m), "{:?}", m.message());
     press(&mut m, "Escape");
     let width = |m: &Manager, id: PaneId| {
         m.shown(area)
@@ -498,7 +498,7 @@ fn each_place_of_a_pane_keeps_the_size_chosen_for_it() {
     // size chosen as its minimum.
     let _ = screen(&mut m, 80, 24);
     press(&mut m, "$mod+v $mod+Return");
-    assert_ne!(m.message(), Some("refused: no room"));
+    assert!(!crate::support::no_room(&m), "{:?}", m.message());
     assert_eq!(m.tree().panes().len(), 3, "{:?}", m.tree().panes());
     assert_eq!(width(&m, pane), kept);
 }
@@ -525,7 +525,7 @@ fn an_undo_refused_for_room_never_ends_a_pane_another_view_shows() {
     // undo let the pane go with the place it had made again.
     let _ = screen(&mut m, 3, 24);
     ok(m.run("undo"), "undo");
-    assert_eq!(m.message(), Some("refused: no room"));
+    assert!(crate::support::no_room(&m), "{:?}", m.message());
     assert!(m.all_panes().contains(&pane), "bob still shows it");
     m.swap_view(&mut bob);
     assert_eq!(m.tree().panes(), [pane], "still in bob's view");

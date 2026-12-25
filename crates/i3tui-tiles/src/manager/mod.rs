@@ -1492,6 +1492,73 @@ impl<A: App> Manager<A> {
         need_w <= tiling.width && need_h <= tiling.height && each
     }
 
+    /// Why the current workspace, as it is now, does not fit the tiling:
+    /// what its panes need across (else down), what there is, and the pane
+    /// that asks for the most of it. Where they fit by compacting, the
+    /// pane that would be left too small. Asked before the tree is put
+    /// back.
+    pub(crate) fn no_room(&self) -> String {
+        let plain = Self::NO_ROOM;
+        let n = self.tree.current();
+        let (Some(tiling), Some(ws)) = (self.tiling, self.tree.workspace(n)) else {
+            return plain.to_owned();
+        };
+        let (wide, high) = crate::layout::min_of(&self.tree, ws.root, self);
+        let across = wide > tiling.width;
+        let (need, have, unit) = if across {
+            (wide, tiling.width, "column")
+        } else if high > tiling.height {
+            (high, tiling.height, "line")
+        } else {
+            return self
+                .left_short(tiling)
+                .map_or_else(|| plain.to_owned(), |short| format!("{plain}: {short}"));
+        };
+        let largest = self
+            .tree
+            .panes_under(ws.root)
+            .into_iter()
+            .filter_map(|id| {
+                let (w, h) = self.min_size(id);
+                Some((if across { w } else { h }, &self.panes.get(&id)?.component))
+            })
+            .max_by_key(|(least, _)| *least)
+            .filter(|(least, _)| *least > 1)
+            .map_or_else(String::new, |(least, kind)| {
+                format!(" ({kind}: at least {least})")
+            });
+        let need = counted(need, unit);
+        format!("{plain}: the panes need {need}{largest}, there are {have}")
+    }
+
+    /// The first tiled pane the layout, as it is now in `tiling`, gives
+    /// less than its minimum: `terminal needs 40 columns, it would have
+    /// 29`.
+    fn left_short(&self, tiling: ratatui::layout::Rect) -> Option<String> {
+        let border = crate::layout::BORDER;
+        let placement = crate::layout::place(&self.tree, self.tree.current(), tiling, self);
+        placement
+            .panes
+            .iter()
+            .filter(|placed| !placed.floating)
+            .find_map(|placed| {
+                let kind = &self.panes.get(&placed.pane)?.component;
+                let (w, h) = self.min_size(placed.pane);
+                let inside = (
+                    placed.area.width.saturating_sub(border),
+                    placed.area.height.saturating_sub(border),
+                );
+                let (need, have) = if inside.0 < w {
+                    (counted(w, "column"), inside.0)
+                } else if inside.1 < h {
+                    (counted(h, "line"), inside.1)
+                } else {
+                    return None;
+                };
+                Some(format!("{kind} needs {need}, it would have {have}"))
+            })
+    }
+
     /// The colours and glyphs i3tui draws with.
     #[must_use]
     pub const fn theme(&self) -> &Theme {
@@ -3949,11 +4016,12 @@ impl<A: App> Manager<A> {
                 .insert_shape_toward(&shape, crate::tree::Direction::Right)
         };
         if !self.fits() {
+            let why = self.no_room();
             self.tree = before;
             for pane in made {
                 self.remove_pane(pane);
             }
-            self.fail(Self::NO_ROOM);
+            self.fail(why);
             return;
         }
         self.tree.set_focus(from);
@@ -5198,6 +5266,11 @@ fn dashed(key: &str) -> String {
         }
         _ => key.to_owned(),
     }
+}
+
+/// `count` of `unit`, as said: `1 line`, `40 columns`.
+fn counted(count: u16, unit: &str) -> String {
+    format!("{count} {unit}{}", if count == 1 { "" } else { "s" })
 }
 
 #[cfg(test)]

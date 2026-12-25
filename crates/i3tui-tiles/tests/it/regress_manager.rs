@@ -218,7 +218,7 @@ fn a_resize_that_gives_a_squeezed_pane_room_is_taken() {
     assert!(m.focus_pane(panes[1]));
     let before = m.tree().clone();
     run(&mut m, "resize grow width");
-    assert_ne!(m.message(), Some("refused: no room"), "it helps");
+    assert!(!crate::support::no_room(&m), "{:?}", m.message());
     assert_ne!(
         serde_json::to_string(m.tree()).ok(),
         serde_json::to_string(&before).ok(),
@@ -503,7 +503,7 @@ fn a_refusal_fails_the_call_that_asked() {
     // No room: refused and failed.
     let _ = crate::support::screen(&mut m, 8, 4);
     let _ = m.run("open");
-    if m.message() == Some("refused: no room") {
+    if crate::support::no_room(&m) {
         assert!(m.take_failure().is_some(), "failed, not only said");
     }
 }

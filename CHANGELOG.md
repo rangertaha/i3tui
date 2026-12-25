@@ -105,6 +105,7 @@
 
 ### Changes
 
+- Tiling: a pane refused for want of room says what is short: `refused: no room: the panes need 123 columns (terminal: at least 40), there are 120`. It said `refused: no room` alone.
 - Tiling: `:timer 1m` counts one minute down. It ran the config's 25 minutes, with `1m` kept as the line to run at the end.
 - Tiling: the command line's completions are drawn on their own ground. The pane beneath, its bottom line say, showed between a row's name and its note.
 - Tiling: a floating pane's grip shows the pane's corner, on the mode's colour as before.

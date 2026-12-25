@@ -654,3 +654,9 @@ pub(crate) fn some<T>(option: Option<T>, what: &str) -> T {
         None => panic!("{what}"),
     }
 }
+
+/// Whether the last thing said is a refusal for want of room.
+pub(crate) fn no_room(m: &Manager) -> bool {
+    m.message()
+        .is_some_and(|said| said.starts_with("refused: no room"))
+}

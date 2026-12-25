@@ -198,7 +198,7 @@ fn a_resize_or_a_pane_past_the_minimum_is_refused() {
     for _ in 0..40 {
         press(&mut m, "l");
     }
-    assert_eq!(m.message(), Some("refused: no room"));
+    assert!(crate::support::no_room(&m), "{:?}", m.message());
     press(&mut m, "Escape");
     let shown = m.shown(ratatui::layout::Rect::new(0, 0, 8, 8));
     assert!(shown.iter().all(|(_, area)| area.width >= 2), "{shown:?}");
@@ -206,7 +206,7 @@ fn a_resize_or_a_pane_past_the_minimum_is_refused() {
     press(&mut m, "$mod+Return $mod+Return");
     assert_eq!(m.tree().panes().len(), 4);
     press(&mut m, "$mod+Return");
-    assert_eq!(m.message(), Some("refused: no room"));
+    assert!(crate::support::no_room(&m), "{:?}", m.message());
     assert_eq!(m.tree().panes().len(), 4);
 }
 
@@ -221,7 +221,7 @@ fn resize_takes_a_pane_under_its_minimum_and_keeps_the_size_chosen() {
     for _ in 0..6 {
         press(&mut m, "l");
     }
-    assert_ne!(m.message(), Some("refused: no room"));
+    assert!(!crate::support::no_room(&m), "{:?}", m.message());
     press(&mut m, "Escape");
     let _ = screen(&mut m, 80, 24);
     let narrowest = |m: &Manager| {
@@ -254,7 +254,7 @@ fn the_config_sets_each_kind_of_pane_s_minimum() {
     press(&mut m, "$mod+Return $mod+Return");
     let _ = screen(&mut m, 80, 24);
     press(&mut m, "$mod+Return");
-    assert_eq!(m.message(), Some("refused: no room"));
+    assert!(crate::support::no_room(&m), "{:?}", m.message());
     assert_eq!(m.tree().panes().len(), 2);
     // A kind's own, in its pane block, in place of the config's: tables
     // at least 10 lines down, so two fit in 24 lines and a third not.
@@ -267,7 +267,7 @@ fn the_config_sets_each_kind_of_pane_s_minimum() {
     press(&mut m, "$mod+v $mod+Return");
     let _ = screen(&mut m, 80, 24);
     press(&mut m, "$mod+v $mod+Return");
-    assert_eq!(m.message(), Some("refused: no room"));
+    assert!(crate::support::no_room(&m), "{:?}", m.message());
     assert_eq!(m.tree().panes().len(), 4);
     // Read back as written, and refused past its bounds.
     let config = m.config();
@@ -275,6 +275,44 @@ fn the_config_sets_each_kind_of_pane_s_minimum() {
     assert_eq!(config.pane_min_size("chart"), (30, 1));
     assert!(crate::support::parse_i3("min_width 0\n").is_err());
     assert!(crate::support::parse_i3("min_height lots\n").is_err());
+}
+
+#[test]
+fn no_room_says_what_is_short() {
+    let mut m = crate::support::manager_with("compact off\nmin_width 30\nmin_height 10\n");
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = screen(&mut m, 80, 24);
+    press(&mut m, "$mod+Return");
+    let said = m.message().unwrap_or_default().to_owned();
+    assert!(
+        said.starts_with("refused: no room: the panes need 93 columns (")
+            && said.ends_with(": at least 30), there are 80"),
+        "{said}"
+    );
+    // Down, once it is the lines that are short.
+    press(&mut m, "$mod+v $mod+Return $mod+Return");
+    let said = m.message().unwrap_or_default().to_owned();
+    assert!(
+        said.starts_with("refused: no room: the panes need 33 lines (")
+            && said.contains(": at least 10), there are 2"),
+        "{said}"
+    );
+}
+
+#[test]
+fn no_room_says_which_pane_compacting_would_leave_short() {
+    // The panes fit as tiles, but one would be under its minimum.
+    let mut m = crate::support::manager_with("min_width 30\n");
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = screen(&mut m, 80, 24);
+    press(&mut m, "$mod+Return");
+    let said = m.message().unwrap_or_default().to_owned();
+    assert!(
+        said.starts_with("refused: no room: ")
+            && said.contains(" needs 30 columns, it would have "),
+        "{said}"
+    );
+    assert_eq!(m.tree().panes().len(), 2);
 }
 
 #[test]
@@ -320,7 +358,7 @@ fn an_undo_with_no_room_is_refused_and_kept() {
     let open = focused(&m);
     assert_eq!(m.tree().panes().len(), 4);
     let _ = m.run("undo");
-    assert_eq!(m.message(), Some("refused: no room"));
+    assert!(crate::support::no_room(&m), "{:?}", m.message());
     assert_eq!(m.tree().panes().len(), 4);
     assert_eq!(
         m.pane_label(open).as_deref(),
@@ -431,7 +469,7 @@ fn a_size_chosen_in_one_view_is_kept_when_another_view_resizes() {
     // the size chosen here is this view's minimum, never reset by his.
     assert!(m.run("split h").is_ok());
     press(&mut m, "$mod+Return");
-    assert_ne!(m.message(), Some("refused: no room"));
+    assert!(!crate::support::no_room(&m), "{:?}", m.message());
     assert_eq!(m.tree().panes().len(), 3);
 }
 

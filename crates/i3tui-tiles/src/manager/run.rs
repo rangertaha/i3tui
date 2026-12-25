@@ -95,7 +95,8 @@ impl<A: App> Manager<A> {
     pub(super) fn unlocks(&self) -> String {
         format!("{} unlocks it", self.key_or_command(&Command::Lock))
     }
-    /// What every step refused for want of room says (and fails with).
+    /// What every step refused for want of room says (and fails with),
+    /// followed by what is short where that is known ([`Self::no_room`]).
     pub(super) const NO_ROOM: &str = "refused: no room";
 
     /// Counts a command run as the person's action. A chain is counted
@@ -1150,9 +1151,10 @@ impl<A: App> Manager<A> {
         if self.fits() {
             return Some(id);
         }
+        let why = self.no_room();
         self.tree = before;
         self.remove_pane(id);
-        self.fail(Self::NO_ROOM);
+        self.fail(why);
         None
     }
 
@@ -1187,9 +1189,10 @@ impl<A: App> Manager<A> {
         if self.tree.insert_pane_as_tabs(target, id, named.is_some()) && self.fits() {
             return Some(id);
         }
+        let why = self.no_room();
         self.tree = before;
         self.remove_pane(id);
-        self.fail(Self::NO_ROOM);
+        self.fail(why);
         None
     }
 
@@ -1221,8 +1224,9 @@ impl<A: App> Manager<A> {
         if self.fits() {
             return Ok(());
         }
+        let why = self.no_room();
         self.tree = before;
-        Err(Self::NO_ROOM.to_owned())
+        Err(why)
     }
 
     /// Opens a new pane of component `name`, made from `saved`, floating
@@ -1275,9 +1279,10 @@ impl<A: App> Manager<A> {
         let before = self.tree.clone();
         self.tree.insert_pane_toward(new, toward);
         if !self.fits() {
+            let why = self.no_room();
             self.tree = before;
             self.remove_pane(new);
-            self.fail(Self::NO_ROOM);
+            self.fail(why);
             return true;
         }
         self.message = Some("popped out".to_owned());
@@ -1297,8 +1302,9 @@ impl<A: App> Manager<A> {
         if self.fits() {
             return true;
         }
+        let why = self.no_room();
         self.tree = before;
-        self.fail(Self::NO_ROOM);
+        self.fail(why);
         false
     }
 
@@ -1620,9 +1626,10 @@ impl<A: App> Manager<A> {
         }
         self.tree.tidy();
         if !self.fits() {
+            let why = self.no_room();
             self.tree = tree;
             self.put_pool_back(kept);
-            return Err(Self::NO_ROOM.to_owned());
+            return Err(why);
         }
         // Placed only when its own place came back: one still shown by
         // its places alone stays placeless, ending with the last of them.
