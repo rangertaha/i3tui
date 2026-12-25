@@ -1037,8 +1037,10 @@ fn button(t: &i3tui_kernel::testing::TestApp) -> Option<(u16, u16)> {
 fn a_click_on_the_headings_button_opens_the_menu() {
     let mut t = app(priced(), 60, 16);
     assert!(frames_until(&mut t, "berry"), "{}", t.screen());
-    let (x, y) = button(&t).expect("the button");
     let screen = t.screen();
+    let Some((x, y)) = button(&t) else {
+        panic!("no button\n{screen}")
+    };
     let heads = screen.lines().nth(usize::from(y)).unwrap_or_default();
     assert!(
         heads.contains("NAME") && heads.contains("PRICE"),
