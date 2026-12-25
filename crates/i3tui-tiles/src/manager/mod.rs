@@ -5045,18 +5045,29 @@ impl<A: App> Manager<A> {
         name: &str,
         saved: Option<&serde_json::Value>,
     ) -> Option<Box<dyn Component<A>>> {
-        let mut made = self.make_bare(name, saved)?;
+        self.make_from(name, saved, None)
+    }
+
+    /// [`Self::make`], opened from pane `from`.
+    fn make_from(
+        &mut self,
+        name: &str,
+        saved: Option<&serde_json::Value>,
+        from: Option<PaneId>,
+    ) -> Option<Box<dyn Component<A>>> {
+        let mut made = self.make_bare(name, saved, from)?;
         if !self.keymap.is_empty() {
             made.set_keymap(&self.keymap);
         }
         Some(made)
     }
 
-    /// [`Self::make`] before it's handed the keymap.
+    /// [`Self::make_from`] before it's handed the keymap.
     fn make_bare(
         &mut self,
         name: &str,
         saved: Option<&serde_json::Value>,
+        from: Option<PaneId>,
     ) -> Option<Box<dyn Component<A>>> {
         if name == STATS {
             return Some(Box::new(Stats::new(saved, *self.theme())));
@@ -5071,7 +5082,10 @@ impl<A: App> Manager<A> {
                 *self.theme(),
             )));
         }
-        let mut made = self.components.create(name, saved)?;
+        let from = from
+            .and_then(|id| self.panes.get(&id))
+            .map(|pane| &*pane.instance);
+        let mut made = self.components.create_from(name, saved, from)?;
         // The watch on every pane, new ones too (`:/ ERROR`).
         if let Some(watch) = &self.watch {
             made.watch(Some(watch));

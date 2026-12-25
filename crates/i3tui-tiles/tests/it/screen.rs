@@ -1519,8 +1519,9 @@ fn a_floating_pane_s_corners_are_bright_and_thin() {
         .filter(|cell| CORNERS.contains(&cell.symbol()))
         .map(|cell| cell.fg)
         .collect();
-    // The grip covers the top left one.
-    assert_eq!(corners, vec![lifted(Theme::default().focused.colour()); 3]);
+    // The top left one is on the grip, in the grip's own colours.
+    assert_eq!(corners.len(), 4);
+    assert_eq!(corners[1..], [lifted(Theme::default().focused.colour()); 3]);
 }
 
 /// The backgrounds drawn, and how many cells are on each.

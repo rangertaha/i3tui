@@ -105,6 +105,10 @@
 
 ### Changes
 
+- Tiling: `:timer 1m` counts one minute down. It ran the config's 25 minutes, with `1m` kept as the line to run at the end.
+- Tiling: the command line's completions are drawn on their own ground. The pane beneath, its bottom line say, showed between a row's name and its note.
+- Tiling: a floating pane's grip shows the pane's corner, on the mode's colour as before.
+- Tiling: `Components::create_from` makes a pane knowing the pane it is opened from, so a host can start a shell in that one's folder. It calls `create` by default.
 - Tiling: `statusbars line` puts the status line and the command line on one row, and gives the panes the row saved. What you type, or a message, is at the left behind a `>`, the status at the right; short of room the status's segments go one by one, the mode last. A click at the left opens the command line.
 - What floats has a ground of its own, the role `panel` (`client.panel`): menus, drawers and popups, and in tiling the Explorer, Help, the menu, the finders, the settings, the map and floating panes, which were on the panes' ground. A background a floating pane's program sets itself stays. `client.panel transparent` puts tiling's back.
 - Tiling: `Esc` three times in a row stops a running `:timer`, as its `unlock` key does, and a line under the digits says both. With `unlock none` no key stops it, as before.

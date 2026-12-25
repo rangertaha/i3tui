@@ -151,6 +151,16 @@ impl TimerSpan {
         let secs = span_secs(rest)?;
         (secs > 0).then_some(Self { up, secs })
     }
+
+    /// `1m`, `90s`, `1h30m`, `25`: a time with no sign, counted down.
+    /// None for anything else, a line to run among them.
+    fn down(text: &str) -> Option<Self> {
+        if !text.starts_with(|first: char| first.is_ascii_digit()) {
+            return None;
+        }
+        let secs = span_secs(text)?;
+        (secs > 0).then_some(Self { up: false, secs })
+    }
 }
 
 impl fmt::Display for TimerSpan {
@@ -233,7 +243,7 @@ pub enum ErrorsArg {
 /// `timer …`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TimerArg {
-    /// `timer [+|-TIME] [LINE]`: a timer over the whole screen, taking
+    /// `timer [[+|-]TIME] [LINE]`: a timer over the whole screen, taking
     /// every key until it is done, then `LINE` run where the focused pane
     /// runs; what is left out, the config's.
     Start {
@@ -259,7 +269,7 @@ pub enum Command {
     Focus(FocusArg),
     /// `move left|right|up|down`: moves the focused node.
     Move(Direction),
-    /// `timer [+|-TIME] [LINE]`, `timer cancel`: a timer over the whole
+    /// `timer [[+|-]TIME] [LINE]`, `timer cancel`: a timer over the whole
     /// screen, taking every key until it is done, then `LINE` run where the
     /// focused pane runs (what is left out, the config's); `cancel` stops
     /// it, its line not run.
@@ -1036,6 +1046,11 @@ fn parse(src: &str, words: &[&str]) -> Option<Command> {
                 Some(first) if first.starts_with(['+', '-']) => {
                     (Some(TimerSpan::parse(first)?), &rest[1..])
                 }
+                // `timer 1m`: down, as a timer is set.
+                Some(first) => match TimerSpan::down(first) {
+                    Some(span) => (Some(span), &rest[1..]),
+                    None => (None, rest),
+                },
                 _ => (None, rest),
             };
             // As any name: spaces in its quotes are its own.
@@ -1257,7 +1272,10 @@ impl fmt::Display for Command {
                     // In quotes where it would not read back as the line
                     // it is: cut at a `;`, taken for a span or for cancel.
                     let read_otherwise = |text: &str| {
-                        text.starts_with(['+', '-']) || matches!(text, "cancel" | "stop")
+                        let first = text.split_whitespace().next();
+                        text.starts_with(['+', '-'])
+                            || matches!(text, "cancel" | "stop")
+                            || first.is_some_and(|word| TimerSpan::down(word).is_some())
                     };
                     write!(f, " {}", arg_unless(exec, read_otherwise))?;
                 }
@@ -1522,6 +1540,22 @@ mod tests {
             timer("timer cancel"),
             Some(Command::Timer(TimerArg::Cancel))
         );
+        assert_eq!(timer("timer 1m"), start(false, 60, None), "no sign: down");
+        assert_eq!(
+            timer("timer 90s make test"),
+            start(false, 90, Some("make test"))
+        );
+        assert_eq!(timer("timer 5"), start(false, 300, None), "minutes alone");
+        for line in ["7z x a.7z", "./5m", "make 5m", "0m"] {
+            assert_eq!(
+                timer(&format!("timer {line}")),
+                Some(Command::Timer(TimerArg::Start {
+                    span: None,
+                    exec: Some(line.to_owned())
+                })),
+                "{line}: a line to run"
+            );
+        }
         assert_eq!(timer("timer +10x"), None);
         assert_eq!(timer("timer -0m"), None);
         assert_eq!(
@@ -1580,6 +1614,8 @@ mod tests {
             "timer -5m \"make; make test\"",
             "timer \"cancel\"",
             "timer \"+5m\"",
+            "timer \"5m\"",
+            "timer \"5m tea\"",
             "mode \"a;b\"",
             "vs; label code",
             "sp; vs",

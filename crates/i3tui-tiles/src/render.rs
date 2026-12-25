@@ -1336,7 +1336,7 @@ impl<A: App> Manager<A> {
     }
 
     /// What a pane's top left corner shows (`mode_chip`): the mode's
-    /// letter, a floating pane's blank grip, or nothing.
+    /// letter, a floating pane's grip, or nothing.
     fn corner_letter(
         &self,
         floating: bool,
@@ -1385,7 +1385,13 @@ impl<A: App> Manager<A> {
         if lettered {
             let word = self.chip();
             let shown: String = match letter {
-                Letter::Grip(_) => " ".to_owned(),
+                // The corner as every pane's is, on the grip's ground.
+                Letter::Grip(_) => buf
+                    .cell((area.x, area.y))
+                    .map(ratatui::buffer::Cell::symbol)
+                    .filter(|symbol| is_corner(symbol))
+                    .unwrap_or(" ")
+                    .to_owned(),
                 _ => word
                     .chars()
                     .next()

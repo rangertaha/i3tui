@@ -190,7 +190,7 @@ The explorer closes if the pane it types into ends.
 
 ## Timer
 
-`:timer +10m ./script.sh` counts up to ten minutes, `:timer -10m` counts
+`:timer +10m ./script.sh` counts up to ten minutes, `:timer 10m` counts
 down, over the whole screen, then runs its line where the focused pane
 runs: a pause that takes every key and click until it is done. The
 config's `timer { }` block gives its defaults. Its `unlock` key stops it

@@ -1355,7 +1355,7 @@ impl<A: App> Manager<A> {
         name: &str,
         saved: Option<&serde_json::Value>,
     ) -> Option<PaneId> {
-        let instance = self.make(name, saved)?;
+        let instance = self.make_from(name, saved, self.tree.focused())?;
         let id = self.tree.new_pane();
         let pane = Pane::new(name.to_owned(), None, Table::default(), instance);
         self.add_to_pool(id, pane);

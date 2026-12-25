@@ -312,7 +312,7 @@ asked for is refused, never read as something else.
 | `notify [info\|warn\|error] TEXT` | a notice; `low`, `normal`, `warning`, `err`, `critical` read too |
 | `notices`, `notices clear`, `notices go N` | the notices posted |
 | `rank more\|less [session]` | the pane used next more or less, by frecency |
-| `timer [+TIME\|-TIME] [LINE]`, `timer cancel` | a timer over the screen, counting up (`+`) or down (`-`); `stop` too |
+| `timer [[+\|-]TIME] [LINE]`, `timer cancel` | a timer over the screen, counting up (`+`) or down (`-`, or no sign); `stop` too |
 | `bind KEY COMMAND`, `unbind KEY`, `define NAME COMMAND` | the focused pane's own keys and commands |
 | `host TEXT`, `exec LINE`, `!LINE` | handed to the host (imux runs `exec` in a pane) |
 | `pane LINE` | runs a line in the focused pane's component |

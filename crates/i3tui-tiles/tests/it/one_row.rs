@@ -114,3 +114,16 @@ fn a_click_at_the_left_opens_the_command_line_and_on_the_status_nothing() {
     assert!(m.overlay_open(), "the command line");
     ok(m.run("exit"), "still runs");
 }
+
+#[test]
+fn nothing_beneath_shows_through_the_completions() {
+    let mut m = manager_with(&format!("{LINE}lines middle\nfocus_border box\n"));
+    press(&mut m, "$mod+Return :");
+    let shown = screen(&mut m, 80, 24);
+    // The last completion lies on the pane's bottom line.
+    let last = shown.lines().nth(22).unwrap_or_default();
+    let menu: String = last.chars().skip(2).collect(); // ascii: one-cell glyphs
+    let menu = menu.trim_end_matches(|c: char| !c.is_ascii());
+    assert!(menu.chars().any(char::is_alphabetic), "{shown}");
+    assert!(menu.is_ascii(), "the line shows through: {last:?}\n{shown}");
+}

@@ -589,6 +589,13 @@ impl<A: App> Overlay<A> for CmdLine {
             typed: self.text.text().to_owned(),
             cursor: i3tui_text::cells::width(self.text.split().0).count(),
         };
+        // Its own ground: between a row's name and its note nothing is
+        // drawn, and the pane beneath would show there.
+        for at in menu.positions() {
+            let cell = &mut buf[at];
+            cell.reset();
+            cell.set_bg(theme.ground.colour());
+        }
         self.menu = menu;
         let smooth = manager.smooth();
         let hosted = match &mut self.hosted {

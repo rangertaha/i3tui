@@ -1148,6 +1148,19 @@ pub trait Components<A: App = NoApp> {
         saved: Option<&serde_json::Value>,
     ) -> Option<Box<dyn Component<A>>>;
 
+    /// [`Self::create`] for a pane opened from another, `from` (the
+    /// focused pane's component), so a shell can start in its folder
+    /// ([`Component::cwd`]). Without one by default.
+    fn create_from(
+        &mut self,
+        name: &str,
+        saved: Option<&serde_json::Value>,
+        from: Option<&dyn Component<A>>,
+    ) -> Option<Box<dyn Component<A>>> {
+        let _ = from;
+        self.create(name, saved)
+    }
+
     /// The person's likely next actions (commands as the command line
     /// writes them: `open`, `workspace new`), the likeliest first with
     /// its chance: told once while they pause after an action, and only
