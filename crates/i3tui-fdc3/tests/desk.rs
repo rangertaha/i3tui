@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use i3tui_fdc3::protocol::{
     AddContextListenerRequest, AddIntentListenerRequest, AppIdentifier, Body, BroadcastRequest,
-    Empty, GetCurrentContextRequest, Hello, IntentResultInfo, IntentResultRequest,
-    JoinUserChannelRequest, Message, RaiseIntentRequest,
+    Empty, FindIntentRequest, GetCurrentContextRequest, Hello, IntentResultInfo,
+    IntentResultRequest, JoinUserChannelRequest, Message, RaiseIntentRequest,
 };
 use i3tui_fdc3::{Agent, Context, Directory, Effect, InstanceId, Pick, Start};
 use serde_json::json;
@@ -688,4 +688,43 @@ fn starting_channels_change_on_a_reload_unless_the_users_own() {
     assert_eq!(desk.agent.user_channels().len(), 9);
     desk.agent.reset_channels();
     assert_eq!(desk.agent.user_channels().len(), 1);
+}
+
+/// Asked without a context, every app that handles the intent is found,
+/// whatever contexts it takes; with one, those that take it.
+#[test]
+fn an_intent_is_found_by_its_name_alone() {
+    let directory = Directory::from_toml(
+        r#"
+        [[app]]
+        name = "news"
+        start = { command = "news" }
+        intents = [{ name = "ViewNews", contexts = ["fdc3.instrument"] }]
+        "#,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let mut desk = Desk::new(Agent::new(directory));
+    desk.hello(1, "reader");
+    desk.hello(2, "asker");
+    desk.handle(1, "ViewNews", &["fdc3.contact"]);
+    let mut find = |intent: &str, context: Option<Context>| {
+        let find = FindIntentRequest {
+            intent: intent.into(),
+            context,
+            result_type: None,
+        };
+        let back = desk.send(2, Body::FindIntentRequest(find));
+        let [Effect::Send { message, .. }] = back.as_slice() else {
+            panic!("{back:?}");
+        };
+        let Body::FindIntentResponse(answer) = &message.body else {
+            panic!("{message:?}");
+        };
+        let apps = answer.app_intent.iter().flat_map(|found| &found.apps);
+        apps.map(|app| app.app_id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(find("ViewNews", None), ["reader", "news"]);
+    let msft: Context = Context::instrument().ticker("MSFT").into();
+    assert_eq!(find("ViewNews", Some(msft)), ["news"]);
+    assert_eq!(find("ViewChart", None), [""; 0]);
 }

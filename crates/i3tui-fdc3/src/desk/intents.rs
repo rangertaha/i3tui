@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use super::{Agent, Choice, Effect, InstanceId, Opening, Pick, named, takes};
-use crate::directory::AppRecord;
+use crate::directory::{AppRecord, takes_kind};
 use crate::protocol::{
     AppIdentifier, AppIntent, AppMetadata, Body, IntentEvent, IntentMetadata, IntentResolutionInfo,
     IntentResultInfo, RaiseIntentRequest, RaiseIntentResponse, RaiseIntentResult,
@@ -547,33 +547,45 @@ impl Agent {
         })
     }
 
-    /// The apps `intent` would go to with `context` (any, when none):
-    /// those running, then the directory's.
+    /// The apps `intent` would go to with `context` (whatever contexts they
+    /// take, when none): those running, then the directory's.
     pub(super) fn find_intent(
         &self,
         intent: &str,
         context: Option<&Context>,
     ) -> Result<AppIntent, String> {
-        let kind = context.map_or("*", Context::kind);
-        let mut apps: Vec<AppMetadata> = self
-            .targets(intent, kind, None)
-            .map(|found| {
-                found
-                    .into_iter()
-                    .filter(|(c, _)| c.running)
-                    .map(|(c, _)| c.app)
-                    .collect()
-            })
-            .unwrap_or_default();
-        apps.extend(
-            self.directory
-                .handlers(Some(intent), kind)
-                .map(|(record, _)| AppMetadata {
+        let takes = |name: &str, contexts: &[String]| {
+            name == intent && context.is_none_or(|context| takes_kind(contexts, context.kind()))
+        };
+        let mut ids: Vec<InstanceId> = self.instances.keys().copied().collect();
+        ids.sort_unstable();
+        let mut apps = Vec::new();
+        for id in ids {
+            let Some(instance) = self.instances.get(&id) else {
+                continue;
+            };
+            let listeners = instance.intents.iter();
+            for _ in listeners.filter(|l| takes(&l.intent, &l.contexts)) {
+                apps.push(AppMetadata {
+                    app_id: instance.app.clone(),
+                    instance_id: Some(id.to_string()),
+                    title: self
+                        .directory
+                        .app(&instance.app)
+                        .map(|a| a.title().to_owned()),
+                });
+            }
+        }
+        for record in &self.directory.apps {
+            let decls = record.intents.iter();
+            for _ in decls.filter(|d| takes(&d.name, &d.contexts)) {
+                apps.push(AppMetadata {
                     app_id: record.name.clone(),
                     instance_id: None,
                     title: Some(record.title().to_owned()),
-                }),
-        );
+                });
+            }
+        }
         if apps.is_empty() {
             return Err(named(ResolveError::NoAppsFound));
         }
