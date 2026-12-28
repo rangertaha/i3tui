@@ -185,6 +185,8 @@ for effect in agent.handle_line(1, r#"{"type":"getUserChannelsRequest","meta":{"
 
 A host that knows its instances itself, rather than reading `hello`s, calls `connect(instance, app)`, and moves an instance between channels as the person does with `set_channel`. A resolver (`Agent::resolver`) can pick among several handlers, or hold the raise (`Pick::Hold`) until the host asks the person and calls `choose`. The user channels can be a config's (`Agent::channels`), and changed by `change_channels`, `load_channels` and `reset_channels`.
 
+A host that runs apps in panes may have the pane as an instance too, there before the app in it says hello. `overhear(pane)` has the pane hear its channel and leaves the context an `openRequest` gave for the app; `started_for(instance, app)` says which directory app a joined instance was started for, so it gets that context whatever name it said hello with.
+
 `command(method, params, now)` answers the `fdc3.*` methods a host's own command line names, a JSON object of params each: `fdc3.channels`, `fdc3.join`, `fdc3.leave`, `fdc3.current`, `fdc3.broadcast`, `fdc3.context`, `fdc3.channel.add`, `.edit`, `.remove`, `.load` and `.reset`, `fdc3.intent.add` and `.remove`, `fdc3.intents`, `fdc3.raise`, `fdc3.result` and `fdc3.raised`. An instance is named by `instance`.
 
 ### How imux uses it

@@ -545,6 +545,38 @@ fn opening_an_app_starts_it_and_hands_it_the_context() {
     assert_eq!(error(&back, 1).as_deref(), Some("AppNotFound"));
 }
 
+/// A host with panes: the pane is there before the app in it says hello,
+/// by a name of its own.
+#[test]
+fn a_context_opened_with_waits_for_the_app_not_the_pane_it_runs_in() {
+    let mut desk = Desk::new(Agent::new(charts_directory()));
+    desk.hello(1, "blotter");
+    let open = i3tui_fdc3::protocol::OpenRequest {
+        app: AppIdentifier {
+            app_id: "charts".into(),
+            instance_id: None,
+        },
+        context: Some(instrument("MSFT")),
+    };
+    desk.send(1, Body::OpenRequest(open));
+    desk.hello(4, "charts");
+    assert!(desk.agent.overhear(4).is_ok());
+    assert!(desk.agent.overhear(9).is_err(), "no such instance");
+    // The pane hears its channel like any listener.
+    desk.join(1, "red");
+    desk.join(4, "red");
+    let back = desk.broadcast(1, "red", instrument("IBM"));
+    assert_eq!(contexts(&back, 4), [instrument("IBM")]);
+    // Another app has no claim to what was opened; the one started has.
+    let add = || Body::AddContextListenerRequest(AddContextListenerRequest::default());
+    desk.hello(5, "notes");
+    assert_eq!(contexts(&desk.send(5, add()), 5), []);
+    desk.hello(6, "my-charts");
+    desk.agent.started_for(6, "charts");
+    assert_eq!(contexts(&desk.send(6, add()), 6), [instrument("MSFT")]);
+    assert_eq!(contexts(&desk.send(6, add()), 6), [], "once");
+}
+
 #[test]
 fn the_hosts_methods_answer_as_imux_fdc3_does() {
     let mut desk = Desk::new(Agent::new(charts_directory()));

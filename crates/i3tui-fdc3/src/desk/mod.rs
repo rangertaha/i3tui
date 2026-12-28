@@ -135,6 +135,8 @@ struct IntentListener {
 /// An app instance, what it listens to and the channel it's on.
 struct Instance {
     app: String,
+    /// The directory's app a host started it for ([`Agent::started_for`]).
+    started_for: Option<String>,
     /// The user channel's id.
     channel: Option<String>,
     /// At most [`MOST_LISTENERS`].
@@ -257,12 +259,31 @@ impl Agent {
             id,
             Instance {
                 app: app.to_owned(),
+                started_for: None,
                 channel: None,
                 contexts: Vec::new(),
                 intents: Vec::new(),
             },
         );
         Ok(self.identity(id))
+    }
+
+    /// Instance `id` runs in what the host started for the directory's app
+    /// `app`, whatever name it said hello with: a context an `openRequest`
+    /// gave that app goes to its listeners too. Say it before it adds one.
+    pub fn started_for(&mut self, id: InstanceId, app: &str) {
+        if let Some(instance) = self.instances.get_mut(&id) {
+            instance.started_for = Some(app.to_owned());
+        }
+    }
+
+    /// Instance `id` hears every context on its user channel, as with an
+    /// `addContextListenerRequest` for any type, but a context an
+    /// `openRequest` gave is left for the app's own listener. For a host
+    /// whose instance is the place an app runs in, there before the app is.
+    /// Gives the listener's id.
+    pub fn overhear(&mut self, id: InstanceId) -> Result<String, String> {
+        self.listen(id, None, None)
     }
 
     /// Instance `id` is gone: its listeners with it. A raise it was
@@ -612,24 +633,15 @@ impl Agent {
             .filter(|c| !c.trim().is_empty())
             .map(|c| self.channel_key(&c).0);
         let kind = r.context_type.filter(|k| !k.is_empty() && k != "*");
-        let uuid = self.uuids.next_uuid();
-        let instance = self
-            .instances
-            .get_mut(&from)
-            .ok_or_else(|| format!("no instance {from}"))?;
-        if instance.contexts.len() >= MOST_LISTENERS {
-            return Err(format!("{MOST_LISTENERS} context listeners already"));
-        }
-        instance.contexts.push(ContextListener {
-            uuid: uuid.clone(),
-            channel,
-            kind: kind.clone(),
-        });
+        let uuid = self.listen(from, channel, kind.clone())?;
         // A context an open gave this app, for its first listener of it.
-        let app = instance.app.clone();
+        let instance = self.instances.get(&from);
+        let apps = instance.map(|i| (i.app.clone(), i.started_for.clone()));
+        let (app, started_for) = apps.unwrap_or_default();
         let mut given = Vec::new();
         self.opens.retain(|open| {
-            let takes = open.app == app && kind.as_deref().is_none_or(|k| open.context.is(k));
+            let its = open.app == app || Some(&open.app) == started_for.as_ref();
+            let takes = its && kind.as_deref().is_none_or(|k| open.context.is(k));
             if takes {
                 given.push(open.context.clone());
             }
@@ -645,6 +657,30 @@ impl Agent {
                 }),
             );
         }
+        Ok(uuid)
+    }
+
+    /// Instance `id` listens on `channel` (none: its user channel) for
+    /// `kind` (none: any): the listener's id.
+    fn listen(
+        &mut self,
+        id: InstanceId,
+        channel: Option<String>,
+        kind: Option<String>,
+    ) -> Result<String, String> {
+        let uuid = self.uuids.next_uuid();
+        let instance = self
+            .instances
+            .get_mut(&id)
+            .ok_or_else(|| format!("no instance {id}"))?;
+        if instance.contexts.len() >= MOST_LISTENERS {
+            return Err(format!("{MOST_LISTENERS} context listeners already"));
+        }
+        instance.contexts.push(ContextListener {
+            uuid: uuid.clone(),
+            channel,
+            kind,
+        });
         Ok(uuid)
     }
 
