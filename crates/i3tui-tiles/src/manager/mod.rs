@@ -754,6 +754,8 @@ pub struct Manager<A: App = NoApp> {
     /// When the mode that is on last took a key (or was entered): one
     /// with a `--timeout` ends that long after.
     pub(crate) mode_since: std::time::Instant,
+    /// A pane tried for room before it is made, and its component.
+    trying: Option<(PaneId, String)>,
     /// The lines typed into each line with a history: `:`, a finder, a
     /// pane kind's box. The kinds a session file names are as many as it
     /// likes, so past [`HISTORIES`] the one used longest ago goes.
@@ -902,6 +904,7 @@ impl<A: App> Manager<A> {
             register: None,
             guide: crate::tour::Guide::Greeting,
             mode_since: std::time::Instant::now(),
+            trying: None,
             input_ended: None,
             acting: Acting::Other,
             via: None,
@@ -1450,11 +1453,22 @@ impl<A: App> Manager<A> {
 
     /// Pane `id`'s own minimum: its component's and its kind's.
     fn own_min_size(&self, id: PaneId) -> (u16, u16) {
-        self.panes.get(&id).map_or((1, 1), |pane| {
+        let of = |pane: &Pane<A>| {
             let (w, h) = pane.instance.min_size();
             let (cw, ch) = self.config.pane_min_size(&pane.component);
             (w.max(cw), h.max(ch))
-        })
+        };
+        if let Some(pane) = self.panes.get(&id) {
+            return of(pane);
+        }
+        // One not made yet: its kind's in the config.
+        match &self.trying {
+            Some((new, kind)) if *new == id => {
+                let (w, h) = self.config.pane_min_size(kind);
+                (w.max(1), h.max(1))
+            }
+            _ => (1, 1),
+        }
     }
 
     /// `change` to the panes' sizes, the person's own (RESIZE, a border
@@ -1640,7 +1654,7 @@ impl<A: App> Manager<A> {
             .into_iter()
             .filter_map(|id| {
                 let (w, h) = self.min_size(id);
-                Some((if across { w } else { h }, &self.panes.get(&id)?.component))
+                Some((if across { w } else { h }, self.kind_of(id)?))
             })
             .max_by_key(|(least, _)| *least)
             .filter(|(least, _)| *least > 1)
@@ -1649,6 +1663,15 @@ impl<A: App> Manager<A> {
             });
         let need = counted(need, unit);
         format!("{plain}: the panes need {need}{largest}, there are {have}")
+    }
+
+    /// The component of pane `id`, or of the one tried for room as it.
+    fn kind_of(&self, id: PaneId) -> Option<&str> {
+        let trying = self.trying.as_ref().filter(|(new, _)| *new == id);
+        self.panes
+            .get(&id)
+            .map(|pane| pane.component.as_str())
+            .or_else(|| trying.map(|(_, kind)| kind.as_str()))
     }
 
     /// The first tiled pane the layout, as it is now in `tiling`, gives
@@ -1662,7 +1685,7 @@ impl<A: App> Manager<A> {
             .iter()
             .filter(|placed| !placed.floating)
             .find_map(|placed| {
-                let kind = &self.panes.get(&placed.pane)?.component;
+                let kind = self.kind_of(placed.pane)?;
                 let (w, h) = self.min_size(placed.pane);
                 let inside = (
                     placed.area.width.saturating_sub(border),
@@ -3162,6 +3185,10 @@ impl<A: App> Manager<A> {
             self.hand_typed(chord);
             return;
         }
+        // Any key, one of a sequence too, starts the mode's time again.
+        if self.mode != DEFAULT_MODE {
+            self.mode_since = std::time::Instant::now();
+        }
         // A key sequence of the mode's (`]e`): waited on, or run.
         if self.sequence_key(chord) {
             self.model.pressed(&chord.to_string());
@@ -3205,7 +3232,6 @@ impl<A: App> Manager<A> {
         let handled = if self.mode == DEFAULT_MODE {
             self.key_in_default(chord)
         } else {
-            self.mode_since = std::time::Instant::now();
             // INPUT's keys are the pane's; in VISUAL, its reading mode's.
             let pane_s = !chord.modifier
                 && (self.mode == INPUT_MODE

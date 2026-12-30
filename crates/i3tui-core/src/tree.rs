@@ -459,7 +459,9 @@ pub struct Tree {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) history: Vec<PaneId>,
     /// The names the config gives workspaces: one made is named so.
-    #[serde(skip)]
+    /// Stored, so that a name the config changes before the tree is read
+    /// back is told from one given by hand.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) names: BTreeMap<u16, String>,
     /// i3's `workspace_auto_back_and_forth`: `workspace N` on N goes
     /// back to the one shown before. Off, as in i3.

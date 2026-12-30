@@ -299,6 +299,27 @@ fn no_room_says_what_is_short() {
     );
 }
 
+/// A pane there is no room for is refused before it is made: a terminal's
+/// program would have run.
+#[test]
+fn a_pane_refused_for_room_is_never_made() {
+    let made = || crate::support::MADE.with(std::cell::Cell::get);
+    let mut m = crate::support::manager_with("compact off\nmin_width 30\nmin_height 10\n");
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = screen(&mut m, 80, 24);
+    let before = made();
+    press(&mut m, "$mod+Return");
+    assert!(crate::support::no_room(&m), "{:?}", m.message());
+    assert!(m.open_saved("table", &serde_json::Value::Null).is_none());
+    assert_eq!(made(), before);
+    // The kind that asks for the room is said, though none is open.
+    let mut m = crate::support::manager_with("pane \"table\" {\n  min_width 90\n}\n");
+    let _ = screen(&mut m, 80, 24);
+    press(&mut m, "$mod+Return");
+    let said = m.message().unwrap_or_default().to_owned();
+    assert!(said.contains("table: at least 90"), "{said}");
+}
+
 #[test]
 fn no_room_says_which_pane_compacting_would_leave_short() {
     // The panes fit as tiles, but one would be under its minimum.

@@ -291,6 +291,11 @@ impl Component for List {
 /// `list` (one with items, made by name, not offered in the picker).
 pub(crate) struct Registry;
 
+thread_local! {
+    /// How many components [`Registry`] made on this thread.
+    pub static MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Components for Registry {
     fn names(&self) -> Vec<String> {
         vec!["table".to_owned(), "chart".to_owned()]
@@ -343,6 +348,7 @@ impl Components for Registry {
         name: &str,
         saved: Option<&serde_json::Value>,
     ) -> Option<Box<dyn Component>> {
+        MADE.with(|made| made.set(made.get() + 1));
         if name == "vtabs" {
             use i3tui_tiles::widget::{Tabs, Text, WidgetPane};
             return Some(Box::new(WidgetPane::new(

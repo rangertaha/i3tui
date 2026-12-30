@@ -146,11 +146,34 @@ fn a_mode_with_a_timeout_ends_by_itself_and_colours_the_bar() {
     std::thread::sleep(std::time::Duration::from_millis(150));
     assert!(m.expire_mode());
     assert_eq!(m.mode(), "default");
+    // Each key starts its time again, one of a sequence too.
+    let mut keys = manager_with("mode \"quick\" --timeout 300ms {\n  bindsym g l focus right\n}\n");
+    assert!(keys.run("mode quick").is_ok());
+    for _ in 0..4 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        press(&mut keys, "g l");
+        assert!(!keys.expire_mode());
+    }
     // A mode without one stays until it is left.
     assert!(m.run("mode slow").is_ok());
     std::thread::sleep(std::time::Duration::from_millis(150));
     assert!(!m.expire_mode());
     assert_eq!((m.mode(), m.mode_colour()), ("slow", None));
+}
+
+/// A name the config changed since a layout was saved is taken; one given
+/// by hand is kept.
+#[test]
+fn a_restored_workspace_takes_the_config_s_new_name() {
+    let mut m = manager_with("workspace 1 web\nworkspace 2 mail\n");
+    press(&mut m, "$mod+Return $mod+2 $mod+Return");
+    assert!(m.run("rename workspace to mine").is_ok());
+    let saved = serde_json::to_string(&m.state()).unwrap_or_default();
+    let mut back = manager_with("workspace 1 www\nworkspace 2 post\n");
+    let state = serde_json::from_str(&saved);
+    assert!(state.is_ok_and(|state| back.restore(state).is_ok()));
+    let name = |n| back.tree().workspace(n).map(|ws| ws.name.as_str());
+    assert_eq!((name(1), name(2)), (Some("www"), Some("mine")));
 }
 
 #[test]

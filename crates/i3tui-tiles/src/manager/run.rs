@@ -1063,6 +1063,9 @@ impl<A: App> Manager<A> {
             return Some(id);
         }
         let into_container = self.tree.scoped_container().is_some();
+        if !self.room_for(&name, crate::tree::Tree::insert_pane) {
+            return None;
+        }
         let Some(id) = self.made(&name, None) else {
             let said = fallen?;
             let _ = self.take_failure();
@@ -1118,6 +1121,9 @@ impl<A: App> Manager<A> {
             return Some(id);
         }
         let into_container = self.tree.scoped_container().is_some();
+        if !self.room_for(name, crate::tree::Tree::insert_pane) {
+            return None;
+        }
         let id = self.made(name, Some(saved))?;
         if !self.insert_or_refuse(id) {
             self.remove_pane(id);
@@ -1165,12 +1171,18 @@ impl<A: App> Manager<A> {
         else {
             return self.open_saved(name, saved);
         };
+        let placed = |tree: &mut crate::tree::Tree, id| {
+            if !tree.insert_pane_beside(leaf, id) {
+                tree.insert_pane(id);
+            }
+        };
+        if !self.room_for(name, placed) {
+            return None;
+        }
         let id = self.made(name, Some(saved))?;
         let before = self.tree.clone();
         // Beside its group when it is in a locked one: the tree's rule.
-        if !self.tree.insert_pane_beside(leaf, id) {
-            self.tree.insert_pane(id);
-        }
+        placed(&mut self.tree, id);
         if self.person() {
             self.tree.set_focus(id);
         }
@@ -1210,6 +1222,12 @@ impl<A: App> Manager<A> {
             self.fail("no pane to share a place with");
             return None;
         };
+        let as_tabs = |tree: &mut crate::tree::Tree, id| {
+            let _ = tree.insert_pane_as_tabs(target, id, named.is_some());
+        };
+        if !self.room_for(name, as_tabs) {
+            return None;
+        }
         let id = self.made(name, Some(saved))?;
         let before = self.tree.clone();
         if self.tree.insert_pane_as_tabs(target, id, named.is_some()) && self.fits() {
@@ -1315,6 +1333,26 @@ impl<A: App> Manager<A> {
         true
     }
 
+    /// Whether a pane of component `name`, not made yet, has room where
+    /// `place` puts it: asked before it is made, so that what is refused
+    /// starts no program. Refused, it is said.
+    fn room_for(&mut self, name: &str, place: impl FnOnce(&mut crate::tree::Tree, PaneId)) -> bool {
+        let before = self.tree.clone();
+        let id = self.tree.new_pane();
+        self.trying = Some((id, name.to_owned()));
+        place(&mut self.tree, id);
+        let why = (!self.fits()).then(|| self.no_room());
+        self.tree = before;
+        self.trying = None;
+        match why {
+            Some(why) => {
+                self.fail(why);
+                false
+            }
+            None => true,
+        }
+    }
+
     /// Puts pane `id`, made but not yet placed, where a new pane goes,
     /// unless that leaves a pane below its minimum on the screen as last
     /// drawn: then it is dropped and refused. Whether it was placed.
@@ -1338,6 +1376,9 @@ impl<A: App> Manager<A> {
     /// opened as `open` opens one, typed into as its component is.
     fn open_variant(&mut self, component: &str, saved: &serde_json::Value) -> Option<PaneId> {
         let into_container = self.tree.scoped_container().is_some();
+        if !self.room_for(component, crate::tree::Tree::insert_pane) {
+            return None;
+        }
         let id = self.made(component, Some(saved))?;
         if !self.insert_or_refuse(id) {
             self.remove_pane(id);

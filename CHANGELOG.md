@@ -32,6 +32,10 @@
   Ctrl+S.
 - A DatePicker took a click on a day out of its range as the nearest in it, and
   kept a range half chosen when its calendar was closed.
+- Opening a pane there's no room for started its program before refusing it.
+- A workspace's name changed in the config wasn't taken by a layout saved
+  before.
+- A two-key binding didn't restart its mode's `--timeout`.
 - A MenuBar drew a wide title (CJK, an emoji) over itself.
 - An Accordion given more sections and one of the new ones to open left it
   closed.
