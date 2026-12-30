@@ -68,6 +68,7 @@ impl Tree {
             return Some(note);
         }
         let fullscreen = self.ws_mut(n).is_some_and(|ws| ws.fullscreen == Some(pane));
+        let weight = self.nodes.get(leaf).map(|node| node.weight.to_bits());
         // The node beside it, before it if any, else after: where it goes
         // back to ([`Self::tile_back`]).
         let back = self.place(leaf).and_then(|(parent, index)| {
@@ -77,11 +78,13 @@ impl Tree {
                     beside: *beside,
                     pane: self.pane_at(*beside),
                     after: true,
+                    weight,
                 }),
                 None => children.get(index + 1).map(|beside| Back {
                     beside: *beside,
                     pane: self.pane_at(*beside),
                     after: false,
+                    weight,
                 }),
             }
         });
@@ -143,6 +146,11 @@ impl Tree {
             self.attach_to_root(n, root, index, leaf);
         } else {
             self.attach(parent, index, leaf);
+        }
+        // As wide (or high) as it was there.
+        let weight = float.back.and_then(|back| back.weight);
+        if let Some(weight) = weight.map(f32::from_bits).filter(|w| w.is_finite()) {
+            self.set_weight(leaf, weight);
         }
         self.tidy();
         self.set_focus(pane);

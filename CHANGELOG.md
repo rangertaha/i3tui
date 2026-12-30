@@ -31,6 +31,8 @@
   failed.
 - A reload that changes the home mode to COMMAND (`keys i3` put in) no longer
   takes someone typing in INPUT there.
+- `floating back` gives a pane the size it had too.
+- A date picker left on its clock opens on its days.
 - A timer in a view not in use ends when it is due.
 - `bin ~/tools` and `bin tools` are read from the config's folder by
   `Config::extend_file` too, and stay so when the config is changed.

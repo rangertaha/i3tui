@@ -800,6 +800,7 @@ mod imp {
                     // Narrow and closed, the field only opens.
                     if narrow_now.get() && !open.get() {
                         if is_plain(key, KeyCode::Enter) || is_plain(key, KeyCode::Char(' ')) {
+                            face.set(Face::Days);
                             open.set(true);
                             return Handled::Yes;
                         }
@@ -904,6 +905,7 @@ mod imp {
                 digits.borrow_mut().clear();
                 let hit = mouse.hit.map(|hit| hit.part);
                 if narrow_flag.get() && hit == Some(FIELD) {
+                    face.set(Face::Days);
                     open.set(!open.get());
                     anchor.set(None);
                     return Handled::Yes;

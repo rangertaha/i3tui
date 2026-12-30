@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use i3tui_components::{Date, DatePicker};
 use i3tui_kernel::{Cx, Element, KeyCode, component};
+use i3tui_layout::{Col, Row};
 
 /// A new date from code opens the calendar on its month, not the one
 /// the picker was made with.
@@ -77,4 +78,27 @@ fn a_day_out_of_range_is_no_day_to_click() {
     };
     assert_eq!(click("23"), None);
     assert_eq!(click("12"), Some(day(12)));
+}
+
+/// Left on its clock by a click outside, it opened on the clock again.
+#[test]
+fn it_opens_on_its_days_after_being_left_on_its_clock() {
+    let day = Date::from_ymd_opt(2026, 11, 5).unwrap_or_default();
+    // Too narrow for a month: a field that opens one.
+    let picker = Col::new(3).child(DatePicker::new(day).time(true));
+    let row: Element = Row::new().child(picker).into();
+    let mut t = app(row, 72, 24);
+    let days = |t: &mut i3tui_kernel::testing::TestApp| {
+        t.frame();
+        t.screen().contains("November")
+    };
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    assert!(days(&mut t), "{}", t.screen());
+    t.press(KeyCode::Enter);
+    assert!(!days(&mut t), "{}", t.screen());
+    t.apply(i3tui_kernel::testing::Step::Click(71, 23));
+    t.frame();
+    t.press(KeyCode::Enter);
+    assert!(days(&mut t), "{}", t.screen());
 }

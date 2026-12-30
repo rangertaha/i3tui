@@ -350,6 +350,9 @@ pub struct Back {
     pub pane: Option<PaneId>,
     /// Whether it came after that node.
     pub after: bool,
+    /// The weight it had there, as [`f32::to_bits`] gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<u32>,
 }
 
 /// A workspace: one tree of tiled nodes and the panes floating over it.

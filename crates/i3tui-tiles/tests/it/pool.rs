@@ -10,7 +10,7 @@ use i3tui_tiles::{Manager, PaneId, State, View};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::support::{i3_config, manager, ok, plain_manager, press, some};
+use crate::support::{i3_config, manager, ok, plain_manager, press, screen, some};
 
 fn red() -> String {
     "red".to_owned()
@@ -417,4 +417,25 @@ fn after_a_layout_is_added_back_and_forth_goes_where_it_was_added_from() {
     assert_eq!(m.tree().current(), made[0]);
     assert!(m.run("workspace back_and_forth").is_ok());
     assert_eq!(m.tree().current(), 2);
+}
+
+#[test]
+fn a_pane_floated_and_put_back_has_the_size_it_had() {
+    let mut m = manager();
+    for _ in 0..3 {
+        assert!(m.open(None).is_some(), "the pane opens");
+    }
+    let pane = some(m.tree().focused(), "a pane");
+    let width = |m: &i3tui_tiles::Manager| {
+        m.shown(Rect::new(0, 0, 150, 40))
+            .iter()
+            .find(|(shown, _)| *shown == pane)
+            .map(|(_, area)| area.width)
+    };
+    let _ = screen(&mut m, 150, 40);
+    assert!(m.run("resize grow width 20").is_ok());
+    let was = width(&m);
+    assert!(m.run("floating toggle").is_ok());
+    assert!(m.run("floating back").is_ok());
+    assert_eq!(width(&m), was);
 }
