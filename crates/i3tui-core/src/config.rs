@@ -1828,6 +1828,31 @@ impl Config {
         let _ = self.add(Source::new(text, How::Load, None));
     }
 
+    /// The config file at `path`, read with its includes put in (`read`,
+    /// by [`crate::include::expand`]), read over this config: as
+    /// [`Self::extend_skipping`] reads a text when `skip`, else as
+    /// [`Self::extend`]. A line not used is named by its own file and
+    /// line, as [`Self::load_file`] names it.
+    ///
+    /// # Errors
+    ///
+    /// Without `skip`, the first line that does not read, by its number
+    /// in `read`'s text ([`crate::include::Expanded::origin`]).
+    pub fn extend_file(
+        &mut self,
+        path: &std::path::Path,
+        read: &crate::include::Expanded,
+        skip: bool,
+    ) -> Result<(), ConfigError> {
+        let mut expanded = read.clone();
+        let text = std::mem::take(&mut expanded.text);
+        let how = if skip { How::Load } else { How::Parse };
+        self.add(Source {
+            file: Some(std::sync::Arc::new((path.to_owned(), expanded))),
+            ..Source::new(&text, how, None)
+        })
+    }
+
     /// Every line of the last text read that is not used as written, by
     /// its number, each with why: one that does not read
     /// ([`Self::skipped`]), one read and not used ([`Self::ignored`]),

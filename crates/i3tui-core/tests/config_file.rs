@@ -62,6 +62,12 @@ fn a_line_not_used_is_named_by_its_own_file_and_line() {
     };
     assert_eq!(at("exec"), Some(3), "{issues:?}");
     assert_eq!(at("keys.conf: "), Some(3), "{issues:?}");
+    // Read over another config, they are named the same.
+    let read = i3tui_core::include::expand(&main, None).unwrap_or_default();
+    let mut over = Config::default();
+    assert_eq!(over.extend_file(&main, &read, true), Ok(()));
+    assert_eq!(over.issues(), issues);
+    assert!(over.extend_file(&main, &read, false).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
