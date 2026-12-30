@@ -1545,10 +1545,13 @@ mod imp {
             // The cursor, by name in this folder.
             let want = k.cursors.get(&dir).cloned();
             let found = want.as_ref().and_then(|name| {
-                slots.iter().position(|s| match s {
+                let is = |s: &Slot| match s {
                     Slot::Up => name == "..",
                     Slot::At(i) => items[*i].entry.name == *name,
-                })
+                };
+                // Where it was, when two names show the same.
+                let same = Some(k.at).filter(|at| slots.get(*at).is_some_and(is));
+                same.or_else(|| slots.iter().position(is))
             });
             let cursor = found.unwrap_or(k.at.min(slots.len().saturating_sub(1)));
             k.at = cursor;

@@ -4,6 +4,7 @@
 use i3tui_kernel::{Callback, Canvas, Draw, DrawCx, Element, Limits, PartId, Size, element};
 use ratatui_core::layout::Rect;
 use ratatui_core::style::Style;
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::base::{Common, Shared, bold, common_options, write};
 use crate::form::Field;
@@ -367,14 +368,17 @@ impl Draw for Choices {
             }
             let rw = width(&row.right).get();
             let end = area.width.saturating_sub(if rw > 0 { rw + 1 } else { 0 });
-            for (ci, ch) in row.text.chars().enumerate() {
-                let mut s = [0u8; 4];
-                let g = ch.encode_utf8(&mut s);
+            // A character as seen may be several: an accent, a joined emoji.
+            let mut ci = 0;
+            for g in row.text.graphemes(true) {
+                // not drawn: which characters these are, as `hits` has them
+                let chars = ci..ci + g.chars().count();
+                ci = chars.end;
                 let w = width(g).get();
                 if x + w > end {
                     break;
                 }
-                let style = if row.hits.contains(&ci) {
+                let style = if chars.clone().any(|ci| row.hits.contains(&ci)) {
                     self.hit
                 } else {
                     self.text
@@ -695,6 +699,26 @@ mod imp {
                     took || pr.typed().is_some()
                 }
             };
+            let on_paste = {
+                let (open_up, query) = (open_up.clone(), query.clone());
+                let searched = p.on_search.clone();
+                move |pasted: &str| {
+                    if !search {
+                        return Handled::No;
+                    }
+                    if !open.get() {
+                        open_up();
+                    }
+                    // A line copied whole brings its end, which finds nothing.
+                    query
+                        .borrow_mut()
+                        .insert(pasted.trim_end_matches(['\r', '\n']));
+                    cursor.set(0);
+                    tick.update(|t| *t = t.wrapping_add(1));
+                    fire(searched.as_ref(), query.borrow().text());
+                    Handled::Yes
+                }
+            };
             let on_key = {
                 let open_up = open_up.clone();
                 move |key: &KeyEvent| {
@@ -792,13 +816,15 @@ mod imp {
                 .focusable(true)
                 .typing(open.get() && p.search)
                 .on_key(on_key)
+                .on_paste(on_paste)
                 .on_click(on_click);
             let cap = match p.width {
                 Some(w) => Some(w),
                 None if skin.bp >= Breakpoint::Md && !field.in_form => Some(MAX),
                 None => None,
             };
-            let el = Cap::upto(cap, el);
+            // As tall as the field, so the list opens right under it.
+            let el = Cap::upto(cap, Column::of([el]));
             Element::from(Stack::new().child(el).child(floats))
         }
     }

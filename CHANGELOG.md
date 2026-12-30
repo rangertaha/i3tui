@@ -21,6 +21,25 @@
 - FDC3: a desktop-wide agent. `i3tui_fdc3::Agent` keeps the user channels, every channel's newest contexts, each app instance's listeners, intent handlers, raises and the app directory, with no kernel: a host feeds it lines and delivers the `Effect`s it gives back, and `command` answers the `fdc3.*` methods imux's `imux fdc3` names. Its wire is `i3tui_fdc3::protocol`, JSON lines shaped like FDC3's DACP (`broadcastRequest`, `raiseIntentRequest`, `broadcastEvent`, `intentEvent`, …, each answered by its `…Response`), and `Client::connect` reaches it, `None` when no agent runs. The new `i3tui-fdc3-agent` crate is the `i3tui-fdc3` daemon: it listens on `$XDG_RUNTIME_DIR/i3tui/fdc3.sock`, loads `~/.config/i3tui/apps.toml`, starts a directory app's `command` for a raise nothing running takes and holds the raise for it 30 s, and has `broadcast`, `raise` and `listen` for scripts. The `Fdc3` module keeps its contexts in the same store.
 - i3tui-tiles: a line longer than its room, typed at `:` or in a finder, shows the part around the cursor. It kept showing its start, so what was typed was off the edge. A click on a dimmed menu item no longer closes the menu, and one on what the host completes a line to puts that in the line; it ran the line as typed. The leader's panel is drawn to its height when its list grows.
 - A `default_pane` that cannot be opened (a name mistyped) is said, and the host's default pane opened: `open` failed each time.
+- Between two controls as near, an arrow key took either, not the same one each run.
+- A DataTable cell changed twice, both refused, showed the first change; a
+  refused change was left as a step to undo.
+- A FileBrowser's cursor stopped at the first of two names that show the same.
+- A Kanban drawn as tabs showed nothing of a collapsed column, and a second
+  search filtered nothing until Enter.
+- A LogView with every level switched off showed every line.
+- A Stepper given fewer steps than the one it was on took neither Back nor
+  Ctrl+S.
+- A DatePicker took a click on a day out of its range as the nearest in it, and
+  kept a range half chosen when its calendar was closed.
+- A MenuBar drew a wide title (CJK, an emoji) over itself.
+- An Accordion given more sections and one of the new ones to open left it
+  closed.
+- A Calendar's month showed no cursor on an event under `+N more`.
+- A Select alone in a pane opened with no list at some widths.
+- A paste goes in an Autocomplete and in a Select's search: it was dropped.
+- A Textarea shorter than its text kept no column for the scrollbar, which covered each full row's last character.
+- An open list shows an accent written apart and a joined emoji as one character.
 - What has the focus stays in sight as its pane gets shorter: a form's field could end up past its edge, typed in unseen.
 - A table form's slider and day begin inside their `min` and `max`: one outside was shown held to them and sent as it was.
 - A Range reaches its most when no step ends on it.

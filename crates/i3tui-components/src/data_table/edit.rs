@@ -135,19 +135,42 @@ fn place_of(cache: &Cache, at: usize, key: &str, key_field: &str) -> Option<usiz
 }
 
 /// What the source said to a change: the row as saved in its place, or
-/// the row as it was back, and why, while the same row is there.
-fn settle(cache: &mut Cache, key_field: &str, columns: &[Column], saved: Saved, view: &mut View) {
+/// each cell as the source has it back, and why, while the same row is
+/// there. One changed again since shows that until it's answered too.
+fn settle(
+    cache: &mut Cache,
+    history: &mut History,
+    key_field: &str,
+    columns: &[Column],
+    saved: Saved,
+    view: &mut View,
+) {
     let Saved { change, result } = saved;
     let here = place_of(cache, change.at, &change.key, key_field);
     match result {
         Ok(row) => {
+            for (column, sent) in &change.changes {
+                let now = row.get(column).unwrap_or(sent);
+                history.answered(&change.key, column, Some(now));
+            }
             if let Some(at) = here.filter(|_| row.is_object()) {
                 cache.set_row(at, row);
             }
         }
         Err(why) => {
-            if let Some(at) = here.filter(|_| change.before.is_object()) {
-                cache.set_row(at, change.before);
+            history.drop_refused(&change);
+            let mut row = here.and_then(|at| match cache.row(at) {
+                Row::Loaded(row) => row.as_object().cloned(),
+                _ => None,
+            });
+            for column in change.changes.keys() {
+                let held = history.answered(&change.key, column, None);
+                if let (Some(row), Some(held)) = (&mut row, held) {
+                    row.insert(column.clone(), held);
+                }
+            }
+            if let (Some(at), Some(row)) = (here, row) {
+                cache.set_row(at, Value::Object(row));
             }
             let col = columns.iter().position(|c| c.key == change.column);
             view.refused = Some(Refused {
@@ -170,6 +193,8 @@ pub(super) struct CellChange {
     pub(super) column: String,
     pub(super) before: Value,
     pub(super) after: Value,
+    /// The step it was made in, numbered as it's sent; `0` before.
+    pub(super) step: u64,
 }
 
 impl CellChange {
@@ -199,9 +224,89 @@ pub(super) enum Step {
 pub(super) struct History {
     pub(super) undo: Vec<Step>,
     pub(super) redo: Vec<Step>,
+    /// The cells whose changes the source hasn't all answered.
+    asked: Vec<Asked>,
+    /// How many steps of cells were made: the last one's number.
+    made: u64,
+}
+
+/// A cell changed and not answered yet.
+struct Asked {
+    key: String,
+    column: String,
+    /// Its value in the source, as last known.
+    held: Value,
+    /// How many of its changes aren't answered.
+    left: usize,
 }
 
 impl History {
+    /// Column `column` of row `key`, `held` until now, is asked to change.
+    fn ask(&mut self, key: &str, column: &str, held: &Value) {
+        let mut asked = self.asked.iter_mut();
+        if let Some(cell) = asked.find(|a| a.key == key && a.column == column) {
+            cell.left += 1;
+        } else {
+            self.asked.push(Asked {
+                key: key.to_owned(),
+                column: column.to_owned(),
+                held: held.clone(),
+                left: 1,
+            });
+        }
+    }
+
+    /// One of a cell's changes answered, `now` its value in the source
+    /// when it was taken. The value there once all are.
+    fn answered(&mut self, key: &str, column: &str, now: Option<&Value>) -> Option<Value> {
+        let mut asked = self.asked.iter();
+        let at = asked.position(|a| a.key == key && a.column == column)?;
+        let cell = &mut self.asked[at];
+        if let Some(now) = now {
+            cell.held = now.clone();
+        }
+        cell.left -= 1;
+        (cell.left == 0).then(|| self.asked.swap_remove(at).held)
+    }
+
+    /// `change`, which the source refused, is nothing to take back, nor
+    /// to make again when it was taken back already. The next change of
+    /// each of its cells was made to what the source has instead.
+    fn drop_refused(&mut self, change: &Change) {
+        let Some(step) = change.step else {
+            return;
+        };
+        let mut refused = Vec::new();
+        for steps in [&mut self.undo, &mut self.redo] {
+            steps.retain_mut(|made| {
+                let Step::Cells(cells) = made else {
+                    return true;
+                };
+                refused.extend(cells.extract_if(.., |cell| {
+                    cell.step == step
+                        && cell.key == change.key
+                        && change.changes.contains_key(&cell.column)
+                }));
+                !cells.is_empty()
+            });
+        }
+        for gone in refused {
+            let steps = self.undo.iter_mut().chain(&mut self.redo);
+            let cells = steps.flat_map(|made| match made {
+                Step::Cells(cells) => cells.iter_mut(),
+                _ => [].iter_mut(),
+            });
+            let next = cells
+                .filter(|cell| {
+                    cell.step > step && cell.key == gone.key && cell.column == gone.column
+                })
+                .min_by_key(|cell| cell.step);
+            if let Some(next) = next.filter(|next| next.before == gone.after) {
+                next.before = gone.before;
+            }
+        }
+    }
+
     /// A new step: what was taken back can't be made again after it.
     pub(super) fn push(&mut self, step: Step) {
         self.undo.push(step);
@@ -265,6 +370,7 @@ impl Saving {
             column: column.key.clone(),
             before,
             after,
+            step: 0,
         }))
     }
 
@@ -290,8 +396,8 @@ impl Saving {
     }
 
     /// Shows each change at once and asks the source to keep them, a
-    /// row's in one update.
-    pub(super) fn send(&self, changes: &[CellChange]) {
+    /// row's in one update. `step` is theirs, when they're one.
+    fn send(&self, changes: &[CellChange], step: Option<u64>) {
         let mut rows: Vec<(usize, String, Vec<&CellChange>)> = Vec::new();
         for change in changes {
             match rows
@@ -308,6 +414,9 @@ impl Saving {
             let mut fields = serde_json::Map::new();
             for cell in &cells {
                 fields.insert(cell.column.clone(), cell.after.clone());
+                let held = before.get(&cell.column).unwrap_or(&cell.before);
+                let mut history = self.history.borrow_mut();
+                history.ask(&key, &cell.column, held);
             }
             if let Some(mut after) = before.as_object().cloned() {
                 after.extend(fields.clone());
@@ -318,17 +427,25 @@ impl Saving {
                 column: cells.first().map_or_else(String::new, |c| c.column.clone()),
                 key,
                 changes: fields,
-                before,
+                step,
             }));
         }
     }
 
     /// Saves `changes` as one step to take back.
-    pub(super) fn keep(&self, changes: Vec<CellChange>) {
+    pub(super) fn keep(&self, mut changes: Vec<CellChange>) {
         if changes.is_empty() {
             return;
         }
-        self.send(&changes);
+        let step = {
+            let mut history = self.history.borrow_mut();
+            history.made += 1;
+            history.made
+        };
+        for change in &mut changes {
+            change.step = step;
+        }
+        self.send(&changes, Some(step));
         self.history.borrow_mut().push(Step::Cells(changes));
     }
 
@@ -354,6 +471,7 @@ impl Saving {
                         column: column.key.clone(),
                         before,
                         after: value.clone(),
+                        step: 0,
                     });
                 }
             }
@@ -381,6 +499,7 @@ impl Saving {
                         column: column.key.clone(),
                         before,
                         after: Value::Null,
+                        step: 0,
                     });
                 }
             }
@@ -414,7 +533,11 @@ impl Saving {
     pub(super) fn settle(&self, answer: Answer, view: &mut View) {
         let mut cache = self.cache.borrow_mut();
         match answer {
-            Answer::Saved(saved) => settle(&mut cache, &self.key, &self.columns, saved, view),
+            Answer::Saved(saved) => {
+                let mut history = self.history.borrow_mut();
+                let (key, columns) = (&self.key, &self.columns);
+                settle(&mut cache, &mut history, key, columns, saved, view);
+            }
             Answer::Added(Ok(row), step) => {
                 cache.refresh();
                 view.end_visual();
@@ -542,7 +665,7 @@ impl Saving {
                 } else {
                     cells.iter().map(CellChange::undone).collect()
                 };
-                self.send(&sent);
+                self.send(&sent, None);
                 if let Some(first) = cells.first() {
                     let at = place_of(&self.cache.borrow(), first.at, &first.key, &self.key);
                     view.row = at.unwrap_or(first.at);

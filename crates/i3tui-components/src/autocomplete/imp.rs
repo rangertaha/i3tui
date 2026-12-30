@@ -755,12 +755,20 @@ fn taking(
     on: Option<usize>,
     above: bool,
 ) -> Element {
-    let keys = ctl.clone();
+    let (keys, pastes) = (ctl.clone(), ctl.clone());
     Element::from(Stack::new().child(boxed))
         .part(FIELD)
         .focusable(true)
         .typing(ctl.chip_at.get().is_none())
         .on_key(move |key: &KeyEvent| on_key(&keys, &list, on, above, key))
+        .on_paste(move |pasted: &str| {
+            pastes.chip_at.set(None);
+            let text = pasted.trim_end_matches(['\r', '\n']);
+            pastes.ed.borrow_mut().insert(text);
+            pastes.typed();
+            pastes.bump();
+            Handled::Yes
+        })
         .on_click(move |mouse: &MouseEvent| {
             if mouse.kind != MouseKind::Down {
                 return Handled::No;

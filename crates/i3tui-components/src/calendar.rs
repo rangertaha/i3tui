@@ -948,8 +948,13 @@ mod imp {
                             } else {
                                 evs.len()
                             };
-                            for (i, ev) in evs.iter().take(shown).enumerate() {
-                                let ey = y + 1 + u16::try_from(i).unwrap_or(0);
+                            // From the first, or as far on as the cursor is.
+                            let picked = look.event.filter(|_| date == day);
+                            let top = picked.map_or(0, |at| (at + 1).saturating_sub(shown));
+                            let top = top.min(evs.len() - shown);
+                            let from_top = evs.iter().enumerate().skip(top).take(shown);
+                            for (row, (i, ev)) in from_top.enumerate() {
+                                let ey = y + 1 + u16::try_from(row).unwrap_or(0);
                                 let kind = ink.kind(&ev.kind);
                                 let on = date == day && look.event == Some(i);
                                 put(buf, cell, x, ey, &kind.letter, 1, ink.letter(&ev.kind));

@@ -332,3 +332,28 @@ fn special_permissions_show_as_ls_has_them() {
         assert!(screen.contains(text), "{text}: {screen}");
     }
 }
+
+/// Two names that aren't text and show the same are two entries: the
+/// cursor goes past both.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_cursor_passes_names_that_show_the_same() {
+    use i3tui_components::{FileBrowser, View};
+    use i3tui_kernel::KeyCode;
+    use std::os::unix::ffi::OsStrExt as _;
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    for name in [b"a.txt".as_slice(), b"x\xfe.txt", b"x\xff.txt", b"z.txt"] {
+        let path = dir.path().join(std::ffi::OsStr::from_bytes(name));
+        assert!(std::fs::write(path, "").is_ok());
+    }
+    let mut t = app(FileBrowser::new(dir.path()).view(View::List), 60, 12);
+    assert!(frames_until(&mut t, "z.txt"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for _ in 0..6 {
+        t.press(KeyCode::Char('j'));
+        t.frame();
+    }
+    let screen = t.screen();
+    let on = screen.lines().find(|l| l.contains('▌')).unwrap_or("");
+    assert!(on.contains("z.txt"), "{screen}");
+}

@@ -276,6 +276,16 @@ mod imp {
                     fire(change.as_ref(), to.get());
                 }
             };
+            // A step back from a most no step ends on is the last step
+            // under it, never the one before that.
+            let back = move |now: Finite| {
+                let on = least + (now - least).round_to(by);
+                if on < now && now == most {
+                    on
+                } else {
+                    now.steps(by, -1)
+                }
+            };
             let on_key = {
                 let go = go.clone();
                 move |key: &KeyEvent| {
@@ -284,7 +294,7 @@ mod imp {
                         KeyCode::PageUp if key.mods.is_empty() => now.steps(by, 10),
                         KeyCode::PageDown if key.mods.is_empty() => now.steps(by, -10),
                         _ => match step(key) {
-                            Some(crate::base::Step::Back) => now.steps(by, -1),
+                            Some(crate::base::Step::Back) => back(now),
                             Some(crate::base::Step::On) => now.steps(by, 1),
                             Some(crate::base::Step::First) => least,
                             Some(crate::base::Step::Last) => most,
@@ -297,7 +307,8 @@ mod imp {
             };
             let on_mouse = move |mouse: &MouseEvent| {
                 if let Some(way) = crate::base::turned(focused, mouse) {
-                    go(value.get().steps(by, way.into()));
+                    let now = value.get();
+                    go(if way < 0 { back(now) } else { now.steps(by, 1) });
                     return Handled::Yes;
                 }
                 let hit = mouse.hit.filter(|hit| hit.part == super::TRACK);

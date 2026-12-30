@@ -202,11 +202,11 @@ impl Lines {
     }
 
     /// The rows at `cells`, a column kept for the scrollbar when they
-    /// don't fit in `max` rows.
-    fn layout(&self, cells: u16) -> (Vec<(usize, usize, usize)>, bool) {
+    /// don't fit in `most` rows: whether it is.
+    fn layout(&self, cells: u16, most: u16) -> (Vec<(usize, usize, usize)>, bool) {
         let cells = cells.saturating_sub(self.gutter()).max(1);
         let rows = screen(&self.body, cells, self.wrap);
-        if rows.len() > usize::from(self.max) && cells > 1 {
+        if rows.len() > usize::from(most) && cells > 1 {
             (screen(&self.body, cells - 1, self.wrap), true)
         } else {
             (rows, false)
@@ -227,9 +227,8 @@ impl Draw for Lines {
         } else {
             CursorShape::Bar
         };
-        let (rows, _) = self.layout(area.width);
+        let (rows, scroll) = self.layout(area.width, area.height);
         let h = usize::from(area.height);
-        let scroll = rows.len() > h;
         let (crow, cat) = self.cursor;
         let at = rows
             .iter()
@@ -308,7 +307,7 @@ impl Draw for Lines {
     }
 
     fn measure(&self, limits: Limits) -> Size {
-        let (rows, _) = self.layout(limits.max.width);
+        let (rows, _) = self.layout(limits.max.width, self.max);
         let n = u16::try_from(rows.len()).unwrap_or(u16::MAX);
         limits.clamp(Size {
             width: limits.max.width,

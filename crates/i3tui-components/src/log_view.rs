@@ -588,15 +588,19 @@ mod imp {
             // The levels shown are the engine's filter, kept up as lines
             // come like a search.
             let levels = st.own.levels;
-            st.filter = (levels != super::Levels::ALL).then(|| Filter {
-                path: vec!["level".to_owned()],
-                value: None,
-                any_of: Level::ALL
-                    .iter()
-                    .filter(|l| levels.shows(**l))
-                    .map(|l| json!(l.name()))
-                    .collect(),
-                between: None,
+            st.filter = (levels != super::Levels::ALL).then(|| {
+                let shown = Level::ALL.iter().filter(|l| levels.shows(**l));
+                let mut any_of: Vec<Value> = shown.map(|l| json!(l.name())).collect();
+                if any_of.is_empty() {
+                    // Every level off: no line's level is this.
+                    any_of.push(Value::Null);
+                }
+                Filter {
+                    path: vec!["level".to_owned()],
+                    value: None,
+                    any_of,
+                    between: None,
+                }
             });
             st.sort_model(model, false);
             let touched = model.take_touched();

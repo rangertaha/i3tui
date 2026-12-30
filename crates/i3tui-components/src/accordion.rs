@@ -160,6 +160,7 @@ mod imp {
                 *seen.borrow_mut() = p.open;
                 let open = p.open;
                 opened.update(|o| {
+                    o.resize(n, false);
                     if !p.always_open {
                         o.fill(false);
                     }

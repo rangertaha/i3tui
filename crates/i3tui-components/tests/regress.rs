@@ -1820,6 +1820,9 @@ fn a_range_reaches_a_most_between_steps() {
         t.press(KeyCode::End);
         assert!(t.screen().contains("  10"), "{}", t.screen());
     }
+    // Back to the last step under it, by the wheel as by a key.
+    t.press(KeyCode::Left);
+    assert!(t.screen().contains("  9"), "{}", t.screen());
 }
 
 /// A form made too short for all its fields keeps the one typed in shown.
@@ -1847,4 +1850,214 @@ fn a_form_made_short_shows_the_field_with_the_focus() {
     assert!(t.screen().contains("zz"), "{}", t.screen());
     t.apply(Step::Resize(60, 9));
     assert!(t.screen().contains("zz"), "{}", t.screen());
+}
+
+/// `text` pasted in `t`.
+fn paste(t: &mut TestApp, text: &str) {
+    let view = t.view();
+    t.with(|kernel| kernel.event(view, i3tui_kernel::Event::Paste(text.into())));
+    t.frame();
+}
+
+/// A paste searches a Select, opening it, and an Autocomplete's options.
+#[test]
+fn a_paste_goes_in_the_pickers_search() {
+    use i3tui_components::{Autocomplete, Layers, Select};
+    use i3tui_kernel::KeyCode;
+    let options = ["paris", "tokyo", "berlin"];
+    let mut t = app(Layers::new(Select::new(options).search(true)), 60, 14);
+    t.press(KeyCode::Tab);
+    paste(&mut t, "tok\n");
+    let screen = t.screen();
+    assert!(
+        screen.contains("tokyo") && !screen.contains("berlin"),
+        "{screen}"
+    );
+    let mut t = app(Layers::new(Autocomplete::new(options)), 60, 14);
+    t.press(KeyCode::Tab);
+    paste(&mut t, "tok\n");
+    let screen = t.screen();
+    assert!(
+        screen.contains("tokyo") && !screen.contains("berlin"),
+        "{screen}"
+    );
+}
+
+/// An open list draws a character of several as one: an accent written
+/// apart, an emoji joined of others.
+#[test]
+fn an_open_list_draws_joined_characters_whole() {
+    use i3tui_components::{Layers, Select};
+    use i3tui_kernel::KeyCode;
+    let options = ["cafe\u{301} noir", "👨\u{200d}👩\u{200d}👧 home"];
+    let mut t = app(Layers::new(Select::new(options)), 60, 14);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    t.frame();
+    for option in options {
+        assert!(t.screen().contains(option), "{option:?}: {}", t.screen());
+    }
+}
+
+/// A text area shorter than its text shows every character of its rows,
+/// the scrollbar beside them.
+#[test]
+fn a_short_textarea_hides_no_column_under_its_scrollbar() {
+    use i3tui_components::Textarea;
+    let text: String = ('a'..='z').chain('A'..='Z').chain('0'..='9').collect();
+    let t = app(Textarea::new(text.repeat(2)).rows(3).max_rows(20), 24, 6);
+    let screen = t.screen();
+    let shown: String = screen.chars().filter(char::is_ascii_alphanumeric).collect();
+    assert!(
+        !shown.is_empty() && text.repeat(2).contains(&shown),
+        "{screen}"
+    );
+}
+
+/// A narrow board shows a collapsed column's cards when the cursor is on
+/// it, and a second search filters as it's typed.
+#[test]
+fn a_narrow_kanban_shows_a_collapsed_column_and_searches_again() {
+    use i3tui_components::Kanban;
+    use i3tui_components::kanban::{Card, Column};
+    use i3tui_kernel::KeyCode;
+    let board = Kanban::new()
+        .column(Column::new("todo", "Todo"))
+        .column(Column::new("done", "Done").collapsed(true))
+        .cards([
+            Card::new("a", "apple").column("todo"),
+            Card::new("b", "pear").column("todo"),
+            Card::new("c", "cherry").column("done"),
+        ]);
+    let mut t = app(board, 36, 24);
+    t.press(KeyCode::Tab);
+    t.type_text("/apple");
+    t.press(KeyCode::Enter);
+    t.type_text("/pear");
+    t.frame();
+    let screen = t.screen();
+    let cards = screen.lines().take(20).collect::<String>();
+    assert!(
+        cards.contains("pear") && !cards.contains("apple"),
+        "{screen}"
+    );
+    t.press(KeyCode::Esc);
+    t.press(KeyCode::Esc);
+    t.press(KeyCode::Char('l'));
+    t.frame();
+    let screen = t.screen();
+    let cards = screen.lines().take(20).collect::<String>();
+    assert!(
+        cards.contains("cherry") && !cards.contains("apple"),
+        "{screen}"
+    );
+}
+
+/// Every level switched off shows no line.
+#[test]
+fn a_log_with_every_level_off_shows_none() {
+    use i3tui_components::LogView;
+    use i3tui_kernel::KeyCode;
+    let mut t = app(LogView::new(["INFO alpha", "ERROR beta"]), 60, 8);
+    assert!(frames_until(&mut t, "beta"), "{}", t.screen());
+    t.press(KeyCode::Tab);
+    for key in ['e', 'w', 'i', 'd', 't'] {
+        t.press(KeyCode::Char(key));
+        t.frame();
+    }
+    let screen = t.screen();
+    assert!(
+        !screen.contains("alpha") && !screen.contains("beta"),
+        "{screen}"
+    );
+}
+
+/// A stepper left with fewer steps than the one it was on goes back.
+#[test]
+fn a_stepper_with_fewer_steps_goes_back() {
+    use i3tui_components::{Step, Stepper};
+    use i3tui_kernel::testing::Step as Do;
+    use i3tui_kernel::{Cx, KeyCode, Mods, component};
+    use std::time::Duration;
+    #[derive(Clone, PartialEq)]
+    struct Steps;
+    fn shrinking(cx: &mut Cx, _: &Steps) -> i3tui_kernel::Element {
+        let _ = cx.use_tick_when(Duration::from_secs(1), true);
+        let n = if cx.now() >= Duration::from_secs(1) {
+            3
+        } else {
+            5
+        };
+        (0..n)
+            .fold(Stepper::new().linear(false), |s, i| {
+                s.step(
+                    Step::new(format!("step{i}"))
+                        .content(i3tui_kernel::Text::new(format!("body{i}"))),
+                )
+            })
+            .into()
+    }
+    let mut t = app(component(shrinking, Steps), 80, 12);
+    t.press(KeyCode::Tab);
+    for _ in 0..4 {
+        t.press_with(KeyCode::Char('n'), Mods::CTRL);
+    }
+    assert!(t.screen().contains("body4"), "{}", t.screen());
+    t.apply(Do::Advance(Duration::from_secs(1)));
+    assert!(t.screen().contains("body2"), "{}", t.screen());
+    t.press_with(KeyCode::Char('p'), Mods::CTRL);
+    assert!(t.screen().contains("body1"), "{}", t.screen());
+}
+
+/// A viewer focused while its file is read has the focus once it's shown,
+/// a Markdown file's view being another than the one that said `reading`.
+#[test]
+fn a_file_viewer_keeps_the_focus_as_its_file_arrives() {
+    use i3tui_components::FileViewer;
+    use i3tui_kernel::KeyCode;
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    for name in ["a.md", "a.txt", "a.json", "a.csv"] {
+        let file = dir.path().join(name);
+        assert!(std::fs::write(&file, "[1, 2]\n\nneedle\n").is_ok());
+        let mut t = app(FileViewer::new().path(&file), 60, 12);
+        t.press(KeyCode::Tab);
+        assert!(t.focused().is_some(), "{name}: {}", t.screen());
+        assert!(frames_until(&mut t, "2"), "{name}: {}", t.screen());
+        assert!(t.focused().is_some(), "{name}: {}", t.screen());
+    }
+}
+
+/// The month's cursor on an event with no room shows it.
+#[test]
+fn a_calendar_s_month_shows_the_event_the_cursor_is_on() {
+    use i3tui_components::calendar::Event;
+    use i3tui_components::{Calendar, Date};
+    use i3tui_kernel::KeyCode;
+    let day = Date::from_ymd_opt(2026, 1, 14).unwrap_or_default();
+    let events = (1..=8).map(|n| Event::new(format!("{n}"), format!("ev{n}"), "x").all_day(day));
+    let mut t = app(
+        Calendar::month().today(day).date(day).events(events),
+        100,
+        24,
+    );
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    for _ in 0..12 {
+        t.press(KeyCode::Char('j'));
+        t.frame();
+        if t.screen().contains("ev6") {
+            return;
+        }
+    }
+    panic!("{}", t.screen());
+}
+
+/// A menu bar's wide titles are drawn whole, one after another.
+#[test]
+fn a_menu_bar_draws_wide_titles_whole() {
+    use i3tui_components::MenuBar;
+    let t = app(MenuBar::new(["文件", "編集", "e\u{301}t"]), 40, 3);
+    let screen = t.screen();
+    let shown: String = screen.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(shown.starts_with("文件編集e\u{301}t"), "{screen}");
 }

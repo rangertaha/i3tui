@@ -599,6 +599,7 @@ mod imp {
             let field = use_field(cx, p.label.as_deref(), &shown, None);
             if open.get() && !field.focused {
                 open.set(false);
+                anchor.set(None);
             }
             let now = skin.zone.today();
             let clamp = {
@@ -732,7 +733,10 @@ mod imp {
                 };
                 let mut floating = Floating::new(panel(&skin, skin.glow(), calendar), place);
                 floating.backdrop = true;
-                floating.on_backdrop = Some(Callback::new(move |()| open.set(false)));
+                floating.on_backdrop = Some(Callback::new(move |()| {
+                    open.set(false);
+                    anchor.set(None);
+                }));
                 layer.show(Z::Panel, floating)
             } else {
                 layer.hide()
@@ -901,6 +905,7 @@ mod imp {
                 let hit = mouse.hit.map(|hit| hit.part);
                 if narrow_flag.get() && hit == Some(FIELD) {
                     open.set(!open.get());
+                    anchor.set(None);
                     return Handled::Yes;
                 }
                 let at = clamp(cursor.get());
@@ -915,9 +920,11 @@ mod imp {
                     Hit::Back => go(add_months(at, if years { -12 } else { -1 })),
                     Hit::On => go(add_months(at, if years { 12 } else { 1 })),
                     Hit::Title => face.set(if years { Face::Days } else { Face::Months }),
+                    // One outside `min` and `max` is no day to pick.
+                    Hit::Day(d) if clamp(d) != d => {}
                     Hit::Day(d) => {
                         go(d);
-                        pick(clamp(d));
+                        pick(d);
                     }
                     Hit::Month(m) => {
                         let d = at

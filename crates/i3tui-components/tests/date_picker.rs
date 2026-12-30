@@ -53,3 +53,28 @@ fn a_half_typed_time_goes_with_the_next_key() {
     t.frame();
     assert!(t.screen().contains("08 :  15"), "{}", t.screen());
 }
+
+/// A click on a day past `max` picks nothing.
+#[test]
+fn a_day_out_of_range_is_no_day_to_click() {
+    let day = |d| Date::from_ymd_opt(2026, 1, d).unwrap_or_default();
+    let chosen = std::rc::Rc::new(std::cell::Cell::new(None));
+    let told = std::rc::Rc::clone(&chosen);
+    let picker = DatePicker::new(day(5))
+        .max(day(15))
+        .on_change(move |d| told.set(Some(d)));
+    let mut t = app(picker, 60, 16);
+    let mut click = |text: &str| {
+        let screen = t.screen();
+        let row = screen.lines().position(|l| l.contains(text));
+        let row = row.unwrap_or_else(|| panic!("{screen}"));
+        let line = screen.lines().nth(row).unwrap_or_default();
+        let col = line.split(text).next().unwrap_or_default().chars().count() + 1;
+        let cell = |n: usize| u16::try_from(n).unwrap_or_default();
+        t.apply(i3tui_kernel::testing::Step::Click(cell(col), cell(row)));
+        t.frame();
+        chosen.get()
+    };
+    assert_eq!(click("23"), None);
+    assert_eq!(click("12"), Some(day(12)));
+}

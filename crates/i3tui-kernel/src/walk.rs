@@ -97,10 +97,13 @@ impl Kernel {
     }
 
     /// Everything shown that takes the focus, inside the open modal when
-    /// there's one.
+    /// there's one, in the tree's order: of two as near, the first is
+    /// taken, the same one each run.
     fn stops_round(&self, view: ViewId, root: NodeId) -> Vec<Stop> {
         let modal = self.top_modal(view);
-        self.tree
+        let order = self.tree.order([root]);
+        let mut stops: Vec<Stop> = self
+            .tree
             .nodes()
             .filter(|(id, node)| {
                 node.focusable && !node.rect.is_empty() && self.tree.can_focus(root, *id)
@@ -112,7 +115,9 @@ impl Kernel {
                 let down = trail.into_iter().rev().collect();
                 Stop { id, down, seen }
             })
-            .collect()
+            .collect();
+        stops.sort_by_key(|stop| order.get(&stop.id).copied());
+        stops
     }
 
     /// Where the first of `trail` is as seen from each of it, from the
@@ -171,7 +176,7 @@ fn up_and_down(
         let here = branches
             .iter()
             .position(|(child, _)| *child == mine)
-            .map_or(from, |at| branches.swap_remove(at).1.place.union(from));
+            .map_or(from, |at| branches.remove(at).1.place.union(from));
         let next = branches
             .into_iter()
             .filter_map(|(child, branch)| {

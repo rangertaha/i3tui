@@ -247,6 +247,7 @@ mod imp {
     use i3tui_theme::Role;
     use ratatui_core::layout::Rect;
     use ratatui_core::style::{Modifier, Style};
+    use unicode_segmentation::UnicodeSegmentation;
 
     use super::{Props, cascade, panel_width, starts, title_at, top_for};
     use crate::base::{Skin, fire};
@@ -292,7 +293,6 @@ mod imp {
             let xs = starts(&self.titles);
             // Each title cell by cell, slid left by `shift`, the ones
             // under the icon not drawn.
-            let mut buf = [0; 4];
             for (i, (t, x)) in self.titles.iter().zip(xs).enumerate() {
                 let style = if self.open == Some(i) {
                     self.lit
@@ -304,12 +304,15 @@ mod imp {
                 let block = format!(" {t} ");
                 let mut at = (self.lead + x).saturating_sub(self.shift);
                 let mut skip = self.shift.saturating_sub(self.lead + x);
-                for (n, ch) in block.chars().enumerate() {
+                for (n, ch) in block.graphemes(true).enumerate() {
+                    let wide = width(ch).get();
                     if skip > 0 {
-                        skip -= 1;
+                        // One cut in two leaves its place empty.
+                        at += wide.saturating_sub(skip);
+                        skip = skip.saturating_sub(wide);
                         continue;
                     }
-                    if at >= area.width {
+                    if at.saturating_add(wide) > area.width {
                         break;
                     }
                     if at >= self.lead {
@@ -318,9 +321,9 @@ mod imp {
                         } else {
                             style
                         };
-                        c.cell((at, 0), ch.encode_utf8(&mut buf), style);
+                        c.cell((at, 0), ch, style);
                     }
-                    at += 1;
+                    at += wide;
                 }
             }
             if self.lead > 0 {

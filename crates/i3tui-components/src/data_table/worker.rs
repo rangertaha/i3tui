@@ -25,7 +25,8 @@ pub(super) struct Change {
     pub(super) column: String,
     pub(super) key: String,
     pub(super) changes: serde_json::Map<String, Value>,
-    pub(super) before: Value,
+    /// The step made of it, to take back; none for an undo's or a redo's.
+    pub(super) step: Option<u64>,
 }
 
 /// What the source said to a change: the row as saved, or why not.

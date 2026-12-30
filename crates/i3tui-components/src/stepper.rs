@@ -270,8 +270,10 @@ mod imp {
                 return Strip::new().into();
             }
 
+            // Fewer steps than before: on the last of them.
+            let here = move || at_state.get().min(n - 1);
             let go = move |to: usize| {
-                let from = at_state.get();
+                let from = here();
                 if to != from && to < n {
                     at_state.set(to);
                     message.set(None);
@@ -291,7 +293,7 @@ mod imp {
                 let registry = registry.clone();
                 let done = p.on_done.clone();
                 move || {
-                    let at = at_state.get().min(n.saturating_sub(1));
+                    let at = here();
                     let Some(step) = steps.get(at) else { return };
                     let mut found = if step.optional {
                         Vec::new()
@@ -347,7 +349,7 @@ mod imp {
                 }
             };
             let back = move || {
-                let at = at_state.get();
+                let at = here();
                 if at > 0 {
                     go(at - 1);
                 }
@@ -492,7 +494,7 @@ mod imp {
                     back();
                     return Handled::Yes;
                 }
-                if is_ctrl(key, 's') && at_state.get() + 1 == n {
+                if is_ctrl(key, 's') && here() + 1 == n {
                     next();
                     return Handled::Yes;
                 }
@@ -508,9 +510,7 @@ mod imp {
                     };
                 }
                 if is_plain(key, KeyCode::Esc) {
-                    emit.emit(StepperCancelled {
-                        step: at_state.get(),
-                    });
+                    emit.emit(StepperCancelled { step: here() });
                     if cancel.is_some() {
                         fire(cancel.as_ref(), ());
                         return Handled::Yes;

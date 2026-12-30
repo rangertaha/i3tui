@@ -1791,3 +1791,102 @@ fn a_new_source_has_nothing_to_undo() {
     assert!(t.screen().contains("nothing to undo"), "{}", t.screen());
     assert_eq!(name_in(&two, "k0").as_deref(), Some("its own"));
 }
+
+/// A source that says no when told to, one change at a time.
+struct Asking {
+    inner: MemorySource,
+    gate: Arc<Mutex<()>>,
+}
+
+impl DataSource for Asking {
+    fn query(&self, query: &Query) -> Result<Page, String> {
+        self.inner.query(query)
+    }
+    fn update(&self, key: &str, fields: &Map<String, Value>) -> Result<Value, String> {
+        let _open = self.gate.lock().unwrap_or_else(PoisonError::into_inner);
+        if fields["name"]
+            .as_str()
+            .is_some_and(|name| name.contains('!'))
+        {
+            return Err("no".into());
+        }
+        self.inner.update(key, fields)
+    }
+    fn insert(&self, row: &Value) -> Result<Value, String> {
+        self.inner.insert(row)
+    }
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.inner.delete(key)
+    }
+}
+
+/// A cell changed twice before the source refused the first shows what the
+/// source has, and undo takes back the change before them.
+#[test]
+fn two_refused_changes_leave_the_cell_as_the_source_has_it() {
+    use i3tui_kernel::Mods;
+    let gate = Arc::new(Mutex::new(()));
+    let source = Asking {
+        inner: numbers(20),
+        gate: Arc::clone(&gate),
+    };
+    let mut t = app(DataTable::new(columns(), source).editable(true), 50, 8);
+    assert!(frames_until(&mut t, "row 1 of"), "{}", t.screen());
+    let edit = |t: &mut i3tui_kernel::testing::TestApp, text: &str| {
+        t.press(KeyCode::Enter);
+        t.press(KeyCode::End);
+        t.type_text(text);
+        t.press(KeyCode::Enter);
+        t.press(KeyCode::Char('k'));
+        t.frame();
+    };
+    t.press(KeyCode::Tab);
+    edit(&mut t, " good");
+    let closed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    edit(&mut t, "!one");
+    edit(&mut t, "!two");
+    assert!(t.screen().contains("good!one!two"), "{}", t.screen());
+    drop(closed);
+    assert!(frames_until(&mut t, "not saved: no"), "{}", t.screen());
+    for _ in 0..100 {
+        t.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let screen = t.screen();
+    assert!(
+        screen.contains("row 0 good") && !screen.contains('!'),
+        "{screen}"
+    );
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    t.frame();
+    assert!(!t.screen().contains("good"), "{}", t.screen());
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    t.frame();
+    assert!(t.screen().contains("nothing to undo"), "{}", t.screen());
+    // A change made on one refused after it is taken back to what the
+    // source had.
+    let closed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    edit(&mut t, "!");
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::End);
+    t.press(KeyCode::Backspace);
+    t.type_text("5");
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Char('k'));
+    drop(closed);
+    for _ in 0..100 {
+        t.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(t.screen().contains("row 05"), "{}", t.screen());
+    t.press_with(KeyCode::Char('z'), Mods::CTRL);
+    for _ in 0..100 {
+        t.frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let screen = t.screen();
+    assert!(
+        !screen.contains("row 05") && !screen.contains("not saved"),
+        "{screen}"
+    );
+}

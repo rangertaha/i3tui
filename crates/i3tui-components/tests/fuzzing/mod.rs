@@ -239,7 +239,13 @@ pub(crate) fn run_with(
     let checked = check(&mut t);
     drop(stepped);
     let checked = checked.or_else(|v| match &v {
-        Violation::NotRepeatable { .. } if allow.contains(&Gap::Reading) => Ok(()),
+        // Built again it hadn't read as much, or there was no room to draw
+        // what it read, so nothing of it takes the focus.
+        Violation::NotRepeatable { .. } | Violation::ClickTab { got: None, .. }
+            if allow.contains(&Gap::Reading) =>
+        {
+            Ok(())
+        }
         // What it read landed between the look and the click, and drew a
         // part of its own inside it, which the click found.
         Violation::ClickTab {

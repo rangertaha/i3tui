@@ -286,7 +286,12 @@ impl<A: App> Manager<A> {
                     }
                     reached
                 } else {
-                    self.message = Some(format!("{line} (its pane is gone)"));
+                    let gone = if pane.is_some() {
+                        " (its pane is gone)"
+                    } else {
+                        ""
+                    };
+                    self.message = Some(format!("{line}{gone}"));
                     true
                 };
                 if reached {

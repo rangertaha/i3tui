@@ -952,9 +952,9 @@ mod imp {
                 }
             }
             let query = look
-                .query
+                .typing
                 .clone()
-                .or_else(|| look.typing.clone())
+                .or_else(|| look.query.clone())
                 .filter(|q| !q.is_empty())
                 .map(|q| q.to_lowercase());
             let shown = |st: &Kept, col: &str| -> Vec<String> {
@@ -1035,6 +1035,8 @@ mod imp {
             let strip_w = 6u16;
             if inner.height > 4 && !cols.is_empty() {
                 let body = Rect::new(inner.x, inner.y, inner.width, inner.height - 1);
+                // As tabs one column shows at a time, collapsed or not.
+                let collapsed: &[String] = if tabs { &[] } else { &collapsed };
                 // Which columns fit: collapsed ones are narrow strips.
                 let n_strips =
                     u16::try_from(cols.iter().filter(|c| collapsed.contains(&c.key)).count())
@@ -1098,9 +1100,6 @@ mod imp {
                 for (i, c) in cols.iter().enumerate() {
                     let n = st.in_col(&c.key).len();
                     if collapsed.contains(&c.key) {
-                        if tabs {
-                            continue;
-                        }
                         // A strip: the count, then the name down the side.
                         let r = Rect::new(x, body.y, strip_w, body.height);
                         let mut name_style = skin.muted();
