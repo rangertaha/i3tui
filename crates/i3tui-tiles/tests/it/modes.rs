@@ -540,3 +540,33 @@ fn a_mapped_pair_s_first_key_alone_past_timeoutlen_is_typed() {
     press(&mut m, "k");
     assert!(screen(&mut m, 60, 12).contains("ijk"));
 }
+
+#[test]
+fn a_reload_to_another_home_mode_leaves_someone_typing_in_input() {
+    let parsed = |text: &str| {
+        let Ok(config) = i3tui_tiles::Config::parse(text) else {
+            panic!("it reads")
+        };
+        config
+    };
+    let mut m = manager();
+    m.set_config(parsed("keys simple\n"));
+    assert_eq!(m.mode(), "input");
+    m.set_config(parsed("keys i3\n"));
+    assert_eq!(m.mode(), "input", "typing goes on");
+}
+
+#[test]
+fn a_timer_in_a_view_not_in_use_ends() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.run("timer 1s").is_ok());
+    assert!(m.overlay_open());
+    let mut bob = m.new_view();
+    m.swap_view(&mut bob);
+    assert!(m.view_waits(&bob), "the timer's view has something due");
+    m.swap_view(&mut bob);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let (changed, _) = m.tick_view();
+    assert!(changed && !m.overlay_open());
+}

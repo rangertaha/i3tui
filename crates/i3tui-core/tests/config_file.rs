@@ -136,4 +136,13 @@ fn bin_folders_are_the_files_own_and_the_homes() {
     );
     assert_eq!(config.sudo, ["orders-ui"]);
     assert!(config.issues().is_empty(), "{:?}", config.issues());
+    // So for a file read over another config, and after a change to it.
+    let mut over = Config::default();
+    let Ok(read) = i3tui_core::include::expand(&main, Some(&home)) else {
+        panic!("it reads")
+    };
+    assert!(over.extend_file(&main, &read, false).is_ok());
+    assert_eq!(over.bin, config.bin);
+    assert!(over.extend("default_pane table").is_ok());
+    assert_eq!(over.bin, config.bin);
 }

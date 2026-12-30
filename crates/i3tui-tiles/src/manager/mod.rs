@@ -2392,8 +2392,9 @@ impl<A: App> Manager<A> {
     /// config names them, what it drew and hinted made again, keys half
     /// read let go; its mode kept while the config still has it (a
     /// reload while typing in INPUT leaves it INPUT), else the home
-    /// mode; in the old home mode, the new one (`keys i3` taken out:
-    /// typing again, never COMMAND's plain keys run while typing).
+    /// mode; in the old home mode, INPUT when that is the new one (`keys
+    /// i3` taken out: typing again, never COMMAND's plain keys run while
+    /// typing, nor COMMAND come to while typing when it is put in).
     fn view_reconfigured(&mut self) {
         // A workspace named as the config named it before takes its new
         // name; a name given at runtime is kept.
@@ -2403,7 +2404,9 @@ impl<A: App> Manager<A> {
         let known = self.mode == DEFAULT_MODE
             || crate::config::BUILT_IN_MODES.contains(&self.mode.as_str())
             || self.config.modes.contains_key(&self.mode);
-        let home_gone = self.home_before != self.config.home && self.mode == self.home_before;
+        let home_gone = self.home_before != self.config.home
+            && self.mode == self.home_before
+            && self.config.home == INPUT_MODE;
         if !known || home_gone {
             self.mode.clone_from(&self.config.home);
             self.visual_from = None;
@@ -2446,11 +2449,13 @@ impl<A: App> Manager<A> {
     }
 
     /// Whether `view`, not the one in, has something due with time: a
-    /// half-typed sequence, or a mode with a `--timeout`. The host swaps
+    /// half-typed sequence, a mode with a `--timeout`, or a timer over it.
+    /// The host swaps
     /// such a view in on its tick for [`Manager::tick_view`].
     #[must_use]
     pub fn view_waits(&self, view: &View<A>) -> bool {
         view.sequence.is_some()
+            || view.overlay.as_ref().is_some_and(|open| open.locks())
             || self
                 .config
                 .mode_options
@@ -2459,14 +2464,15 @@ impl<A: App> Manager<A> {
     }
 
     /// What time does to the view in alone (a background client's): its
-    /// mode's timeout, its sequence's. The effects, and whether anything
-    /// changed.
+    /// mode's timeout, its sequence's, its timer's. The effects, and
+    /// whether anything changed.
     pub fn tick_view(&mut self) -> (bool, Vec<Effect<A>>) {
         let expired = self.expire_mode();
         if self.sequence_timed_out() {
             return (true, std::mem::take(&mut self.effects));
         }
-        (expired, Vec::new())
+        let (ticked, effects) = self.tick_overlay();
+        (expired || ticked, effects)
     }
 
     /// What the command line shows.
@@ -3302,6 +3308,11 @@ impl<A: App> Manager<A> {
         if self.sequence_timed_out() || self.pane_keys_timed_out() {
             return (true, std::mem::take(&mut self.effects));
         }
+        self.tick_overlay()
+    }
+
+    /// What time does to the overlay up, if one is.
+    fn tick_overlay(&mut self) -> (bool, Vec<Effect<A>>) {
         let Some(mut overlay) = self.overlay.take() else {
             return (false, Vec::new());
         };

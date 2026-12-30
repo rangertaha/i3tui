@@ -32,6 +32,9 @@ impl<A: App> Manager<A> {
         if needs > free.clone().count() {
             return Err(StateError::Workspaces(needs, free.count()));
         }
+        // The one showing, and before it: gone back to after, not one of
+        // those shown as they are built.
+        let (was, before) = (self.tree.current(), self.tree.previous());
         let mut made = Vec::new();
         // Each saved pane made again once, however many places show it.
         let mut again = std::collections::BTreeMap::new();
@@ -110,6 +113,12 @@ impl<A: App> Manager<A> {
         {
             self.tree.show_workspace(*first);
         }
+        let back = if self.tree.current() == was {
+            before
+        } else {
+            Some(was)
+        };
+        self.tree.set_previous(back);
         self.effects.push(super::Effect::Save);
         Ok(made)
     }

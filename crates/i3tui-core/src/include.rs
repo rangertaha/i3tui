@@ -44,6 +44,8 @@ pub struct Expanded {
     /// line there and why: an include that found nothing, a line not in
     /// UTF-8.
     left_out: Vec<(u32, u32, String)>,
+    /// The home folder a path starting `~` was read with.
+    pub(crate) home: Option<PathBuf>,
 }
 
 impl Expanded {
@@ -108,7 +110,10 @@ pub fn included(line: &str) -> Option<&str> {
 /// includes nest past `DEEPEST`, or a file or all of them together
 /// hold more than `LARGEST` bytes.
 pub fn expand(path: &Path, home: Option<&Path>) -> Result<Expanded, String> {
-    let mut expanded = Expanded::default();
+    let mut expanded = Expanded {
+        home: home.map(Path::to_path_buf),
+        ..Expanded::default()
+    };
     let mut seen = Vec::new();
     read_into(path, home, 0, &mut seen, &mut expanded)?;
     Ok(expanded)

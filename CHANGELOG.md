@@ -29,6 +29,13 @@
   search filtered nothing until Enter.
 - i3tui-tiles: `workspace new` with every workspace in use is said to have
   failed.
+- A reload that changes the home mode to COMMAND (`keys i3` put in) no longer
+  takes someone typing in INPUT there.
+- A timer in a view not in use ends when it is due.
+- `bin ~/tools` and `bin tools` are read from the config's folder by
+  `Config::extend_file` too, and stay so when the config is changed.
+- After `import-layout`, `workspace back_and_forth` goes back to the workspace
+  that was showing.
 - A pane's reading mode takes a count (`3j` in a scrollback). Its digits went
   to VISUAL.
 - The explorer puts a name that begins with `~` in quotes: a shell read it as

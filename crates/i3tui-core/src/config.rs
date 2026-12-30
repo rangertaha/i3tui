@@ -1814,10 +1814,6 @@ impl Config {
         };
         // Never refused: a line that does not read is listed.
         let _ = config.add(source);
-        let folder = path.parent().unwrap_or_else(|| std::path::Path::new("."));
-        for bin in &mut config.bin {
-            bin.folder = crate::include::resolved(&bin.folder.to_string_lossy(), folder, home);
-        }
         Ok(config)
     }
 
@@ -1985,9 +1981,19 @@ impl Config {
             (config, (Vec::new(), Vec::new(), Vec::new(), 0), 0)
         };
         for (at, source) in texts.iter().skip(from) {
+            let bins = config.bin.len();
             config
                 .read_source(source, *at == newest)
                 .map_err(|err| (*at, err))?;
+            // A file's folders of programs are said from where it is.
+            if let Some((path, expanded)) = source.file.as_deref() {
+                let folder = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+                let home = expanded.home.as_deref();
+                for bin in config.bin.iter_mut().skip(bins) {
+                    let said = bin.folder.to_string_lossy();
+                    bin.folder = crate::include::resolved(&said, folder, home);
+                }
+            }
             issues = config.take_issues(source);
         }
         let mut kept = config.clone();
@@ -2594,7 +2600,8 @@ impl Config {
                 self.default_pane = Some(crate::lex::text_of(src, &[kind]));
                 Ok(Block::Top)
             }
-            // As written: `load_file` makes it the file's, `~` the home.
+            // As written: a file's is made the file's, `~` the home
+            // (`read_for`).
             (Block::Top, ["bin", folder]) => {
                 self.bin.push(Bin {
                     folder: crate::lex::text_of(src, &[folder]).into(),

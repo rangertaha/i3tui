@@ -404,3 +404,17 @@ fn a_pane_and_its_place_are_open_until_they_go() {
     assert!(m.hide_pane(place));
     assert!(m.is_open(pane) && !m.is_open(place));
 }
+
+#[test]
+fn after_a_layout_is_added_back_and_forth_goes_where_it_was_added_from() {
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    assert!(m.run("workspace 2").is_ok());
+    press(&mut m, "$mod+Return");
+    let layout = m.layout();
+    let made = ok(m.add_layout(&layout), "added");
+    assert_eq!(made.len(), 2);
+    assert_eq!(m.tree().current(), made[0]);
+    assert!(m.run("workspace back_and_forth").is_ok());
+    assert_eq!(m.tree().current(), 2);
+}
