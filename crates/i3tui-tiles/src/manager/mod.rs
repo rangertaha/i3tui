@@ -1829,8 +1829,11 @@ impl<A: App> Manager<A> {
             // A host command that takes text takes the rest of the line
             // (`msg bob ok; q`: no `q` run).
             let first = part.split_whitespace().next().unwrap_or_default();
-            if pane_command(part).is_none() && text.iter().any(|name| name == first) {
-                let at = part.as_ptr() as usize - typed.as_ptr() as usize;
+            let at = part.as_ptr() as usize - typed.as_ptr() as usize;
+            // Its name and nothing more (`chat; q`): another follows.
+            let after = typed[at..].strip_prefix(first).unwrap_or_default();
+            let alone = after.starts_with([';', ',']);
+            if !alone && pane_command(part).is_none() && text.iter().any(|name| name == first) {
                 commands.push(Command::Host(typed[at..].to_owned()));
                 break;
             }
@@ -2059,15 +2062,26 @@ impl<A: App> Manager<A> {
         let waited = self.sequence.as_ref().is_some_and(|(_, since)| {
             since.elapsed() >= std::time::Duration::from_millis(self.config.timeoutlen)
         });
-        if !waited {
+        waited && self.end_sequence()
+    }
+
+    /// Ends a sequence that waits for more keys: whether one did.
+    fn end_sequence(&mut self) -> bool {
+        let Some((keys, _)) = self.sequence.take() else {
             return false;
-        }
-        if let Some((keys, _)) = self.sequence.take() {
-            let _ = self.run_waited(&keys);
-            self.settle_mode(true);
-            self.after();
-        }
+        };
+        let _ = self.run_waited(&keys);
+        self.settle_mode(true);
+        self.after();
         true
+    }
+
+    /// Ends the wait of keys that may go on as a sequence, as its time
+    /// would: what they run alone runs now. For a host with several
+    /// people typing, before another's key.
+    pub fn end_waiting_keys(&mut self) -> Vec<Effect<A>> {
+        self.end_sequence();
+        std::mem::take(&mut self.effects)
     }
 
     /// The which-key panel: the focused pane's, once keys have been

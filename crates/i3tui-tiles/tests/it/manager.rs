@@ -977,6 +977,25 @@ fn a_host_command_that_takes_text_takes_the_rest_of_the_line() {
     );
 }
 
+/// A command that takes text, given none, ends where the next begins.
+#[test]
+fn a_text_command_alone_lets_the_next_one_run() {
+    let mut m = manager();
+    for line in ["say; split v", "say, split v"] {
+        let effects = m.run(line).unwrap_or_default();
+        assert!(
+            effects.contains(&Effect::Host("say".to_owned())),
+            "{line}: {effects:?}"
+        );
+    }
+    // A space after it begins its text, whatever that is.
+    let effects = m.run("say ; split v").unwrap_or_default();
+    assert!(
+        effects.contains(&Effect::Host("say ; split v".to_owned())),
+        "{effects:?}"
+    );
+}
+
 #[test]
 fn a_pane_gains_no_use_while_no_one_is_there() {
     let mut m = manager();

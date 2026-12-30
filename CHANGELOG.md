@@ -38,6 +38,9 @@
   prices are said with and `.red_up(true)` draws gains red. `Ladder` takes
   `.decimals` too.
 - A timer in a view not in use ends when it is due.
+- A command that takes text, given none, no longer takes what follows it:
+  `chat; split h` runs both.
+- `Manager::end_waiting_keys` ends a key sequence's wait at once.
 - A mistyped `timezone` offset with a letter such as `字` in it is refused. It
   crashed.
 - `bin ~/tools` and `bin tools` are read from the config's folder by

@@ -430,6 +430,21 @@ fn a_sequence_the_waited_keys_begin_with_runs_and_the_rest_are_read_again() {
     assert_eq!(crate::shape::now(m.tree()), "v[1 2*]", "split v ran");
 }
 
+/// A host ends the wait before another person's key: what waited runs
+/// now, and says what it asks of the host.
+#[test]
+fn a_host_ends_the_wait_of_keys() {
+    let mut m = manager_with("bindsym $mod+z exec ./done.sh\nbindsym $mod+z q split v\n");
+    press(&mut m, "$mod+z");
+    let effects = m.end_waiting_keys();
+    assert!(
+        effects.contains(&i3tui_tiles::Effect::Host("exec ./done.sh".to_owned())),
+        "{effects:?}"
+    );
+    assert_eq!(m.pending_keys(), "");
+    assert_eq!(m.end_waiting_keys(), Vec::new());
+}
+
 #[test]
 fn a_mod_sequence_is_commands_in_every_mode_and_a_panes_keys_are_one_each() {
     let mut m = manager_with("bindsym $mod+z q split v\n");
