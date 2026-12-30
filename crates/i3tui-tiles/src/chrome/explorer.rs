@@ -659,7 +659,9 @@ fn file_uri(path: &Path) -> String {
 /// shell reads (a `~/` kept outside them when `home`).
 fn quoted(text: &str, home: bool) -> String {
     let plain = |c: char| c.is_alphanumeric() || "/._-+:@%,=~".contains(c);
-    if text.chars().all(plain) {
+    // A name's own `~` is no home folder, and zsh reads `=ls` as a program.
+    let read = !home && text.starts_with(['~', '=']);
+    if !read && text.chars().all(plain) {
         return text.to_owned();
     }
     let (lead, rest) = if home && text.starts_with("~/") {
@@ -905,6 +907,8 @@ mod tests {
         assert_eq!(quoted("my notes.txt", false), "'my notes.txt'");
         assert_eq!(quoted("it's", false), r"'it'\''s'");
         assert_eq!(quoted("~/my dir/a", true), "~/'my dir/a'");
+        assert_eq!(quoted("~/a", true), "~/a");
+        assert_eq!(quoted("~/note", false), "'~/note'", "a folder named ~");
     }
 
     #[test]

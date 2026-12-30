@@ -29,6 +29,10 @@
   search filtered nothing until Enter.
 - i3tui-tiles: `workspace new` with every workspace in use is said to have
   failed.
+- A pane's reading mode takes a count (`3j` in a scrollback). Its digits went
+  to VISUAL.
+- The explorer puts a name that begins with `~` in quotes: a shell read it as
+  the home folder.
 - A workspace renamed by hand kept that name when its own line in the config
   changed.
 - `Config::extend_file` reads a config file over another config, the lines it

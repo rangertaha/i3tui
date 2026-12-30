@@ -54,7 +54,7 @@ impl Component for Reader {
             component: "reader".to_owned(),
             modes: vec![
                 ModeMap::new("term", "TERM"),
-                ModeMap::new("scroll", "SCROLL").binds([
+                ModeMap::new("scroll", "SCROLL").counts().binds([
                     Bind::act("j", "down", "a line on"),
                     Bind::act("y", "copy", "copy"),
                     Bind::act("q", "exit", "back up"),
@@ -65,7 +65,9 @@ impl Component for Reader {
     }
 
     fn act(&mut self, act: &Act, pane: &mut PaneCtx<'_>) -> Outcome {
-        self.seen.borrow_mut().acts.push(act.action.clone());
+        let times = act.count.map_or(String::new(), |count| count.to_string());
+        let said = format!("{times}{}", act.action);
+        self.seen.borrow_mut().acts.push(said);
         if act.action == "exit" {
             self.reading = false;
             pane.set_mode("term");
@@ -145,6 +147,14 @@ fn enter_goes_into_the_reading_mode_its_keys_first_and_escape_back_up_to_visual(
     assert_eq!((m.mode(), m.chip().as_str()), (VISUAL_MODE, "VISUAL"));
     press(&mut m, "Escape");
     assert_eq!(m.mode(), DEFAULT_MODE);
+}
+
+#[test]
+fn a_count_in_the_reading_mode_is_the_pane_s() {
+    let (mut m, seen) = reader();
+    press(&mut m, "v Return 3 j 1 0 j j");
+    assert_eq!(seen.borrow().acts, ["3down", "10down", "down"]);
+    assert_eq!(m.chip(), "VISUAL › SCROLL");
 }
 
 #[test]

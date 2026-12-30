@@ -3824,17 +3824,23 @@ impl<A: App> Manager<A> {
     }
 
     /// Whether the focused pane, in the mode it is in, binds a sequence
-    /// starting with `chord`: in VISUAL its reading mode's keys come
-    /// before VISUAL's (a scrollback's `j`, its search).
+    /// starting with `chord`, or counts with it (`3j`): in VISUAL its
+    /// reading mode's keys come before VISUAL's (a scrollback's `j`, its
+    /// search).
     fn focused_binds_first(&self, chord: Chord) -> bool {
         let Some(pane) = self.tree.focused().and_then(|id| self.panes.get(&id)) else {
             return false;
         };
         let keymaps = pane.keymaps(&self.config);
+        let counts = chord != Chord::plain(Key::Char('0'))
+            && matches!(chord.key, Key::Char('0'..='9'))
+            && chord == Chord::plain(chord.key);
         keymaps.mode(&pane.mode).is_some_and(|mode| {
-            mode.binds
-                .iter()
-                .any(|bind| bind.keys.first() == Some(&chord))
+            (mode.counts && counts)
+                || mode
+                    .binds
+                    .iter()
+                    .any(|bind| bind.keys.first() == Some(&chord))
         })
     }
 
