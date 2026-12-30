@@ -496,7 +496,7 @@ mod draw {
             );
             let (hx, mx, mid) = (7, 13, 4);
             let step = self.step.max(1);
-            let minute = self.time.minute() / step * step;
+            let minute = self.time.minute();
             for off in -2i32..=2 {
                 let y = u16::try_from(i32::from(mid) + off).unwrap_or(mid);
                 let h = (i32::try_from(self.time.hour()).unwrap_or(0) + off).rem_euclid(24);
@@ -769,7 +769,7 @@ mod imp {
             let last = {
                 let on_days = p.on_days.clone();
                 move |days: i64| {
-                    let (a, b) = (add_days(now, 1 - days), now);
+                    let (a, b) = (clamp(add_days(now, 1 - days)), clamp(now));
                     anchor.set(None);
                     from.set(a);
                     to.set(Some(b));

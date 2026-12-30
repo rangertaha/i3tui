@@ -264,8 +264,13 @@ mod imp {
             let (least, most, by) = (p.least, p.most, p.step);
             let change = p.on_change.clone();
             let go = move |to: Finite| {
-                // Kept on a step from the least, so keys never leave it between.
-                let to = (least + (to - least).round_to(by)).clamp_to(least, most);
+                // Kept on a step from the least, so keys never leave it
+                // between; the most is reached though no step ends on it.
+                let to = if to >= most {
+                    most
+                } else {
+                    (least + (to - least).round_to(by)).clamp_to(least, most)
+                };
                 if to != value.get() {
                     value.set(to);
                     fire(change.as_ref(), to.get());

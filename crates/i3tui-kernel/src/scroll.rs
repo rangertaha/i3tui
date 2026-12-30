@@ -805,6 +805,37 @@ impl Tree {
         })
     }
 
+    /// Whether `trail`'s node shows whole, top to bottom, in every
+    /// scroller above it, as last laid out.
+    pub(crate) fn whole_in_view(&self, trail: &[NodeId]) -> bool {
+        let rects = self.rects_along(trail);
+        let Some(first) = rects.first() else {
+            return false;
+        };
+        let (mut at, height) = (0u64, u64::from(first.height.max(1)));
+        for (n, pair) in trail.windows(2).enumerate() {
+            let (Some(child), Some(parent)) = (self.get(pair[0]), self.get(pair[1])) else {
+                return false;
+            };
+            if child.parent != Some(pair[1]) {
+                continue;
+            }
+            match &parent.scroll {
+                Some(scroller) if scroller.mode != Scroll::Horizontal => {
+                    let start = scroller.heights.offset_of(child.row) + at;
+                    let end = scroller.offset + u64::from(scroller.view);
+                    if start < scroller.offset || start + height > end {
+                        return false;
+                    }
+                    at = start - scroller.offset;
+                }
+                Some(_) => {}
+                None => at += u64::from(rects[n].y.saturating_sub(rects[n + 1].y)),
+            }
+        }
+        true
+    }
+
     /// Puts scrolling container `id` back where it wanted to be, `to`,
     /// if it's still on the row it was put on, `from`, and says whether
     /// it did. Otherwise something moved it since, and that stays. Only

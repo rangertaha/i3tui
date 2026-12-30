@@ -79,7 +79,23 @@ impl Kernel {
     /// Draws `view` at a new size from the next frame on. Containers that
     /// read its [`Viewport`] render again. A view that's gone is skipped.
     pub fn resize(&mut self, view: ViewId, viewport: Viewport) {
+        // What has the focus stays in sight, if it was, as the view gets
+        // shorter: the next layout may leave it past the edge of what it
+        // scrolls in. Another width alone leaves scrolls where they want
+        // to be, the same again once it's back.
+        let takes = |node: Option<NodeId>| {
+            node.and_then(|node| self.tree.get(node))
+                .is_some_and(|node| node.focusable)
+        };
+        let seen = self.views.get(view).is_some_and(|view| {
+            viewport.height < view.viewport.height
+                && takes(view.focus.node)
+                && self.tree.whole_in_view(&view.focus.trail)
+        });
         if let Some(view) = self.views.get_mut(view) {
+            if seen {
+                view.focus.unrevealed = view.focus.node;
+            }
             view.viewport = viewport;
             view.drawn_at = None;
             let root = view.root;

@@ -1807,3 +1807,44 @@ fn shift_tab_leaves_a_tag_input_with_chips() {
         "{focus}"
     );
 }
+
+/// End takes a range to its most though no step ends on it, and leaves it
+/// there.
+#[test]
+fn a_range_reaches_a_most_between_steps() {
+    use i3tui_components::Range;
+    use i3tui_kernel::KeyCode;
+    let mut t = app(Range::new(0.0..=10.0).step(3.0).show_value(true), 40, 3);
+    t.press(KeyCode::Tab);
+    for _ in 0..2 {
+        t.press(KeyCode::End);
+        assert!(t.screen().contains("  10"), "{}", t.screen());
+    }
+}
+
+/// A form made too short for all its fields keeps the one typed in shown.
+#[test]
+fn a_form_made_short_shows_the_field_with_the_focus() {
+    use i3tui_components::{Form, Input};
+    use i3tui_kernel::KeyCode;
+    use i3tui_kernel::testing::Step;
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn shown(cx: &mut i3tui_kernel::Cx, (): &()) -> Element {
+        use i3tui_components::UseForm;
+        let form = cx.use_form(Account::default());
+        (0..6)
+            .fold(Form::new(&form), |form, n| {
+                form.field(format!("Field {n}"), Input::new(format!("value-{n}")))
+            })
+            .submit("Create")
+            .into()
+    }
+    let mut t = app(i3tui_kernel::component(shown, ()), 60, 50);
+    for _ in 0..5 {
+        t.press(KeyCode::Tab);
+    }
+    t.type_text("zz");
+    assert!(t.screen().contains("zz"), "{}", t.screen());
+    t.apply(Step::Resize(60, 9));
+    assert!(t.screen().contains("zz"), "{}", t.screen());
+}

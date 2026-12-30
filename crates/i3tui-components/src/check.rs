@@ -320,7 +320,8 @@ mod imp {
             let skin = Skin::of(cx);
             let n = p.labels.len();
             let chosen = crate::base::use_follow_remote(cx, &p.selected, crate::base::remote_index);
-            let cursor = cx.use_state(|| p.selected);
+            // On the one chosen, whoever chose it.
+            let cursor = crate::base::use_follow(cx, &chosen.get());
             let at = cursor.get().min(n.saturating_sub(1));
             let picked = chosen.get();
             let _ = use_field(cx, None, &picked.to_string(), None);

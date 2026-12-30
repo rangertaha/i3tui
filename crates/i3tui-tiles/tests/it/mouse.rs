@@ -838,6 +838,19 @@ mod gestures {
     }
 
     #[test]
+    fn the_wheel_is_the_programs_under_it_focused_or_not() {
+        let (mut m, seen) = prog_manager();
+        press(&mut m, "Return Return");
+        mouse(&mut m, MouseEventKind::ScrollDown, 10, 10);
+        assert_eq!(kinds(&seen), [MouseEventKind::ScrollDown]);
+        assert_eq!(now(m.tree()), "h[1 2*]", "the focus stays");
+        // One that reads no mouse is scrolled, as ever.
+        seen.borrow_mut().no_mouse = true;
+        mouse(&mut m, MouseEventKind::ScrollDown, 10, 10);
+        assert_eq!(kinds(&seen).len(), 1);
+    }
+
+    #[test]
     fn the_wheel_over_tabs_skips_a_hidden_tab() {
         let (mut m, seen) = prog_manager();
         press(&mut m, "Return Return Return $mod+w");

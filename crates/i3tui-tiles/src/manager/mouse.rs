@@ -19,10 +19,21 @@ impl<A: App> Manager<A> {
     /// A left click goes to what is under it, as the last draw placed it;
     /// the wheel scrolls the pane under it, without focusing it.
     /// Offers `mouse`, at `at` on the screen, to the focused pane's
-    /// component when it falls on what its program shows, on top there:
-    /// whether it took it. Shift keeps the mouse i3tui's.
+    /// component (the wheel to the pane's under it, focused or not) when
+    /// it falls on what its program shows, on top there: whether it took
+    /// it. Shift keeps the mouse i3tui's.
     fn offer_to_pane(&mut self, mouse: MouseEvent, at: Position) -> Option<PaneId> {
-        let id = self.tree.focused()?;
+        let wheel = matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp
+                | MouseEventKind::ScrollDown
+                | MouseEventKind::ScrollLeft
+                | MouseEventKind::ScrollRight
+        );
+        let id = match self.hits.at(at) {
+            Some(Target::Pane(id)) if wheel => id,
+            _ => self.tree.focused()?,
+        };
         let area = self.hits.program_at(id, at)?;
         (!mouse.modifiers.contains(KeyModifiers::SHIFT)
             // On top there: not under a float drawn over it.

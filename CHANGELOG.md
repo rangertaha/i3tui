@@ -21,6 +21,12 @@
 - FDC3: a desktop-wide agent. `i3tui_fdc3::Agent` keeps the user channels, every channel's newest contexts, each app instance's listeners, intent handlers, raises and the app directory, with no kernel: a host feeds it lines and delivers the `Effect`s it gives back, and `command` answers the `fdc3.*` methods imux's `imux fdc3` names. Its wire is `i3tui_fdc3::protocol`, JSON lines shaped like FDC3's DACP (`broadcastRequest`, `raiseIntentRequest`, `broadcastEvent`, `intentEvent`, …, each answered by its `…Response`), and `Client::connect` reaches it, `None` when no agent runs. The new `i3tui-fdc3-agent` crate is the `i3tui-fdc3` daemon: it listens on `$XDG_RUNTIME_DIR/i3tui/fdc3.sock`, loads `~/.config/i3tui/apps.toml`, starts a directory app's `command` for a raise nothing running takes and holds the raise for it 30 s, and has `broadcast`, `raise` and `listen` for scripts. The `Fdc3` module keeps its contexts in the same store.
 - i3tui-tiles: a line longer than its room, typed at `:` or in a finder, shows the part around the cursor. It kept showing its start, so what was typed was off the edge. A click on a dimmed menu item no longer closes the menu, and one on what the host completes a line to puts that in the line; it ran the line as typed. The leader's panel is drawn to its height when its list grows.
 - A `default_pane` that cannot be opened (a name mistyped) is said, and the host's default pane opened: `open` failed each time.
+- What has the focus stays in sight as its pane gets shorter: a form's field could end up past its edge, typed in unseen.
+- A table form's slider and day begin inside their `min` and `max`: one outside was shown held to them and sent as it was.
+- A Range reaches its most when no step ends on it.
+- A DatePicker's `d`, `w` and `M` keep to its `min` and `max`, and its clock shows the minute it gives.
+- A Radio's cursor follows an option chosen from outside.
+- The wheel over a pane without the focus goes to its program when that reads the mouse, as over the focused one: it came as arrow keys.
 - A paste goes in a List's and a StreamTable's search.
 - Textarea and the text editor split a paste at `\r` too, as terminals send it.
 - StreamTable: with a `control`, one with no rows takes the keys and shows its headings and bar, so its menu can say why it is empty.

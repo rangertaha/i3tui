@@ -570,7 +570,12 @@ impl Answers {
             let place = |options: &[String]| options.iter().position(|o| *o == default);
             answers.on.push(default == "true");
             answers.at.push(match spec.kind {
-                FieldKind::Slider { min, .. } => default.parse::<Finite>().unwrap_or(min).get(),
+                // What it shows is what it sends: held to its range.
+                FieldKind::Slider { min, max, .. } => default
+                    .parse::<Finite>()
+                    .unwrap_or(min)
+                    .clamp_to(min, max)
+                    .get(),
                 _ => 0.0,
             });
             answers.pick.push(match &spec.kind {
@@ -592,8 +597,11 @@ impl Answers {
                 _ => Vec::new(),
             });
             answers.text.push(match spec.kind {
-                FieldKind::Date { .. } if read_day(&default).is_none() => {
-                    zone.today().format("%Y-%m-%d").to_string()
+                FieldKind::Date { first, last } => {
+                    let day = read_day(&default).unwrap_or_else(|| zone.today());
+                    let day = first.and_then(day_of).map_or(day, |first| day.max(first));
+                    let day = last.and_then(day_of).map_or(day, |last| day.min(last));
+                    day.format("%Y-%m-%d").to_string()
                 }
                 _ => default,
             });
@@ -844,5 +852,46 @@ mod imp {
                 .child(form)
                 .into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_default_outside_its_range_is_sent_as_it_shows() {
+        let field = |kind, default: &str| FieldSpec {
+            name: "f".to_owned(),
+            label: "F".to_owned(),
+            kind,
+            required: false,
+            message: None,
+            default: Some(default.to_owned()),
+            from: None,
+        };
+        let finite = |n: &str| n.parse::<Finite>().unwrap_or(Finite::ZERO);
+        let slider = FieldKind::Slider {
+            min: finite("0"),
+            max: finite("10"),
+            step: finite("1"),
+        };
+        // 2030-01-01 and the end of that February.
+        let days = FieldKind::Date {
+            first: Some(21_915),
+            last: Some(21_973),
+        };
+        let fields = [
+            field(slider, "50"),
+            field(days.clone(), ""),
+            field(days.clone(), "2031-05-05"),
+            field(days, "2030-02-03"),
+        ];
+        let answers = Answers::of(&fields, i3tui_theme::Zone::default());
+        assert_eq!(answers.at[0], 10.0);
+        assert_eq!(
+            answers.text[1..],
+            ["2030-01-01", "2030-02-28", "2030-02-03"]
+        );
     }
 }
