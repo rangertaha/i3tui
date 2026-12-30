@@ -206,7 +206,7 @@ impl<A: App> Manager<A> {
         let n: usize = shapes.iter().map(|shape| shape.panes().len()).sum();
         let before = self.hold(Register::Deleted(shapes));
         let hidden = if before > 0 {
-            format!(" · the {} deleted before run on, hidden", count(before))
+            format!(" · {} deleted before run on, hidden", count(before))
         } else {
             String::new()
         };

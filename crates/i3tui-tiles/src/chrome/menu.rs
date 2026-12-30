@@ -206,6 +206,8 @@ pub(crate) struct Menu {
     hosted: Option<Hosted<FinderView, Said>>,
     /// Its drop-downs drawn as components, over the whole screen.
     boxes: Option<Hosted<Boxes, Heard>>,
+    /// Where they were last drawn on the screen.
+    dropped: Vec<Rect>,
     /// The first item in view at each level, kept while its chosen one
     /// is in sight.
     tops: Vec<usize>,
@@ -321,6 +323,7 @@ impl Menu {
             page: 1,
             hosted: None,
             boxes: None,
+            dropped: Vec::new(),
             tops: Vec::new(),
         }
     }
@@ -907,7 +910,13 @@ impl Menu {
                 Heard::On(..) => Flow::Stay,
             });
         }
-        flow
+        // On one, but on nothing to pick (a dimmed item): the menu stays,
+        // as Enter there leaves it.
+        let at = Position::new(mouse.column, mouse.row);
+        flow.or_else(|| {
+            let on = self.dropped.iter().any(|area| area.contains(at));
+            on.then_some(Flow::Stay)
+        })
     }
 
     /// Each item's underlined letter at a level: its first not taken by
@@ -1251,6 +1260,14 @@ impl<A: App> Overlay<A> for Menu {
         let whole = screen.whole().intersection(buf.area);
         let boxes = self.drop_downs(screen, (start, y, up), whole, buf);
         let smooth = manager.smooth();
+        self.dropped = boxes
+            .iter()
+            .map(|drop| Rect {
+                x: drop.area.x + whole.x,
+                y: drop.area.y + whole.y,
+                ..drop.area
+            })
+            .collect();
         let boxes = Boxes(boxes);
         let hosted = match &mut self.boxes {
             Some(hosted) => {

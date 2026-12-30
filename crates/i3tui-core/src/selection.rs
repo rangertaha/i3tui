@@ -83,8 +83,9 @@ impl<K: Clone + PartialEq> Selection<K> {
         self.at = at;
     }
 
-    /// Found again among `len` items, looked for one by one: its place,
-    /// or the place of the item now where it was when it is gone (that
+    /// Found again among `len` items, looked for one by one, where it
+    /// was first (another may have its key, as two names of one command
+    /// do): its place, or the place of the item now where it was when it is gone (that
     /// item's key taken). None while there are no items; its key is kept
     /// then, so it comes back to its item if the item does.
     pub fn resolve<'k>(
@@ -95,9 +96,14 @@ impl<K: Clone + PartialEq> Selection<K> {
     where
         K: 'k,
     {
+        let was = self.at;
         self.resolve_found(
             len,
-            |key| (0..len).find(|at| key_at(*at) == Some(key)),
+            |key| {
+                std::iter::once(was)
+                    .chain(0..len)
+                    .find(|at| *at < len && key_at(*at) == Some(key))
+            },
             &key_at,
         )
     }
@@ -303,6 +309,17 @@ mod tests {
     /// of ten: the cursor stays on its item or lands at its place, stays
     /// in sight, and the top stays on its item unless the cursor would
     /// leave the view. What every widget's cursor and top lean on.
+    #[test]
+    fn a_row_is_kept_where_another_has_its_key() {
+        let rows = ["noh", "noh", "nohl"];
+        let mut on = Selection::new();
+        on.select(1, rows.len(), |at| rows.get(at));
+        assert_eq!(on.resolve(rows.len(), |at| rows.get(at)), Some(1));
+        // Gone from there: found wherever it is.
+        let rows = ["noh"];
+        assert_eq!(on.resolve(rows.len(), |at| rows.get(at)), Some(0));
+    }
+
     #[test]
     fn a_selection_and_a_viewport_hold_their_items_through_random_changes() {
         const ROWS: usize = 10;

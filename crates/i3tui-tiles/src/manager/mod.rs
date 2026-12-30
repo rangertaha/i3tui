@@ -1280,6 +1280,8 @@ impl<A: App> Manager<A> {
     pub fn animating(&self) -> bool {
         self.panes.values().any(|pane| pane.instance.animating())
             || self.panel_rise() < 1.0
+            // Up already, but on its way to another height.
+            || self.which_panel.borrow().as_ref().is_some_and(crate::chrome::hosted::Hosted::moving)
             // Set until a frame clears it, one past its time too, so the
             // frame that takes it off the screen is drawn.
             || self.edge_flash.is_some()

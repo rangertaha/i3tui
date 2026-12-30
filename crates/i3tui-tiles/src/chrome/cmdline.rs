@@ -326,7 +326,14 @@ impl CmdLine {
         if typed.is_empty() && picked.is_none() {
             return Enter::Close;
         }
-        if picked.is_none_or(|row| row == 0)
+        // The first row is the line typed, or one the host completes it to.
+        let is_typed = |row: usize| {
+            row == 0
+                && matches
+                    .first()
+                    .is_some_and(|(item, _, _)| completion(item).trim() == typed.trim())
+        };
+        if picked.is_none_or(is_typed)
             && let Ok(command) = manager.resolve(&typed)
         {
             return Enter::Run(typed, command);

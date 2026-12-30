@@ -130,3 +130,21 @@ fn a_letter_after_a_wide_glyph_is_underlined_where_it_is_drawn() {
         "not the space before it"
     );
 }
+
+#[test]
+fn a_click_on_a_dimmed_item_leaves_the_menu_open() {
+    // A pane typed into from the start: no key of its goes to NORMAL.
+    let mut m = manager();
+    assert!(m.open(Some("typed")).is_some());
+    click(&mut m, 1, 0);
+    let shown = screen(&mut m, 80, 24);
+    // The first of PANE's own, not the bar's title.
+    let (x, y) = find(&shown, "MODES            ");
+    click(&mut m, x + 1, y);
+    let shown = screen(&mut m, 80, 24);
+    let (x, y) = find(&shown, "NORMAL");
+    click(&mut m, x + 1, y);
+    assert!(m.overlay_open(), "nothing to pick at {x},{y}: {shown}");
+    click(&mut m, 70, 20);
+    assert!(!m.overlay_open(), "a click off it closes it");
+}

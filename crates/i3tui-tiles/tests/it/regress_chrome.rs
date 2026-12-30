@@ -534,3 +534,43 @@ fn each_swatch_in_the_colours_tab_is_its_role_s_colour() {
     });
     assert_eq!(found, Some(want));
 }
+
+/// The leader's panel grown by Tab once it was up: drawn on until it is
+/// at its height, never left cut short.
+#[test]
+fn a_panel_that_grows_is_drawn_until_it_has() {
+    let mut m = crate::support::manager();
+    m.set_smooth(true);
+    crate::support::press(&mut m, "$mod+Return space");
+    let settled = |m: &mut i3tui_tiles::Manager| {
+        for _ in 0..200 {
+            let shown = crate::support::screen(m, 80, 24);
+            if !m.animating() {
+                return shown;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("it never came to rest");
+    };
+    let _ = settled(&mut m);
+    crate::support::press(&mut m, "f");
+    let short = settled(&mut m);
+    crate::support::press(&mut m, "BackSpace");
+    let grown = settled(&mut m);
+    assert_ne!(short, grown);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(crate::support::screen(&mut m, 80, 24), grown);
+}
+
+/// One left midway by the client that saw it (detached) is not waited on
+/// for ever: nothing draws it to its end.
+#[test]
+fn a_panel_no_longer_drawn_comes_to_rest() {
+    let mut m = crate::support::manager();
+    m.set_smooth(true);
+    crate::support::press(&mut m, "$mod+Return space");
+    let _ = crate::support::screen(&mut m, 80, 24);
+    assert!(m.animating());
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    assert!(!m.animating());
+}

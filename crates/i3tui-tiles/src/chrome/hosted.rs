@@ -201,6 +201,16 @@ impl<M: Clone + PartialEq + 'static, O: 'static> Hosted<M, O> {
         Some(self.answers())
     }
 
+    /// Whether it has more to draw in time: a Drawer on its way. One no
+    /// longer drawn (its client gone midway, another view shown) is not:
+    /// what was due stays due then, and would be waited on for ever.
+    pub(crate) fn moving(&self) -> bool {
+        const LATE: std::time::Duration = std::time::Duration::from_millis(500);
+        self.kernel
+            .next_deadline()
+            .is_some_and(|due| self.started.elapsed() < due + LATE)
+    }
+
     /// Where the tree's cursor is on the screen, when it shows one.
     pub(crate) fn cursor(&self) -> Option<Position> {
         let at = self.kernel.cursor(self.view)?;

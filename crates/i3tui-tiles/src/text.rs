@@ -55,11 +55,15 @@ pub fn clear(buf: &mut Buffer, area: Rect) {
 /// shows, as what is around it is what is being typed.
 #[must_use]
 pub fn shown(line: &i3tui_core::line::LineEdit, room: usize) -> (String, usize) {
-    let text = line.text();
+    shown_at(line.text(), line.cursor(), room)
+}
+
+/// [`shown`], of `text` with its cursor at byte `cursor`.
+pub(crate) fn shown_at(text: &str, cursor: usize, room: usize) -> (String, usize) {
     // A cursor inside a grapheme (after an emoji, before its variation
     // selector) is put after it: cut there, each half would be measured
     // apart and drawn together.
-    let at = CellStr::new(text).snap(line.cursor());
+    let at = CellStr::new(text).snap(cursor);
     let (before, after) = text.split_at(at);
     // The cursor's cell needs room too, at the end.
     let kept = CellStr::new(before).last(room.saturating_sub(1));

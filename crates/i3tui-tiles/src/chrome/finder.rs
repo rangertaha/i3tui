@@ -340,18 +340,21 @@ impl Draw for Prompt {
         let took = c
             .text((0, 0), &CellStr::new(&self.mark), self.mark_style)
             .get();
-        let line = if self.query.is_empty() {
-            &self.hint
+        let space = usize::from(room.saturating_sub(took));
+        // What is around the cursor, of a line longer than its room.
+        let (line, cursor, style) = if self.query.is_empty() {
+            let hint = CellStr::new(&self.hint).fit(space).to_string();
+            (hint, 0, muted)
         } else {
-            &self.query
+            // Bytes: a place in the text, not on the screen.
+            #[allow(clippy::disallowed_methods)]
+            let before = CellStr::new(&self.query).cut(self.cursor).as_str().len();
+            let (line, cursor) = crate::text::shown_at(&self.query, before, space);
+            (line, cursor, text)
         };
-        let style = if self.query.is_empty() { muted } else { text };
-        let fit = CellStr::new(line)
-            .fit(usize::from(room.saturating_sub(took)))
-            .to_string();
-        c.text((took, 0), &CellStr::new(&fit), style);
+        c.text((took, 0), &CellStr::new(&line), style);
         c.text((room, 0), &count, muted);
-        let at = took.saturating_add(u16::try_from(self.cursor).unwrap_or(u16::MAX));
+        let at = took.saturating_add(u16::try_from(cursor).unwrap_or(u16::MAX));
         c.cursor_at((at.min(room.saturating_sub(1)), 0), CursorShape::Bar);
     }
 }

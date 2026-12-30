@@ -68,6 +68,13 @@ impl Components for Host {
         Registry.title(name)
     }
 
+    fn complete(&self, line: &str) -> Vec<(String, String)> {
+        if line == "workspace 3" {
+            return vec![("workspace 7".to_owned(), "completed".to_owned())];
+        }
+        Vec::new()
+    }
+
     fn create(
         &mut self,
         name: &str,
@@ -483,4 +490,43 @@ fn a_pane_box_on_a_floating_pane_is_inside_its_lines() {
     };
     assert_eq!(line.intersection(inside), line, "{line:?} in {inside:?}");
     assert_eq!(line.bottom(), inside.bottom(), "on its last row");
+}
+
+#[test]
+fn a_line_longer_than_its_room_shows_where_it_is_typed() {
+    for finder in [false, true] {
+        let mut m = crate::support::manager();
+        press(&mut m, "$mod+Return");
+        if finder {
+            assert!(m.run("picker open").is_ok());
+        } else {
+            press(&mut m, "colon");
+        }
+        type_in(&mut m, &format!("start{}the-end", "x".repeat(120)));
+        let shown = crate::support::screen(&mut m, 80, 24);
+        assert!(shown.contains("xthe-end"), "{finder}: {shown}");
+        press(&mut m, "Home");
+        let shown = crate::support::screen(&mut m, 80, 24);
+        assert!(shown.contains("startxx"), "{finder}: {shown}");
+    }
+}
+
+#[test]
+fn a_click_on_what_the_host_completes_puts_it_in_the_line_and_runs_nothing() {
+    let mut m = build(Line::Colon, &[]);
+    Line::Colon.open(&mut m);
+    type_in(&mut m, "workspace 3");
+    let shown = crate::support::screen(&mut m, 80, 24);
+    let Some((y, x)) = shown
+        .lines()
+        .enumerate()
+        .find_map(|(y, row)| Some((y, row.find("workspace 7")?)))
+    else {
+        panic!("the completion shown: {shown}");
+    };
+    let cell = |n: usize| u16::try_from(n).unwrap_or_default();
+    click_at(&mut m, ratatui::layout::Position::new(cell(x), cell(y)));
+    assert_eq!(m.tree().current(), 1, "{shown}");
+    let shown = crate::support::screen(&mut m, 80, 24);
+    assert!(shown.contains(":workspace 7"), "{shown}");
 }
