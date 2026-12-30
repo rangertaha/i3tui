@@ -34,6 +34,8 @@
 - `floating back` gives a pane the size it had too.
 - A date picker left on its clock opens on its days.
 - A timer in a view not in use ends when it is due.
+- A mistyped `timezone` offset with a letter such as `字` in it is refused. It
+  crashed.
 - `bin ~/tools` and `bin tools` are read from the config's folder by
   `Config::extend_file` too, and stay so when the config is changed.
 - After `import-layout`, `workspace back_and_forth` goes back to the workspace

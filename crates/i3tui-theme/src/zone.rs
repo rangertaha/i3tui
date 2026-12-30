@@ -111,7 +111,8 @@ fn offset_of(text: &str) -> Option<FixedOffset> {
     let sign = if sign == "-" { -1 } else { 1 };
     let (hours, minutes) = match rest.split_once(':') {
         Some((hours, minutes)) => (hours, minutes),
-        None if rest.len() == 4 => rest.split_at(2),
+        // Four bytes may cut a character in two: that's no offset.
+        None if rest.len() == 4 => rest.split_at_checked(2)?,
         None => (rest, "0"),
     };
     let digits = |part: &str| {
@@ -135,6 +136,13 @@ pub fn use_zone(cx: &mut Cx) -> Zone {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_offset_that_cuts_a_character_is_refused() {
+        for text in ["+a\u{5b57}", "-\u{5b57}a", "UTC+\u{1f600}"] {
+            assert!(Zone::parse(text).is_err(), "{text}");
+        }
+    }
 
     fn zone(text: &str) -> Zone {
         Zone::parse(text).unwrap_or_else(|why| panic!("{why}"))

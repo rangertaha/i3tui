@@ -13,3 +13,4 @@ cc d5d8494d79dd29840aee75ab3b68e38d6996ba0c8704775618e51cd44764a48c # shrinks to
 cc 0c2e59774c8174957c0d063cfc7e33c6afe8ba3576c593e4ce563d9343db0227 # shrinks to name = ","
 cc a0026fe004f7d5a1e15791457cc939ff98fafd1808bdf435d89c8ae0d9d8d4ab # shrinks to name = "1"
 cc f61ace30813f3d5efb5978a9c16d9e7d14e93b7c43e536f26bc6f59efeb9efa2 # shrinks to name = "1"
+cc c3c510cd29b57bcc05773c003b42d964aff2cffcca038e4963f11013d0e0d294 # shrinks to value = "+a字", which = 3
