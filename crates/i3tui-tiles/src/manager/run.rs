@@ -1026,10 +1026,21 @@ impl<A: App> Manager<A> {
     /// inside the focused container when one is focused, else after the
     /// focused pane. A name that is a way of opening a component
     /// ([`crate::Components::variant`]: `open iterm`) opens that.
+    ///
+    /// A `default_pane` that cannot be opened (its name mistyped, its
+    /// plugin gone) is said, and the components' default opened: a new
+    /// pane comes all the same.
     pub fn open(&mut self, name: Option<&str>) -> Option<PaneId> {
+        let said = if name.is_none() {
+            self.config().default_pane.clone()
+        } else {
+            None
+        };
+        let usual = self.components.default_name();
+        let fallen = said.clone().filter(|said| *said != usual);
         let name = name
             .map(str::to_owned)
-            .or_else(|| self.config().default_pane.clone())
+            .or(said)
             .unwrap_or_else(|| self.components.default_name());
         if let Some((component, saved)) = self.components.variant(&name) {
             return self.open_variant(&component, &saved);
@@ -1052,7 +1063,13 @@ impl<A: App> Manager<A> {
             return Some(id);
         }
         let into_container = self.tree.scoped_container().is_some();
-        let id = self.made(&name, None)?;
+        let Some(id) = self.made(&name, None) else {
+            let said = fallen?;
+            let _ = self.take_failure();
+            let id = self.open(Some(&usual))?;
+            self.message = Some(format!("default_pane {said}: no such pane, {usual} opened"));
+            return Some(id);
+        };
         if !self.insert_or_refuse(id) {
             self.remove_pane(id);
             return None;

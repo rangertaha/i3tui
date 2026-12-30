@@ -88,3 +88,19 @@ fn config_issues_with_none_says_so() {
     let _ = m.run("config issues");
     assert_eq!(m.message(), Some("every config line is used"));
 }
+
+/// A `default_pane` no component has is said, and the usual pane opened.
+#[test]
+fn a_default_pane_there_is_none_of_opens_the_usual_one() {
+    let mut m = loaded("default_pane nosuch\n");
+    let before = m.all_panes().len();
+    let opened = m.open(None);
+    assert!(opened.is_some(), "{:?}", m.take_failure());
+    assert_eq!(m.all_panes().len(), before + 1);
+    assert_eq!(m.take_failure(), None);
+    let said = m.message().unwrap_or_default().to_owned();
+    assert!(said.contains("default_pane nosuch: no such pane"), "{said}");
+    // Asked for by name, it fails as before.
+    assert_eq!(m.open(Some("nosuch")), None);
+    assert!(m.take_failure().is_some());
+}
