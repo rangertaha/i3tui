@@ -2974,7 +2974,9 @@ mod imp {
                 .menu
                 .as_ref()
                 .map(|menu| menu.shown(&facts(st, fed_now, &frame.feed, false, Vec::new()), area));
-            let focusable = total > 0;
+            // Empty, one its host works has its menu still: why it is
+            // empty may be in there.
+            let focusable = total > 0 || (p.control.is_some() && st.own.parts.menu);
             drop(guard_kept);
             drop(guard);
             let _ = cx.use_tick_when(every, moving);
@@ -3007,12 +3009,13 @@ mod imp {
             };
             let ctl = frame.ctl(on_select.as_ref(), p.on_choose.as_ref(), p.multi);
             let (panel, menu) = ctl.panels(actions, menu);
-            let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl);
+            let (keys, clicks, wheel) = (ctl.clone(), ctl.clone(), ctl.clone());
             let rows = leaf(body)
                 .focusable(focusable)
                 .typing(typing)
                 .key_mode(choosing.then_some(KeyMode::Visual))
                 .on_key(move |key: &KeyEvent| keys.key(key))
+                .on_paste(move |text: &str| ctl.paste(text))
                 .on_click(move |mouse: &MouseEvent| clicks.click(mouse))
                 .on_mouse(move |mouse: &MouseEvent| wheel.mouse(mouse));
             let stack = Element::from(Stack::new().child(rows).child(panel).child(menu));

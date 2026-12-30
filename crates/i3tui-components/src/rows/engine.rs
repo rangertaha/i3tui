@@ -1146,6 +1146,21 @@ impl<H: Host> Ctl<H> {
         Handled::Yes
     }
 
+    /// Text pasted while the search line takes typing goes in it, on one
+    /// line.
+    pub(crate) fn paste(&self, text: &str) -> Handled {
+        let mut kept = self.kept.borrow_mut();
+        if !kept.typing {
+            return Handled::No;
+        }
+        let line = text.replace("\r\n", " ").replace(char::is_control, " ");
+        kept.query.push_str(line.trim_end());
+        kept.win.fall_back(0);
+        drop(kept);
+        self.redraw();
+        Handled::Yes
+    }
+
     /// Takes the filter off, and says so, so code that set it knows.
     fn unfilter(&self) {
         self.kept.borrow_mut().filter = None;

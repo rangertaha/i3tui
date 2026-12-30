@@ -788,6 +788,8 @@ impl Editor {
             self.at += text.len();
             return;
         }
+        // A terminal's paste has `\r` at its line breaks.
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut parts = text.split('\n');
         let first = parts.next().unwrap_or("");
         let rest: Vec<&str> = parts.collect();
@@ -834,6 +836,14 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
+    /// A terminal's paste breaks its lines with `\r`.
+    #[test]
+    fn a_paste_is_split_at_every_kind_of_line_break() {
+        let mut ed = super::Editor::lines("");
+        ed.insert("a\rb\r\nc\nd");
+        assert_eq!(ed.text(), "a\nb\nc\nd");
+    }
+
     use super::*;
 
     #[test]

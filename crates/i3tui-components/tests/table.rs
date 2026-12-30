@@ -1078,3 +1078,58 @@ fn the_headings_button_leaves_the_titles_whole() {
     assert!(frames_until(&mut t, "berry"), "{}", t.screen());
     assert_eq!(button(&t), None, "{}", t.screen());
 }
+
+/// One with no rows whose host works it takes the keys: its menu opens,
+/// and no other key breaks it.
+#[test]
+fn an_empty_table_with_a_control_opens_its_menu() {
+    let control = i3tui_components::TableControl::new();
+    let table = StreamTable::new([i3tui_components::Column::new("Name")])
+        .control(control)
+        .autofocus(true);
+    let mut t = app(table, 60, 12);
+    t.frame();
+    for key in "jkGgvsyax/".chars() {
+        t.press(i3tui_kernel::KeyCode::Char(key));
+        t.frame();
+        t.press(i3tui_kernel::KeyCode::Esc);
+        t.frame();
+    }
+    for key in [
+        i3tui_kernel::KeyCode::Enter,
+        i3tui_kernel::KeyCode::Down,
+        i3tui_kernel::KeyCode::PageDown,
+        i3tui_kernel::KeyCode::End,
+    ] {
+        t.press(key);
+        t.frame();
+    }
+    t.press(i3tui_kernel::KeyCode::Esc);
+    let before = t.screen();
+    t.press(i3tui_kernel::KeyCode::Char('m'));
+    t.frame();
+    assert_ne!(t.screen(), before, "the menu");
+    assert!(t.screen().contains("Columns"), "{}", t.screen());
+}
+
+/// Text pasted goes in the search while it takes typing, and nowhere else.
+#[test]
+fn a_paste_goes_in_a_tables_search() {
+    let mut t = controlled(&i3tui_components::TableControl::new());
+    assert!(frames_until(&mut t, "cherry"), "{}", t.screen());
+    let paste = |t: &mut i3tui_kernel::testing::TestApp, text: &str| {
+        let view = t.view();
+        t.with(|kernel| kernel.event(view, i3tui_kernel::Event::Paste(text.to_owned())));
+        t.frame();
+    };
+    t.press(i3tui_kernel::KeyCode::Tab);
+    paste(&mut t, "berry");
+    assert_eq!(names_in_order(&t, &NAMES), NAMES, "not searching");
+    t.press(i3tui_kernel::KeyCode::Char('/'));
+    paste(&mut t, "berry\r\n");
+    let screen = t.screen();
+    assert!(
+        screen.contains("/ berry") && screen.contains("1 of 1"),
+        "{screen}"
+    );
+}

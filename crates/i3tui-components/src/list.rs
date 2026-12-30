@@ -1648,11 +1648,13 @@ mod imp {
                 move |mouse: &MouseEvent| stage_clicks.stage_click(mouse),
                 move |mouse: &MouseEvent| stage_wheel.stage_wheel(mouse),
             );
+            let pastes = keys.clone();
             let from_bottom = p.from_bottom;
             let rows = leaf(body)
                 .focusable(focusable)
                 .typing(typing)
                 .key_mode(choosing.then_some(i3tui_kernel::KeyMode::Visual))
+                .on_paste(move |text: &str| pastes.paste(text))
                 .on_key(move |key: &KeyEvent| {
                     // Typed, or in what's open over the rows, a key is
                     // itself.
