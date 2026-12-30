@@ -34,10 +34,10 @@ their own, listed by `:` and Tab. How the command line works is in
 | `fold toggle` | Folds the focused pane's split, or unfolds the folded container above it (vim's `za`). |
 | `collapse all` (true), `expand all` | Every container of the workspace folded, or unfolded (vim's `zM`, `zR`). |
 | `undo` | Brings back what the last `kill` closed. |
-| `yank` | Copies the focused node (a pane, or a container with its panes) into the register, for `put` to make again elsewhere. |
+| `yank` | Copies the focused node (a pane, or a container with its panes) into the register, for `put` to show elsewhere too. |
 | `delete` | Takes the focused node out of the tree into the register, its panes running on, for `put` to place elsewhere. |
 | `scroll up\|down [N\|half\|page]` | The focused pane's history, as the wheel scrolls it (a terminal's scrollback, in its reading mode); a line when no amount is given. |
-| `put [before]` | Places what the register holds after the focused node (before it), on any workspace: the panes `delete` took, or new ones made as the panes `yank` copied were. |
+| `put [before]` | Places what the register holds after the focused node (before it), on any workspace: the panes `delete` took, or the panes `yank` copied, the same ones running shown here too. |
 | `restore` | Restores the last session. |
 | `label [TEXT]` | Names the focused node, asking for the name when none is given. |
 | `describe [TEXT]` | Gives the focused pane a description, never shown on the screen (`pane.list`, MCP's `list_panes` read it); without text, takes it away. |

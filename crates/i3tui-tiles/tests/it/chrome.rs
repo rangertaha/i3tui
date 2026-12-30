@@ -1133,6 +1133,21 @@ mod host_completes {
         press(&mut m, "Tab");
         assert_eq!(line(&mut m), "trigger deploy env=");
     }
+
+    #[test]
+    fn a_key_or_a_name_of_a_pane_s_own_runs_a_host_command() {
+        use i3tui_tiles::testing::Driver as _;
+        let mut m = Manager::new(crate::support::i3_config(), Box::new(Parts));
+        press(&mut m, "$mod+Return");
+        for bound in ["bind ctrl+g trigger deploy", "define d trigger deploy"] {
+            assert!(m.run(bound).is_ok(), "{bound}");
+        }
+        assert!(m.run("bind ctrl+g nosuch thing").is_err());
+        assert_eq!(
+            m.resolve("d").ok(),
+            Some(i3tui_tiles::Command::Host("trigger deploy".to_owned()))
+        );
+    }
 }
 
 #[test]

@@ -1830,6 +1830,11 @@ impl<A: App> Manager<A> {
         if self.host_takes(part) {
             return Ok(Command::Host(part.to_owned()));
         }
+        // A key or a name given one of the host's commands.
+        let read = |command: &str| self.resolve_anywhere(command).ok();
+        if let Some(command) = crate::command::pane_own_with(part, &read) {
+            return Ok(command);
+        }
         // None of i3tui's: the focused component's own (a terminal's
         // `scroll`), as its pane's box would run it.
         part.parse().or_else(|err| {

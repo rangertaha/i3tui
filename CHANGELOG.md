@@ -107,6 +107,7 @@
 
 ### Changes
 
+- Tiling: `bind` and `define` take the host's own commands too, as the command line does; they were refused as no command.
 - Tiling: a pane that changed on a workspace not shown no longer keeps the host drawing at its full rate until it is shown again.
 - Tiling: `confirm_kill` names what a chain runs when it does something before its kill (`focus left; kill`). It named the pane focused, and `y` closed another. A pane's own command asks once for the whole chain.
 - Tiling: the explorer reads the disk on threads of its own. A folder on a slow or hung mount held up every pane.

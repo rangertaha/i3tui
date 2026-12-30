@@ -342,7 +342,7 @@ pub enum Command {
     /// `undo`: brings back what the last `kill` closed.
     Undo,
     /// `yank`: copies the focused node (a pane, or a container with its
-    /// panes) into the register, for `put` to make again elsewhere.
+    /// panes) into the register, for `put` to show elsewhere too.
     Yank,
     /// `delete`: takes the focused node out of the tree into the
     /// register, its panes running on, for `put` to place elsewhere.
@@ -353,7 +353,7 @@ pub enum Command {
     Scroll(bool, ScrollBy),
     /// `put [before]`: places what the register holds after the focused
     /// node (before it), on any workspace: the panes `delete` took, or
-    /// new ones made as the panes `yank` copied were.
+    /// the panes `yank` copied, the same ones running shown here too.
     Put(bool),
     /// `restore`: restores the last session.
     Restore,
@@ -760,6 +760,13 @@ pub fn is_word(word: &str) -> bool {
 
 /// `bind <key> <command>`, `unbind <key>`, `define <name> <command>`.
 fn pane_own(text: &str) -> Option<Command> {
+    pane_own_with(text, &|command| command.parse().ok())
+}
+
+/// [`pane_own`], the command given read by `read`: a host's own are
+/// commands too.
+#[must_use]
+pub fn pane_own_with(text: &str, read: &dyn Fn(&str) -> Option<Command>) -> Option<Command> {
     let (word, rest) = text.split_once(char::is_whitespace)?;
     let (what, command) = rest
         .trim_start()
@@ -768,11 +775,11 @@ fn pane_own(text: &str) -> Option<Command> {
     let chord = || what.parse::<crate::keys::Chord>().ok();
     let command = unquote(command);
     match (word, command.is_empty()) {
-        ("bind", false) => Some(Command::PaneBind(chord()?, Box::new(command.parse().ok()?))),
+        ("bind", false) => Some(Command::PaneBind(chord()?, Box::new(read(&command)?))),
         ("unbind", true) => Some(Command::PaneUnbind(chord()?)),
         ("define", false) if !what.is_empty() => Some(Command::PaneDefine(
             what.to_owned(),
-            Box::new(command.parse().ok()?),
+            Box::new(read(&command)?),
         )),
         _ => None,
     }
