@@ -68,7 +68,10 @@ impl Tree {
             return Some(note);
         }
         let fullscreen = self.ws_mut(n).is_some_and(|ws| ws.fullscreen == Some(pane));
-        let weight = self.nodes.get(leaf).map(|node| node.weight.to_bits());
+        let share = self.place(leaf).map(|(parent, _)| {
+            let own = self.nodes.get(leaf).map_or(1.0, |node| node.weight);
+            (parent, (own / self.weight_in(parent)).to_bits())
+        });
         // The node beside it, before it if any, else after: where it goes
         // back to ([`Self::tile_back`]).
         let back = self.place(leaf).and_then(|(parent, index)| {
@@ -78,13 +81,13 @@ impl Tree {
                     beside: *beside,
                     pane: self.pane_at(*beside),
                     after: true,
-                    weight,
+                    share,
                 }),
                 None => children.get(index + 1).map(|beside| Back {
                     beside: *beside,
                     pane: self.pane_at(*beside),
                     after: false,
-                    weight,
+                    share,
                 }),
             }
         });
@@ -107,6 +110,16 @@ impl Tree {
             ws.fullscreen = Some(pane);
         }
         Some(Note::Floated)
+    }
+
+    /// The weights of container `id`'s children, added.
+    fn weight_in(&self, id: crate::tree::NodeId) -> f32 {
+        let children = self.container(id).map(|con| con.children.as_slice());
+        let nodes = children.unwrap_or_default().iter();
+        nodes
+            .filter_map(|child| self.nodes.get(*child))
+            .map(|node| node.weight)
+            .sum()
     }
 
     /// Floating pane `pane` tiled again where it floated from: beside the
@@ -147,10 +160,15 @@ impl Tree {
         } else {
             self.attach(parent, index, leaf);
         }
-        // As wide (or high) as it was there.
-        let weight = float.back.and_then(|back| back.weight);
-        if let Some(weight) = weight.map(f32::from_bits).filter(|w| w.is_finite()) {
-            self.set_weight(leaf, weight);
+        // As wide (or high) as it was there, in the same container.
+        let share = float.back.and_then(|back| back.share);
+        if let Some((_, share)) = share.filter(|(was, _)| *was == parent) {
+            let share = f32::from_bits(share);
+            let own = self.nodes.get(leaf).map_or(1.0, |node| node.weight);
+            let others = self.weight_in(parent) - own;
+            if share > 0.0 && share < 1.0 && others > 0.0 {
+                self.set_weight(leaf, others * share / (1.0 - share));
+            }
         }
         self.tidy();
         self.set_focus(pane);

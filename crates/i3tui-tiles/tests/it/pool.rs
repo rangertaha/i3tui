@@ -438,4 +438,11 @@ fn a_pane_floated_and_put_back_has_the_size_it_had() {
     assert!(m.run("floating toggle").is_ok());
     assert!(m.run("floating back").is_ok());
     assert_eq!(width(&m), was);
+    // Its share, though the others were sized meanwhile.
+    assert!(m.run("floating toggle").is_ok());
+    assert!(m.run("focus mode_toggle").is_ok());
+    assert!(m.run("resize grow width 20").is_ok());
+    assert!(m.run("focus mode_toggle").is_ok());
+    assert!(m.run("floating back").is_ok());
+    assert_eq!(width(&m), was);
 }
