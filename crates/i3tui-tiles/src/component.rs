@@ -1081,6 +1081,14 @@ pub trait Components<A: App = NoApp> {
         Vec::new()
     }
 
+    /// What closing the last pane does besides, where it does more than
+    /// leave an empty screen (a session that ends with it), as the
+    /// question before it says it: `Close bash, ending the session? y/n`.
+    /// None by default.
+    fn last_pane(&self) -> Option<String> {
+        None
+    }
+
     /// The host's commands that take text (`msg NAME TEXT`, `note
     /// TITLE`): each takes the rest of its line, `;`s and all, as i3tui's
     /// own `notify` does; any other command ends at a `;` (i3's chain).

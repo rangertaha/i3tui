@@ -329,6 +329,10 @@ impl Components for Registry {
         vec!["say".to_owned()]
     }
 
+    fn last_pane(&self) -> Option<String> {
+        Some("ending the session".to_owned())
+    }
+
     // `bye`: the host's way out, as imux's detach.
     fn leaves(&self, line: &str) -> bool {
         line == "bye"

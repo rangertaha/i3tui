@@ -1410,11 +1410,15 @@ impl<A: App> Manager<A> {
     fn ask_to_close_workspace(&mut self, command: &Command) -> bool {
         let question = if matches!(command, Command::CloseWorkspace) {
             let n = self.tree.current();
-            let floating = self.tree.workspace(n).map_or(0, |ws| ws.floating.len());
-            match self.tree.tiled(n).len().saturating_add(floating) {
+            let mut going = self.tree.tiled(n);
+            if let Some(workspace) = self.tree.workspace(n) {
+                going.extend(workspace.floating.iter().map(|float| float.pane));
+            }
+            let last = self.said_of_last(&going);
+            match going.len() {
                 0 => return false,
-                1 => format!("Close workspace {n} and its 1 pane? y/n"),
-                panes => format!("Close workspace {n} and its {panes} panes? y/n"),
+                1 => format!("Close workspace {n} and its 1 pane{last}? y/n"),
+                panes => format!("Close workspace {n} and its {panes} panes{last}? y/n"),
             }
         } else {
             "Close a whole workspace? y/n".to_owned()
@@ -1425,6 +1429,42 @@ impl<A: App> Manager<A> {
             self.tree.focused(),
         )));
         true
+    }
+
+    /// What the question says besides, `going` closed: what the host does
+    /// with its last pane gone ([`Components::last_pane`]), when nothing
+    /// would be left running.
+    fn said_of_last(&self, going: &[PaneId]) -> String {
+        let Some(does) = self.components.last_pane() else {
+            return String::new();
+        };
+        // A group goes with the pane that heads it.
+        let mut going = going.to_vec();
+        for (_, head, members) in self.groups_now() {
+            if going.contains(&head) {
+                going.extend(members);
+            }
+        }
+        let shown = self.tree.panes();
+        let ends = |pane: PaneId| {
+            let mut places = shown
+                .iter()
+                .filter(|place| self.shown_pane(**place) == pane)
+                .peekable();
+            // Shown nowhere here (hidden, in the scratchpad), it runs on.
+            places.peek().is_some()
+                && places.all(|place| going.contains(place) && !self.panes.shown_elsewhere(*place))
+                && !self.panes.shown_elsewhere(pane)
+        };
+        if self
+            .all_panes()
+            .into_iter()
+            .all(|pane| ends(self.shown_pane(pane)))
+        {
+            format!(", {does}")
+        } else {
+            String::new()
+        }
     }
 
     /// `floating back`: the focused floating pane tiled where it floated
@@ -1455,15 +1495,15 @@ impl<A: App> Manager<A> {
             }
             _ => scope,
         };
-        let what = match node {
-            Some(node) => match self.tree.panes_under(node).len() {
-                1 => "1 pane".to_owned(),
-                n => format!("{n} panes"),
-            },
-            None => self.pane_caption(pane),
+        let going = node.map_or_else(|| vec![pane], |node| self.tree.panes_under(node));
+        let what = match (node, going.len()) {
+            (None, _) => self.pane_caption(pane),
+            (Some(_), 1) => "1 pane".to_owned(),
+            (Some(_), n) => format!("{n} panes"),
         };
+        let last = self.said_of_last(&going);
         self.open_overlay(Box::new(crate::chrome::confirm::Confirm::kill(
-            format!("Close {what}? y/n"),
+            format!("Close {what}{last}? y/n"),
             command.clone(),
             Some(pane),
         )));
@@ -1530,7 +1570,7 @@ impl<A: App> Manager<A> {
     /// is given twice.
     fn undo(&mut self) {
         let Some(undo) = self.undo.pop_back() else {
-            self.message = Some("Nothing to undo".to_owned());
+            self.fail("Nothing to undo");
             return;
         };
         match self.undo_this(&undo) {
@@ -1541,7 +1581,7 @@ impl<A: App> Manager<A> {
             // Not done, nothing changed: kept for another try.
             Err(why) => {
                 self.undo.push(undo);
-                self.message = Some(why);
+                self.fail(why);
             }
         }
     }

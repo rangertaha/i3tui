@@ -710,7 +710,10 @@ fn closing_a_pane_by_hand_asks_y_closes_n_and_esc_keep_it() {
     // A container asks by how many panes go with it.
     press(&mut m, "$mod+Return $mod+a $mod+Shift+q");
     let shown = crate::support::screen(&mut m, 80, 24);
-    assert!(shown.contains("Close 2 panes? y/n"), "{shown}");
+    assert!(
+        shown.contains("Close 2 panes, ending the session? y/n"),
+        "{shown}"
+    );
     press(&mut m, "y");
     assert_eq!(m.tree().panes(), Vec::<i3tui_tiles::PaneId>::new());
     // A script's kill never asks.
@@ -731,7 +734,7 @@ fn close_workspace_by_hand_asks_once_for_all_its_panes() {
         press(&mut m, "Return");
         let shown = crate::support::screen(&mut m, 80, 24);
         assert!(
-            shown.contains("Close workspace 1 and its 3 panes? y/n"),
+            shown.contains("Close workspace 1 and its 3 panes, ending the session? y/n"),
             "the floating one counted: {shown}"
         );
         press(&mut m, keep);
@@ -748,6 +751,58 @@ fn close_workspace_by_hand_asks_once_for_all_its_panes() {
     crate::support::type_in(&mut m, "tabc");
     press(&mut m, "Return");
     assert!(!m.overlay_open(), "an empty one closes unasked");
+}
+
+/// With nothing left running, the question says what the host does then,
+/// a pane hidden or on another workspace enough to leave it out.
+#[test]
+fn the_question_says_what_closing_the_last_pane_does() {
+    let mut m = crate::support::manager_with("confirm_kill on");
+    let asked = |m: &mut i3tui_tiles::Manager<_>, line: &str| {
+        press(m, "colon");
+        crate::support::type_in(m, line);
+        press(m, "Return");
+        let shown = crate::support::screen(m, 80, 24);
+        press(m, "n");
+        shown
+    };
+    press(&mut m, "$mod+Return");
+    let shown = asked(&mut m, "kill");
+    assert!(
+        shown.contains("Close Table 1, ending the session? y/n"),
+        "{shown}"
+    );
+    let shown = asked(&mut m, "close workspace");
+    assert!(
+        shown.contains("and its 1 pane, ending the session? y/n"),
+        "{shown}"
+    );
+    press(&mut m, "$mod+Return");
+    assert!(!asked(&mut m, "kill").contains("ending"), "one is left");
+    let shown = asked(&mut m, "close workspace");
+    assert!(
+        shown.contains("and its 2 panes, ending the session? y/n"),
+        "{shown}"
+    );
+    assert!(m.run("workspace 2").is_ok());
+    press(&mut m, "$mod+Return");
+    assert!(
+        !asked(&mut m, "kill").contains("ending"),
+        "workspace 1 has more"
+    );
+    assert!(!asked(&mut m, "close workspace").contains("ending"));
+}
+
+/// Nothing to undo is a failure: a script that ran it hears so.
+#[test]
+fn undo_with_nothing_to_undo_fails() {
+    let mut m = crate::support::manager_with("");
+    assert!(m.run("undo").is_ok());
+    assert_eq!(m.take_failure().as_deref(), Some("Nothing to undo"));
+    press(&mut m, "$mod+Return $mod+Return");
+    assert!(m.run("kill").is_ok());
+    assert!(m.run("undo").is_ok());
+    assert_eq!(m.take_failure(), None);
 }
 
 #[test]
