@@ -27,6 +27,9 @@
 - A FileBrowser's cursor stopped at the first of two names that show the same.
 - A Kanban drawn as tabs showed nothing of a collapsed column, and a second
   search filtered nothing until Enter.
+- i3tui-tiles: a pane opened with a name of its own was shown under the label
+  of the pane it was opened from, and a layout added always had its first pane
+  focused.
 - A LogView with every level switched off showed every line.
 - A Stepper given fewer steps than the one it was on took neither Back nor
   Ctrl+S.

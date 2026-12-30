@@ -1436,6 +1436,10 @@ impl<A: App> Manager<A> {
         // the parent): its settings and context channel taken.
         if let Some(parent) = self.tree.focused() {
             self.inherit_into(parent, id);
+            // Given a name of its own, it is called that.
+            if saved.is_some_and(|saved| saved["name"].is_string()) {
+                self.set_pane_label(id, None);
+            }
         }
         self.lint_pane(id);
         Some(id)

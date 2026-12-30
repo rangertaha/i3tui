@@ -408,6 +408,22 @@ fn a_layout_added_comes_whole_and_minimal() {
 }
 
 #[test]
+fn a_layout_added_keeps_its_focus() {
+    let mut src = manager();
+    press(&mut src, "$mod+Return $mod+Return $mod+Return");
+    let panes = src.tree().panes();
+    assert!(src.focus_pane(panes[1]));
+    let mut m = manager();
+    ok(m.add_layout(&src.state()), "added");
+    let at = m
+        .tree()
+        .panes()
+        .iter()
+        .position(|pane| Some(*pane) == m.tree().focused());
+    assert_eq!(at, Some(1));
+}
+
+#[test]
 fn a_layout_added_keeps_its_fullscreen_pane() {
     let mut src = manager();
     press(&mut src, "$mod+Return $mod+Return");

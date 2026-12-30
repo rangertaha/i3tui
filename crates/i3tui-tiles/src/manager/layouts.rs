@@ -35,7 +35,7 @@ impl<A: App> Manager<A> {
         let mut made = Vec::new();
         // Each saved pane made again once, however many places show it.
         let mut again = std::collections::BTreeMap::new();
-        for (_, ws) in state.tree.workspaces() {
+        for (n, ws) in state.tree.workspaces() {
             // Each pane (or place) made again, and which saved one it was.
             let mut ids = std::collections::BTreeMap::new();
             let mut make_again = |pane: PaneId| {
@@ -64,6 +64,13 @@ impl<A: App> Manager<A> {
             let fullscreen = ws.fullscreen.and_then(|pane| ids.get(&pane).copied());
             self.tree
                 .graft_workspace(next, shape.as_ref(), &floats, &ws.name, fullscreen);
+            // The focus where it was, a float's too.
+            let focused = ws.float_focus.or_else(|| state.tree.focused_tiled(n));
+            if let Some(pane) = focused.and_then(|pane| ids.get(&pane))
+                && fullscreen.is_none()
+            {
+                self.tree.set_focus(*pane);
+            }
             made.push(next);
         }
         // Built whole, then started: a pane its places alone show runs

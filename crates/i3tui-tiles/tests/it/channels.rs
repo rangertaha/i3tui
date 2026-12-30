@@ -67,6 +67,9 @@ fn a_pane_opened_from_another_takes_its_channel_and_settings() {
         m.take_channel_changes(),
         vec![(child, Some("red".to_owned()))]
     );
+    // One opened with a name of its own is called that.
+    let named = m.open_saved("table", &serde_json::json!({ "name": "build" }));
+    assert_eq!(m.pane_label(some(named, "a named pane")), None);
 }
 
 /// The cells drawn in `colour` that are lines.
