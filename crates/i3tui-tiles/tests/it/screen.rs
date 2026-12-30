@@ -546,6 +546,7 @@ fn the_explorer_shows_a_tree_and_offers_a_files_path_to_insert() {
     let mut m = manager();
     press(&mut m, "$mod+Return");
     m.explore(root.clone());
+    crate::support::read_disk(&mut m);
     let shown = screen(&mut m, 100, 30);
     // Folders first, then files, a guide before each.
     let src = shown.find("├─▸ src").unwrap_or_else(|| panic!("{shown}"));
@@ -553,6 +554,7 @@ fn the_explorer_shows_a_tree_and_offers_a_files_path_to_insert() {
     assert!(src < readme, "{shown}");
     // Down to src, open it: its folder and file under it.
     press(&mut m, "j l");
+    crate::support::read_disk(&mut m);
     let shown = screen(&mut m, 100, 30);
     assert!(
         shown.contains("▾ src") && shown.contains("main.rs") && shown.contains("▸ core"),
@@ -561,6 +563,7 @@ fn the_explorer_shows_a_tree_and_offers_a_files_path_to_insert() {
     // A filter: util, found under src/core.
     press(&mut m, "slash");
     type_in(&mut m, "util");
+    crate::support::read_disk(&mut m);
     press(&mut m, "Return");
     let shown = screen(&mut m, 100, 30);
     // As the system writes a path: src\core\util.rs on Windows.
@@ -593,8 +596,10 @@ fn the_explorer_shows_a_tree_and_offers_a_files_path_to_insert() {
     // A filter that finds nothing: Enter on no row closes it, as every
     // finder closes.
     m.explore(root.clone());
+    crate::support::read_disk(&mut m);
     press(&mut m, "slash");
     type_in(&mut m, "zzqqxx");
+    crate::support::read_disk(&mut m);
     press(&mut m, "Return Return");
     assert!(!m.overlay_open(), "{}", screen(&mut m, 100, 30));
     let _ = std::fs::remove_dir_all(&root);

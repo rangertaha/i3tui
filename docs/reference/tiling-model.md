@@ -614,7 +614,7 @@ there.
 |---|---|
 | `BUILT_IN_CONFIG` | `modes.config`: the keys of COMMAND, INPUT and VISUAL |
 | `DEFAULT_CONFIG` | `default.config`: `$mod`, the containers' keys, RESIZE, the leader, the timer |
-| `TMUX_KEYS` | the lines `keys tmux` reads: tmux's letters in COMMAND |
+| `TMUX_KEYS` | the lines `keys tmux` reads over i3's keys: tmux's letters in COMMAND |
 | `Config::default()` | the two above, read |
 | `Config::empty()` | a config that binds nothing |
 | `Config::parse(text)` | the default config with `text` read over it |
@@ -659,7 +659,7 @@ The lines a config reads:
 | `map KIND KEYS ACTION` | a component's action takes these keys in place of its own, every component of the kind: `map list J Down next`, as an app's `[keys.list]` gives them ([Keys](../customize/app-config.md#keys)) |
 | `map id:ID KEYS ACTION` | the same for the one component with that id, over its kind's: `map id:hosts n next` |
 | `passthrough PROGRAM [$mod+KEY …]` | the `$mod` keys a program has in INPUT, every one when none is named |
-| `keys tmux` | tmux's letters in COMMAND |
+| `keys tmux` | i3's keys, COMMAND first, with tmux's letters in it |
 | `workspace N NAME` | names workspace N |
 | `theme NAME` | `tron` (the default), `amber`, `mono`, `light`, `i3tui-cb`, `bootstrap-dark`, `bootstrap-light`, `i3tui`, and the scenes `harbor` to `blossom` (`THEMES`, from `i3tui-theme`, lists all) |
 | `client.ROLE #rrggbb`, `client.ROLE transparent` | a colour, or the terminal's own (`none`, `default` too) |

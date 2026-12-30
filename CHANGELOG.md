@@ -107,6 +107,12 @@
 
 ### Changes
 
+- Tiling: a pane that changed on a workspace not shown no longer keeps the host drawing at its full rate until it is shown again.
+- Tiling: `confirm_kill` names what a chain runs when it does something before its kill (`focus left; kill`). It named the pane focused, and `y` closed another. A pane's own command asks once for the whole chain.
+- Tiling: the explorer reads the disk on threads of its own. A folder on a slow or hung mount held up every pane.
+- Tiling: `keys tmux` alone reads i3's keys under tmux's and starts in COMMAND. It started in INPUT, with COMMAND's letters out of reach.
+- Tiling: a reload that takes out `keys i3` goes from COMMAND to INPUT. It stayed in COMMAND, whose plain keys then ran as you typed.
+- Tiling: with `keys simple`, Alt+i while typing is the program's, and `hints on` no longer covers a pane's last row.
 - Tiling: a pane refused for want of room says what is short: `refused: no room: the panes need 123 columns (terminal: at least 40), there are 120`. It said `refused: no room` alone.
 - Tiling: `:timer 1m` counts one minute down. It ran the config's 25 minutes, with `1m` kept as the line to run at the end.
 - Tiling: the command line's completions are drawn on their own ground. The pane beneath, its bottom line say, showed between a row's name and its note.

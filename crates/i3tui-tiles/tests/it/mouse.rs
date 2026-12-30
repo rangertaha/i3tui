@@ -1630,3 +1630,36 @@ fn a_pane_s_menu_closes_when_its_pane_ends() {
     assert!(m.run("kill").is_ok());
     assert!(!m.overlay_open());
 }
+
+/// A pane locked in place dragged by its corner: the lift is refused
+/// once, and the drag holds nothing after, so letting go is no click
+/// (which would put it in INPUT).
+#[test]
+fn a_refused_lift_holds_nothing_and_ends_as_no_click() {
+    let mut m = crate::support::plain_manager();
+    press(&mut m, "$mod+Return $mod+v $mod+Return");
+    ok(m.run("lock"), "the lower pane locked");
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    let _ = terminal(&mut m, 80, 24);
+    let lower = m
+        .shown(area)
+        .iter()
+        .map(|(_, area)| *area)
+        .max_by_key(|area| area.y)
+        .unwrap_or_else(|| panic!("two panes"));
+    let at = |kind, column, row| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let (x, y) = (lower.x, lower.y);
+    let pane = m.tree().focused().unwrap_or_else(|| panic!("a pane"));
+    m.mouse(at(MouseEventKind::Down(MouseButton::Left), x, y));
+    for step in 1..4 {
+        m.mouse(at(MouseEventKind::Drag(MouseButton::Left), x + step, y - 1));
+    }
+    m.mouse(at(MouseEventKind::Up(MouseButton::Left), x + 3, y - 1));
+    assert!(m.tree().float_of(pane).is_none(), "locked: still tiled");
+    assert_ne!(m.mode(), "input", "the drag ended as no click");
+}

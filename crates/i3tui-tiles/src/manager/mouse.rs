@@ -514,6 +514,13 @@ impl<A: App> Manager<A> {
         };
         self.tree.set_focus(pane);
         self.run(&Command::FloatingToggle);
+        // Refused (a locked one): the drag holds nothing, and its end is no
+        // click.
+        if self.tree.float_of(pane).is_none() {
+            self.mouse_held = Some(Gesture::Own);
+            self.after();
+            return;
+        }
         let percent = |cell: u16, from: u16, cells: u16| {
             u16::try_from((u32::from(cell.saturating_sub(from)) * 100 / u32::from(cells)).min(100))
                 .unwrap_or(0)

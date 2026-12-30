@@ -568,3 +568,18 @@ fn help_on_a_pane_with_no_keys_of_its_own_opens_on_keys_there_are() {
     assert!(!shown.contains("nothing matches"), "{shown}");
     assert!(!shown.contains("0 / 0"), "{shown}");
 }
+
+#[test]
+fn with_keys_simple_the_program_has_alt_i_and_the_shell_s_alt_keys() {
+    // INPUT's `$mod+i` is taken away; COMMAND's would only enter INPUT,
+    // where the person already is: the key is nano's (Alt+i), as are the
+    // shell's word keys.
+    let seen = Rc::new(RefCell::new(Seen::default()));
+    let mut m = Manager::new(
+        i3tui_tiles::Config::default(),
+        Box::new(Parts(Rc::clone(&seen))),
+    );
+    press(&mut m, "$mod+Return $mod+i $mod+b $mod+Escape");
+    assert_eq!(m.mode(), i3tui_tiles::INPUT_MODE);
+    assert_eq!(seen.borrow().keys.len(), 3, "{:?}", seen.borrow().keys);
+}

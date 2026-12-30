@@ -12,7 +12,10 @@
 //!
 //! The disk is read once: each folder's listing when first shown, and
 //! the files a filter searches when it is first typed; a filter that
-//! only grows searches what the last one found.
+//! only grows searches what the last one found. It is read on threads of
+//! its own, waited for a moment ([`GRACE`]) and no longer: a folder on a
+//! slow or hung mount leaves every pane and client as they were, its rows
+//! coming as it answers, "reading…" until then.
 
 use super::Canvas;
 use super::finder::{FinderRow, FinderView, Said};
@@ -23,6 +26,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use ratatui::layout::{Position, Rect};
 
@@ -42,6 +47,9 @@ const MOST: usize = 5000;
 const DEEP: usize = 8;
 /// Folders a filter does not go into.
 const SKIPPED: [&str; 3] = [".git", "node_modules", "target"];
+/// How long a read just asked for is waited for: a disk that answers at
+/// once shows at once, with no "reading…" between.
+const GRACE: Duration = Duration::from_millis(50);
 
 /// A row of the tree.
 #[derive(Debug, Clone)]
@@ -72,6 +80,107 @@ const FORMS: [&str; 7] = [
 /// A folder's entries as read.
 type Listing = Rc<[paths::Entry]>;
 
+/// Everything a filter searches under a root: each path from it, the
+/// path, whether a folder.
+type Index = Vec<(String, PathBuf, bool)>;
+
+/// What a thread read, by the read of the disk it was asked in: one
+/// from before a `Ctrl+r` is dropped.
+enum Read {
+    Listing(u64, PathBuf, Vec<paths::Entry>),
+    Index(u64, PathBuf, Index),
+}
+
+/// The reads of the disk asked for, and those come.
+struct Reading {
+    sent: mpsc::Sender<Read>,
+    came: mpsc::Receiver<Read>,
+    /// Come, not yet taken in.
+    arrived: Vec<Read>,
+    /// The folders asked for, not yet come.
+    asked: HashSet<PathBuf>,
+    /// The index asked for, not yet come.
+    index_asked: bool,
+    /// Asked for since the last wait.
+    fresh: bool,
+    /// Which read of the disk: one more at each `Ctrl+r`.
+    read: u64,
+}
+
+impl Reading {
+    fn new() -> Self {
+        let (sent, came) = mpsc::channel();
+        Self {
+            sent,
+            came,
+            arrived: Vec::new(),
+            asked: HashSet::new(),
+            index_asked: false,
+            fresh: false,
+            read: 0,
+        }
+    }
+
+    /// Asks for `dir`'s entries, once until they come.
+    fn ask(&mut self, dir: &Path) {
+        if self.asked.contains(dir) {
+            return;
+        }
+        let (read, of) = (self.read, dir.to_path_buf());
+        if self.start(move || Read::Listing(read, of.clone(), Explorer::entries(&of))) {
+            self.asked.insert(dir.to_path_buf());
+        }
+    }
+
+    /// Asks for the index of `root`, once until it comes.
+    fn ask_index(&mut self, root: &Path) {
+        if self.index_asked {
+            return;
+        }
+        let (read, of) = (self.read, root.to_path_buf());
+        self.index_asked =
+            self.start(move || Read::Index(read, of.clone(), Explorer::read_index(&of)));
+    }
+
+    /// `work` on a thread of its own; whether one started.
+    fn start(&mut self, work: impl FnOnce() -> Read + Send + 'static) -> bool {
+        let sent = self.sent.clone();
+        let started = std::thread::Builder::new()
+            .name("explorer".to_owned())
+            .spawn(move || {
+                // The explorer gone: no one to tell.
+                let _ = sent.send(work());
+            })
+            .is_ok();
+        self.fresh |= started;
+        started
+    }
+
+    /// What came since, kept until taken in.
+    fn poll(&mut self) {
+        while let Ok(read) = self.came.try_recv() {
+            self.arrived.push(read);
+        }
+    }
+
+    /// As [`Self::poll`], waiting until `until` at most for one to come.
+    fn wait(&mut self, until: Instant) {
+        self.poll();
+        if self.arrived.is_empty()
+            && let Ok(read) = self
+                .came
+                .recv_timeout(until.saturating_duration_since(Instant::now()))
+        {
+            self.arrived.push(read);
+        }
+    }
+
+    /// Whether anything asked for has yet to come.
+    fn waiting(&self) -> bool {
+        self.index_asked || !self.asked.is_empty()
+    }
+}
+
 /// The explorer.
 pub(crate) struct Explorer {
     root: PathBuf,
@@ -93,9 +202,11 @@ pub(crate) struct Explorer {
     searched: usize,
     /// Each folder's entries, as read.
     listings: RefCell<HashMap<PathBuf, Listing>>,
-    /// Everything a filter searches under the root: its path from the
-    /// root, the path, whether a folder. Read at the first filter.
-    index: Option<Vec<(String, PathBuf, bool)>>,
+    /// Everything a filter searches under the root, read at the first
+    /// filter.
+    index: Option<Index>,
+    /// The disk's reads, on threads of their own.
+    reading: RefCell<Reading>,
     /// The last filter, and the places in the index it found.
     last: Option<(String, Vec<usize>)>,
     /// The list's keys, as every list's (`gg`, `Ctrl+d`, `PageDown`).
@@ -122,6 +233,7 @@ impl Explorer {
             searched: 0,
             listings: RefCell::new(HashMap::new()),
             index: None,
+            reading: RefCell::new(Reading::new()),
             last: None,
             nav: super::NavKeys::default(),
             page: 1,
@@ -136,23 +248,65 @@ impl Explorer {
         self.page
     }
 
-    /// The folder's entries, read once.
+    /// The folder's entries, read once: none until they come.
     fn listing(&self, dir: &Path) -> Listing {
         if let Some(kept) = self.listings.borrow().get(dir) {
             return Rc::clone(kept);
         }
-        let read: Listing = Self::entries(dir).into();
-        self.listings
-            .borrow_mut()
-            .insert(dir.to_path_buf(), Rc::clone(&read));
-        read
+        self.reading.borrow_mut().ask(dir);
+        Rc::from([])
     }
 
-    /// Forgets what was read: the next rows read the disk again.
+    /// Takes in what the disk's reads gave since; whether anything came.
+    fn take_in(&mut self) -> bool {
+        let reading = self.reading.get_mut();
+        reading.poll();
+        let mut any = false;
+        for read in std::mem::take(&mut reading.arrived) {
+            match read {
+                Read::Listing(read, dir, entries) if read == reading.read => {
+                    reading.asked.remove(&dir);
+                    self.listings.get_mut().insert(dir, entries.into());
+                    any = true;
+                }
+                // Of the root shown now: not one gone up or into since.
+                Read::Index(read, root, index) if read == reading.read && root == self.root => {
+                    reading.index_asked = false;
+                    self.index = Some(index);
+                    self.last = None;
+                    any = true;
+                }
+                _ => {}
+            }
+        }
+        any
+    }
+
+    /// The rows made again with what came since, if anything did.
+    fn take_read(&mut self) {
+        if self.take_in() {
+            self.refresh();
+        }
+    }
+
+    /// Reads the disk again: what is shown stays until it answers, and a
+    /// read still under way is dropped.
     fn forget(&mut self) {
-        self.listings.borrow_mut().clear();
-        self.index = None;
-        self.last = None;
+        let reading = self.reading.get_mut();
+        reading.read += 1;
+        reading.asked.clear();
+        reading.index_asked = false;
+        reading.arrived.clear();
+        let listings = self.listings.get_mut();
+        let (root, open) = (&self.root, &self.open);
+        // A folder not shown is read when it next is.
+        listings.retain(|dir, _| dir == root || (open.contains(dir) && dir.starts_with(root)));
+        for dir in listings.keys() {
+            reading.ask(dir);
+        }
+        if self.index.is_some() {
+            reading.ask_index(&self.root);
+        }
     }
 
     /// The folder's entries, folders first, each by name.
@@ -167,7 +321,22 @@ impl Explorer {
     }
 
     /// The rows again: the tree as it is open, or what the filter finds.
+    /// What that asks of the disk is waited for up to [`GRACE`].
     fn refresh(&mut self) {
+        self.make_rows();
+        let until = Instant::now() + GRACE;
+        while self.reading.borrow().fresh && Instant::now() < until {
+            self.reading.borrow_mut().wait(until);
+            if self.take_in() {
+                self.make_rows();
+            }
+            let mut reading = self.reading.borrow_mut();
+            reading.fresh = reading.waiting();
+        }
+        self.reading.borrow_mut().fresh = false;
+    }
+
+    fn make_rows(&mut self) {
         let query = self.query.text().trim().to_owned();
         self.searched = 0;
         self.rows = if query.is_empty() {
@@ -222,7 +391,10 @@ impl Explorer {
     /// The files and folders under the root whose path from it matches
     /// `query`, the best first.
     fn found(&mut self, query: &str) -> Vec<Node> {
-        let index = self.index.take().unwrap_or_else(|| self.read_index());
+        let Some(index) = self.index.take() else {
+            self.reading.borrow_mut().ask_index(&self.root);
+            return Vec::new();
+        };
         self.searched = index.len();
         // A filter that only grew finds a part of what the last one did;
         // not one that excludes (`!`), offers either (`|`) or anchors an
@@ -259,26 +431,23 @@ impl Explorer {
         rows
     }
 
-    /// The files and folders a filter searches: breadth first, so that
-    /// what is nearest the root is kept when there are more than
-    /// [`MOST`].
-    fn read_index(&self) -> Vec<(String, PathBuf, bool)> {
+    /// The files and folders a filter searches under `root`: breadth
+    /// first, so that what is nearest the root is kept when there are
+    /// more than [`MOST`].
+    fn read_index(root: &Path) -> Index {
         let mut all = Vec::new();
-        let mut queue = VecDeque::from([(self.root.clone(), 0)]);
+        let mut queue = VecDeque::from([(root.to_path_buf(), 0)]);
         'reading: while let Some((dir, depth)) = queue.pop_front() {
-            for entry in self.listing(&dir).iter() {
+            for entry in Self::entries(&dir) {
                 if all.len() >= MOST {
                     break 'reading;
                 }
                 let skipped = SKIPPED.contains(&entry.name.as_str());
+                let folder = entry.folder();
                 if entry.walked() && depth < DEEP && !skipped {
                     queue.push_back((entry.path.clone(), depth + 1));
                 }
-                all.push((
-                    self.relative(&entry.path),
-                    entry.path.clone(),
-                    entry.folder(),
-                ));
+                all.push((relative(root, &entry.path), entry.path, folder));
             }
         }
         all
@@ -287,11 +456,20 @@ impl Explorer {
     /// `path` from the root, as drawn: a control character in a name is
     /// taken out, as [`paths::shown`] takes it out of one.
     fn relative(&self, path: &Path) -> String {
-        let text = path.strip_prefix(&self.root).map_or_else(
-            |_| path.display().to_string(),
-            |rel| rel.display().to_string(),
-        );
-        crate::text::printable(&text).into_owned()
+        relative(&self.root, path)
+    }
+
+    /// `root` the folder shown, the first row on.
+    fn go_into(&mut self, root: PathBuf) {
+        self.open.insert(root.clone());
+        self.root = root;
+        self.on.clear();
+        self.index = None;
+        // An index still being read is the old root's, dropped as it
+        // comes: the new one's is asked for.
+        self.reading.borrow_mut().index_asked = false;
+        self.last = None;
+        self.refresh();
     }
 
     /// Form `form` (of [`FORMS`]) of `path`, as typed for a shell.
@@ -428,7 +606,11 @@ impl Explorer {
         };
         FinderView {
             title: "Explorer".to_owned(),
-            hint: "/ filters · l opens · h closes · - goes up · Esc".to_owned(),
+            hint: if self.reading.borrow().waiting() {
+                "reading… · - goes up · Esc".to_owned()
+            } else {
+                "/ filters · l opens · h closes · - goes up · Esc".to_owned()
+            },
             query: self.query.text().to_owned(),
             cursor: i3tui_text::cells::width(self.query.split().0).count(),
             rows: self
@@ -446,6 +628,16 @@ impl Explorer {
             foot: None,
         }
     }
+}
+
+/// `path` from `root`, as drawn: a control character in a name is taken
+/// out, as [`paths::shown`] takes it out of one.
+fn relative(root: &Path, path: &Path) -> String {
+    let text = path.strip_prefix(root).map_or_else(
+        |_| path.display().to_string(),
+        |rel| rel.display().to_string(),
+    );
+    crate::text::printable(&text).into_owned()
 }
 
 /// `path` as a `file://` URI: its bytes percent-encoded but for those
@@ -502,6 +694,7 @@ impl<A: App> Overlay<A> for Explorer {
     }
 
     fn key(&mut self, chord: Chord, manager: &mut Manager<A>) -> Flow {
+        self.take_read();
         if self.choosing.is_some() {
             return self.choose_key(chord);
         }
@@ -552,29 +745,23 @@ impl<A: App> Overlay<A> for Explorer {
             }
             (Key::Char('-') | Key::Backspace, false) => {
                 if let Some(up) = self.root.parent().map(Path::to_path_buf) {
-                    self.open.insert(up.clone());
-                    self.root = up;
-                    self.on.clear();
-                    self.index = None;
-                    self.last = None;
-                    self.refresh();
+                    self.go_into(up);
                 }
             }
             // Enter on no row (a filter that finds nothing): closed, as
-            // every finder closes on it.
-            (Key::Enter, false) if self.row().is_none() => return Flow::Close,
+            // every finder closes on it. Not while it may yet find one.
+            (Key::Enter, false) if self.row().is_none() => {
+                if !self.reading.borrow().waiting() {
+                    return Flow::Close;
+                }
+            }
             (Key::Char('l') | Key::Right | Key::Enter, false) => {
                 if let Some(row) = self.row() {
                     if row.dir && !self.query.is_empty() {
                         // A folder the filter found: gone into, the
                         // filter cleared.
-                        self.open.insert(row.path.clone());
-                        self.root = row.path;
                         self.query.clear();
-                        self.on.clear();
-                        self.index = None;
-                        self.last = None;
-                        self.refresh();
+                        self.go_into(row.path);
                     } else if row.dir && row.path != self.root {
                         self.open.insert(row.path.clone());
                         self.refresh();
@@ -608,6 +795,7 @@ impl<A: App> Overlay<A> for Explorer {
         theme: &Theme,
         buf: &mut Canvas<'_>,
     ) -> Option<Position> {
+        self.take_read();
         let area = buf.place(layout::floating(screen.whole()));
         // The results' rows: less the prompt and the two frames.
         self.page = usize::from(area.height.saturating_sub(3 + 2)).max(1);
@@ -634,6 +822,13 @@ impl<A: App> Overlay<A> for Explorer {
         "EXPLORE"
     }
 
+    /// A read of the disk came: drawn again with it.
+    fn stale(&self) -> bool {
+        let mut reading = self.reading.borrow_mut();
+        reading.poll();
+        !reading.arrived.is_empty()
+    }
+
     /// A click on a row opens it, as Enter on it, and on a form picks
     /// it; the wheel moves the row on; a click outside is Esc, as in
     /// every finder.
@@ -643,6 +838,7 @@ impl<A: App> Overlay<A> for Explorer {
         manager: &mut Manager<A>,
     ) -> Option<Flow> {
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        self.take_read();
         let choosing = self.choosing.is_some();
         let said = self.hosted.as_mut().and_then(|hosted| hosted.mouse(mouse));
         let Some(said) = said else {
@@ -693,6 +889,16 @@ impl<A: App> Overlay<A> for Explorer {
 mod tests {
     use super::*;
 
+    /// Takes in every read asked for.
+    fn read_all(explorer: &mut Explorer) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while explorer.reading.borrow().waiting() {
+            assert!(Instant::now() < deadline, "the disk never answered");
+            std::thread::sleep(Duration::from_millis(1));
+            explorer.take_read();
+        }
+    }
+
     #[test]
     fn a_path_is_quoted_only_when_a_shell_would_read_it() {
         assert_eq!(quoted("src/main.rs", false), "src/main.rs");
@@ -727,6 +933,8 @@ mod tests {
         touch("README.md");
         let mut explorer = Explorer::new(root.clone(), root.clone(), None);
         let names = |explorer: &mut Explorer, query: &str| -> Vec<String> {
+            explorer.found(query);
+            read_all(explorer);
             explorer
                 .found(query)
                 .iter()
@@ -740,6 +948,56 @@ mod tests {
         touch("src/new.rs");
         assert_eq!(names(&mut explorer, "rs").len(), 2);
         explorer.forget();
+        read_all(&mut explorer);
         assert_eq!(names(&mut explorer, "rs").len(), 3);
+    }
+
+    /// `-` while the index of the folder below is still being read: the
+    /// filter searches the new root, never the old one's index.
+    #[test]
+    fn going_up_while_the_index_is_read_searches_the_new_root() {
+        let Ok(dir) = tempfile::tempdir() else {
+            return;
+        };
+        let root = dir.path().to_path_buf();
+        let sub = root.join("sub");
+        let _ = std::fs::create_dir_all(&sub);
+        let _ = std::fs::write(sub.join("a.rs"), "");
+        let _ = std::fs::write(root.join("b.rs"), "");
+        let mut explorer = Explorer::new(sub.clone(), sub, None);
+        // The index of sub asked for, not yet taken in.
+        assert!(explorer.found("rs").is_empty());
+        explorer.go_into(root);
+        read_all(&mut explorer);
+        explorer.found("rs");
+        read_all(&mut explorer);
+        let mut names: Vec<String> = explorer
+            .found("rs")
+            .iter()
+            .map(|node| explorer.relative(&node.path).replace('\\', "/"))
+            .collect();
+        names.sort();
+        assert_eq!(names, ["b.rs", "sub/a.rs"]);
+    }
+
+    /// A folder that never answers (a hung mount): a key is held up a
+    /// moment, once, and Enter doesn't close what is still reading.
+    #[test]
+    fn a_folder_that_never_answers_holds_nothing_up() {
+        let Ok(dir) = tempfile::tempdir() else {
+            return;
+        };
+        let root = dir.path().to_path_buf();
+        let mut explorer = Explorer::new(root.clone(), root.clone(), None);
+        read_all(&mut explorer);
+        // Asked for, and no thread to answer.
+        explorer.listings.borrow_mut().clear();
+        explorer.reading.borrow_mut().asked.insert(root);
+        let began = Instant::now();
+        explorer.refresh();
+        assert!(began.elapsed() < Duration::from_secs(5));
+        assert!(explorer.reading.borrow().waiting());
+        assert!(explorer.view().hint.contains("reading"));
+        assert_eq!(explorer.rows.len(), 1, "the root's own row");
     }
 }

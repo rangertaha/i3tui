@@ -117,7 +117,9 @@ pub const BUILT_IN_CONFIG: &str = include_str!("modes.config");
 /// the timer. It opens no pane.
 pub const DEFAULT_CONFIG: &str = include_str!("default.config");
 
-/// `keys tmux`: COMMAND takes tmux's letters where they differ from i3's.
+/// `keys tmux`: [`I3_KEYS`] (COMMAND first, i3's keys), COMMAND taking
+/// tmux's letters where they differ from i3's: its letters are COMMAND's,
+/// which `keys simple` never starts in.
 pub const TMUX_KEYS: &str = r#"
 mode "command" {
     bindsym percent split h; open
@@ -2325,14 +2327,12 @@ impl Config {
             // A preset: its lines read here, as if written in its place.
             (Block::Top, ["keys", preset @ ("simple" | "i3" | "tmux")]) => {
                 let (texts, home): (&[&str], _) = match *preset {
-                    "simple" => (&[SIMPLE_KEYS], Some(INPUT_MODE)),
-                    "i3" => (&[I3_KEYS], Some(DEFAULT_MODE)),
-                    _ => (&[TMUX_KEYS], None),
+                    "simple" => (&[SIMPLE_KEYS], INPUT_MODE),
+                    "i3" => (&[I3_KEYS], DEFAULT_MODE),
+                    _ => (&[I3_KEYS, TMUX_KEYS], DEFAULT_MODE),
                 };
                 self.read_preset(texts, vars)?;
-                if let Some(home) = home {
-                    home.clone_into(&mut self.home);
-                }
+                home.clone_into(&mut self.home);
                 Ok(Block::Top)
             }
             (Block::Top, ["keys", preset]) => Err(format!(
@@ -4038,6 +4038,9 @@ mod tests {
         // `[` is tmux's copy mode: the pane's scrollback, not the tree.
         assert_eq!(bound("bracketleft").as_deref(), Some("pane scroll"));
         assert!(Config::parse("keys emacs\n").is_err());
+        // Its letters are COMMAND's: started there, i3's keys for the rest.
+        assert_eq!(config.home, DEFAULT_MODE);
+        assert_eq!(bound("h").as_deref(), Some("focus left"));
     }
 
     #[test]

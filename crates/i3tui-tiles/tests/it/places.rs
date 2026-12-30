@@ -563,3 +563,16 @@ fn a_wide_glyph_cut_by_a_smaller_place_s_edge_never_spills_over_its_border() {
         }
     }
 }
+
+/// A place is open as its pane is (what a host keeps by a place's id,
+/// such as the view it was worked in last, stays), until it closes.
+#[test]
+fn a_place_is_open_until_it_closes() {
+    let mut m = plain_manager();
+    let (pane, place) = pane_and_place(&mut m);
+    assert!(!m.all_panes().contains(&place), "the pool holds panes only");
+    assert!(m.is_open(place) && m.is_open(pane));
+    press(&mut m, "Shift+q y");
+    assert!(!m.is_open(place), "closed");
+    assert!(m.is_open(pane));
+}

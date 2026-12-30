@@ -138,8 +138,8 @@ impl Component for Probe {
 }
 
 /// A chooser over three words; a pick labels the pane with it.
-struct Letters {
-    several: bool,
+pub(crate) struct Letters {
+    pub(crate) several: bool,
 }
 
 impl i3tui_tiles::ChooserSource for Letters {
@@ -359,6 +359,12 @@ impl Components for Registry {
         if name == "still" {
             return Some(Box::new(Still::default()));
         }
+        if name == "still-faulty" {
+            return Some(Box::new(Still {
+                faulty: true,
+                ..Still::default()
+            }));
+        }
         if name == "marked" {
             return Some(Box::new(Marked::default()));
         }
@@ -448,6 +454,10 @@ impl Component for Marked {
 struct Still {
     draws: u64,
     version: u64,
+    /// The version last drawn: a newer one is stale.
+    drawn: u64,
+    /// Its version 1 panics as it is drawn.
+    faulty: bool,
 }
 
 impl Component for Still {
@@ -457,6 +467,8 @@ impl Component for Still {
 
     fn render(&mut self, area: Rect, buf: &mut Buffer, _pane: &PaneView<'_>) {
         self.draws += 1;
+        self.drawn = self.version;
+        assert!(!self.faulty || self.version != 1, "a pane's bug");
         buf.set_stringn(
             area.x,
             area.y,
@@ -487,6 +499,10 @@ impl Component for Still {
 
     fn drawn_key(&self) -> Option<u64> {
         Some(self.version)
+    }
+
+    fn stale(&self) -> bool {
+        self.drawn != self.version
     }
 }
 
@@ -663,4 +679,15 @@ pub(crate) fn some<T>(option: Option<T>, what: &str) -> T {
 pub(crate) fn no_room(m: &Manager) -> bool {
     m.message()
         .is_some_and(|said| said.starts_with("refused: no room"))
+}
+
+/// Draws until the explorer has read the disk (on threads of its own).
+pub(crate) fn read_disk(m: &mut Manager) {
+    for _ in 0..2000 {
+        if !screen(m, 200, 30).contains("reading…") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("the disk never answered");
 }

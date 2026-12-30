@@ -55,7 +55,7 @@ pub use view::View;
 pub(crate) use weights::FULL;
 pub use weights::Signal;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use i3tui_text::bounded::{BoundedMap, Evict, Ring};
 use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseEvent};
@@ -507,6 +507,59 @@ const PAN_STEP: u16 = 4;
 /// the pane kinds' boxes.
 const HISTORIES: usize = 64;
 
+/// How soon a pane too small for its program shows its last lines again.
+const COMPACT_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The panes a view's frame showed.
+#[derive(Debug, Default)]
+pub(crate) struct InFrame {
+    /// Drawn by their components, an overlay's previews too: a change in
+    /// one is worth a frame each time ([`Manager::stale`]).
+    pub(crate) drawn: HashSet<PaneId>,
+    /// With room for a few of their lines only, their component not
+    /// drawn.
+    pub(crate) compact: HashSet<PaneId>,
+    /// What it said of each pane, and when it began.
+    told: HashMap<PaneId, Told>,
+    at: Option<std::time::Instant>,
+    /// It was drawn to its end: one a panic cut short, or not drawn yet,
+    /// is worth drawing again for a change in any pane.
+    pub(crate) finished: bool,
+}
+
+/// What a frame says of a pane, drawn or not.
+#[derive(Debug, PartialEq)]
+struct Told {
+    title: String,
+    badge: Option<(String, bool)>,
+    progress: Option<crate::component::Progress>,
+    failures: u64,
+    matches: u64,
+}
+
+impl Told {
+    fn of<A: App>(pane: &Pane<A>) -> Self {
+        Self {
+            title: pane.instance.title().into_owned(),
+            badge: pane.instance.badge(),
+            progress: pane.instance.progress(),
+            failures: pane.instance.failures(),
+            matches: pane.instance.matches(),
+        }
+    }
+}
+
+/// What `confirm_kill`'s question is about.
+#[derive(Debug, Default)]
+pub(crate) struct Kill {
+    /// Answered `y`: the kills what it runs has close without asking
+    /// again.
+    pub(crate) confirmed: bool,
+    /// The pane whose own command (`define`) it is, as it's asked and
+    /// again as `y` runs it: run for that pane, as unasked.
+    pub(crate) owner: Option<PaneId>,
+}
+
 /// The tile manager.
 #[expect(
     clippy::struct_excessive_bools,
@@ -561,9 +614,13 @@ pub struct Manager<A: App = NoApp> {
     pub(crate) told: BTreeMap<PaneId, (u64, String)>,
     /// The overlay that is open, which takes every key.
     pub(crate) overlay: Option<Box<dyn Overlay<A>>>,
-    /// Set by the yes/no question as `y` runs the command it asked
-    /// about: its kills close without asking again, until it has run.
-    pub(crate) kill_confirmed: bool,
+    /// The close question asked, as it's asked and answered.
+    pub(crate) kill: Kill,
+    /// The panes the view's last frame showed.
+    pub(crate) in_frame: InFrame,
+    /// The home mode of the config before the last one put in place
+    /// ([`Self::set_config`]): a view in it goes to the new one.
+    home_before: String,
     /// While a timer is up: when Escape was last pressed, and how many
     /// times in a row ([`third_escape`]).
     timer_escapes: Option<(Instant, u8)>,
@@ -753,7 +810,7 @@ pub struct Manager<A: App = NoApp> {
     /// Each carousel's open card as last drawn.
     pub(crate) cards: Vec<Rect>,
     /// The panes this drawing sizes; none: all it draws.
-    pub(crate) sizing: Option<std::collections::HashSet<PaneId>>,
+    pub(crate) sizing: Option<HashSet<PaneId>>,
     /// How far along a place showing a pane bigger than it is panned:
     /// the column it starts at (Shift and the wheel move it).
     pub(crate) pans: HashMap<PaneId, u16>,
@@ -783,18 +840,18 @@ impl<A: App> Manager<A> {
     #[must_use]
     pub fn new(config: Config, components: Box<dyn Components<A>>) -> Self {
         let shown = crate::theme::Shown::new(&config);
-        let statusbars = config.statusbars;
         let mut tree = Tree::new();
         configure_tree(&mut tree, &config);
-        let channels = channels::looks_of(&config);
-        let home = config.home.clone();
         let manager = Self {
+            mode: config.home.clone(),
+            statusbars: config.statusbars,
+            home_before: config.home.clone(),
+            channels: channels::looks_of(&config),
             config,
             components,
             tree,
             panes: panes::Panes::default(),
             model: Model::default(),
-            mode: home,
             prefix_pending: false,
             message: None,
             failure: None,
@@ -804,11 +861,11 @@ impl<A: App> Manager<A> {
             offered: None,
             action: None,
             effects: Vec::new(),
-            channels,
             channels_from_host: false,
             told: BTreeMap::new(),
             overlay: None,
-            kill_confirmed: false,
+            kill: Kill::default(),
+            in_frame: InFrame::default(),
             timer_escapes: None,
             running: 0,
             last_click: None,
@@ -818,7 +875,6 @@ impl<A: App> Manager<A> {
             replaced: false,
             came_to_nothing: false,
             shows: Shows::default(),
-            statusbars,
             focus_bar: None,
             bar_progress: std::cell::RefCell::default(),
             hints: HashMap::new(),
@@ -1255,11 +1311,69 @@ impl<A: App> Manager<A> {
     /// Whether `view`, swapped out, has something new to draw: its
     /// overlay (an answer it waited for came), or a pane. The panes are
     /// the session's, so a pane another view changed is as much this
-    /// one's to draw.
+    /// one's to draw. A host with several to ask about asks
+    /// [`Self::any_stale`], once.
     #[must_use]
     pub fn view_stale(&self, view: &View<A>) -> bool {
+        self.view_stale_of(view, &self.panes_stale())
+    }
+
+    /// Whether any of `views`, swapped out, has something new to draw,
+    /// or the active one, if it is `shown`. Each pane is asked once for
+    /// them all: one asked may take its own frame and say so no more.
+    #[must_use]
+    pub fn any_stale<'v>(&self, shown: bool, mut views: impl Iterator<Item = &'v View<A>>) -> bool
+    where
+        A: 'v,
+    {
+        let stale = self.panes_stale();
+        (shown && self.stale_of(&stale)) || views.any(|view| self.view_stale_of(view, &stale))
+    }
+
+    fn view_stale_of(&self, view: &View<A>, stale: &HashSet<PaneId>) -> bool {
         view.overlay.as_ref().is_some_and(|overlay| overlay.stale())
-            || self.panes.values().any(|pane| pane.instance.stale())
+            || self.frame_stale(&view.in_frame, stale)
+    }
+
+    /// The panes changed since they were drawn.
+    fn panes_stale(&self) -> HashSet<PaneId> {
+        self.panes
+            .iter()
+            .filter(|(_, pane)| pane.instance.stale())
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// Whether `frame` is worth drawing again, the panes in `stale`
+    /// changed: for one it drew; for one too small for its program, a
+    /// few times a second; for any, when what it says of it (a badge and
+    /// progress on the bar, a title on a tab) is no longer so. A change
+    /// in one it doesn't draw is no reason of its own: it would ask
+    /// again and again until that pane is shown.
+    fn frame_stale(&self, frame: &InFrame, stale: &HashSet<PaneId>) -> bool {
+        let compact_due = || frame.at.is_none_or(|at| at.elapsed() >= COMPACT_EVERY);
+        stale
+            .iter()
+            .any(|id| !frame.finished || frame.drawn.contains(id))
+            || (stale.iter().any(|id| frame.compact.contains(id)) && compact_due())
+            || self
+                .panes
+                .iter()
+                .any(|(id, pane)| frame.told.get(id) != Some(&Told::of(pane)))
+    }
+
+    /// As a frame begins: what it says of each pane noted. Which panes it
+    /// shows is said anew as it draws them.
+    pub(crate) fn frame_begins(&mut self) {
+        self.in_frame = InFrame {
+            told: self
+                .panes
+                .iter()
+                .map(|(id, pane)| (*id, Told::of(pane)))
+                .collect(),
+            at: Some(std::time::Instant::now()),
+            ..InFrame::default()
+        };
     }
 
     /// The debug metrics.
@@ -1278,11 +1392,15 @@ impl<A: App> Manager<A> {
     /// pane's content changed, or keys wait for which-key's panel.
     #[must_use]
     pub fn stale(&self) -> bool {
+        self.stale_of(&self.panes_stale())
+    }
+
+    fn stale_of(&self, stale: &HashSet<PaneId>) -> bool {
         self.pending_since.is_some()
             || self.mode_panel_coming()
             || self.sequence.is_some()
             || self.overlay.as_ref().is_some_and(|overlay| overlay.stale())
-            || self.panes.values().any(|pane| pane.instance.stale())
+            || self.frame_stale(&self.in_frame, stale)
             || self.running_due()
     }
 
@@ -2223,7 +2341,7 @@ impl<A: App> Manager<A> {
         // Said once: a config with the same lines not used (a setting
         // changed, the same file read again) says nothing new.
         let new_issues = config.issues() != self.config.issues();
-        self.config = config;
+        self.home_before = std::mem::replace(&mut self.config, config).home;
         self.apply_keymap();
         self.view_reconfigured();
         if new_issues {
@@ -2243,7 +2361,9 @@ impl<A: App> Manager<A> {
     /// The view shown made over the config: its workspaces named as the
     /// config names them, what it drew and hinted made again, keys half
     /// read let go; its mode kept while the config still has it (a
-    /// reload while typing in INPUT leaves it INPUT), else COMMAND.
+    /// reload while typing in INPUT leaves it INPUT), else the home
+    /// mode; in the old home mode, the new one (`keys i3` taken out:
+    /// typing again, never COMMAND's plain keys run while typing).
     fn view_reconfigured(&mut self) {
         // A workspace named as the config named it before takes its new
         // name; a name given at runtime is kept.
@@ -2253,7 +2373,8 @@ impl<A: App> Manager<A> {
         let known = self.mode == DEFAULT_MODE
             || crate::config::BUILT_IN_MODES.contains(&self.mode.as_str())
             || self.config.modes.contains_key(&self.mode);
-        if !known {
+        let home_gone = self.home_before != self.config.home && self.mode == self.home_before;
+        if !known || home_gone {
             self.mode.clone_from(&self.config.home);
             self.visual_from = None;
             self.mode_pane = self.tree.focused();
@@ -2969,6 +3090,25 @@ impl<A: App> Manager<A> {
         }
     }
 
+    /// In INPUT a `$mod` key that neither INPUT nor the `$mod` layer
+    /// binds is the program's (Alt+b, Alt+f in a shell), as is one that
+    /// would only enter INPUT (Alt+i): handed to it. Whether it was.
+    fn unbound_key(&mut self, chord: Chord) -> bool {
+        let theirs = chord.modifier
+            && self.mode == INPUT_MODE
+            && self.focused_takes_raw()
+            && match self.config.mode_binding(INPUT_MODE, &chord) {
+                None => true,
+                Some(Command::Mode(mode)) => self.config.entered(mode) == INPUT_MODE,
+                Some(_) => false,
+            };
+        if theirs {
+            self.reader.reset();
+            self.hand_typed(chord);
+        }
+        theirs
+    }
+
     fn read_key(&mut self, raw: Chord) {
         if self.overlay.as_ref().is_some_and(|overlay| overlay.locks()) {
             self.locked_key(raw);
@@ -3047,15 +3187,7 @@ impl<A: App> Manager<A> {
             self.hand_raw(chord);
             return;
         }
-        // In INPUT a `$mod` key that neither INPUT nor the `$mod` layer
-        // binds is the program's (Alt+b, Alt+f in a shell).
-        if chord.modifier
-            && self.mode == INPUT_MODE
-            && self.focused_takes_raw()
-            && self.config.mode_binding(INPUT_MODE, &chord).is_none()
-        {
-            self.reader.reset();
-            self.hand_typed(chord);
+        if self.unbound_key(chord) {
             return;
         }
         // A key of the mode's own (VISUAL's `l`) keeps the mode as it
@@ -3242,7 +3374,10 @@ impl<A: App> Manager<A> {
             Flow::Close | Flow::Pass => overlay.closed(self),
             Flow::Run(command) => {
                 overlay.closed(self);
-                self.run(&command);
+                match self.kill.owner.take() {
+                    Some(owner) => self.pane_run_confirmed(owner, &command),
+                    None => self.run(&command),
+                }
             }
             Flow::Focus(pane) => {
                 overlay.closed(self);
@@ -4453,6 +4588,18 @@ impl<A: App> Manager<A> {
     fn pane_run_command(&mut self, id: PaneId, command: &Command) -> Result<(), String> {
         match command {
             Command::Pane(line) => self.pane_run_component(id, line),
+            // A chain that closes asks once, for the whole of it: `y`
+            // runs the rest too, `n` none of it.
+            Command::Chain(_)
+                if self.running == 0 && {
+                    self.kill.owner = Some(id);
+                    let asks = self.asks_first(command);
+                    self.kill.owner = None;
+                    asks
+                } =>
+            {
+                Ok(())
+            }
             Command::Chain(commands) => commands
                 .iter()
                 .try_for_each(|command| self.pane_run_command(id, command)),
@@ -4464,6 +4611,21 @@ impl<A: App> Manager<A> {
             command => Err(format!(
                 "{command} runs on the focused pane: pane {id} is not"
             )),
+        }
+    }
+
+    /// Runs pane `id`'s own `command` once its close question is
+    /// answered `y`: as [`Self::pane_run_command`] runs it, its kills
+    /// asking nothing again.
+    fn pane_run_confirmed(&mut self, id: PaneId, command: &Command) {
+        self.running = self.running.saturating_add(1);
+        let ran = self.pane_run_command(id, command);
+        self.running = self.running.saturating_sub(1);
+        if self.running == 0 {
+            self.kill.confirmed = false;
+        }
+        if let Err(error) = ran {
+            self.say(error);
         }
     }
 

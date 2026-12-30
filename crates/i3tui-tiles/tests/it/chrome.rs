@@ -1555,3 +1555,44 @@ fn a_program_marked_sudo_is_offered_and_saved_as_root() {
         "{text}"
     );
 }
+
+/// Rows that change while the chooser is open (the sessions that
+/// answer): one above the selection gone, Enter picks the row that was
+/// selected, never the next one down.
+#[test]
+fn a_row_gone_above_the_selection_leaves_it_on_its_row() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    struct Changing(Rc<RefCell<Vec<&'static str>>>);
+    impl i3tui_tiles::ChooserSource for Changing {
+        fn title(&self) -> String {
+            "Sessions".to_owned()
+        }
+        fn rows(&mut self, _: &str) -> Vec<i3tui_tiles::Choice> {
+            self.0
+                .borrow()
+                .iter()
+                .map(|word| i3tui_tiles::Choice {
+                    id: (*word).to_owned(),
+                    label: (*word).to_owned(),
+                    note: String::new(),
+                    ticked: false,
+                    tone: i3tui_tiles::Tone::Plain,
+                    chip: String::new(),
+                })
+                .collect()
+        }
+        fn pick(&mut self, ids: Vec<String>) -> i3tui_tiles::Outcome {
+            i3tui_tiles::Outcome::Run(i3tui_tiles::Command::Label(Some(ids.join(","))))
+        }
+    }
+    let words = Rc::new(RefCell::new(vec!["one", "two", "three"]));
+    let mut m = manager();
+    press(&mut m, "$mod+Return");
+    m.choose(Box::new(Changing(Rc::clone(&words))));
+    press(&mut m, "Down");
+    screen(&mut m, 80, 20);
+    words.borrow_mut().remove(0);
+    press(&mut m, "Return");
+    assert_eq!(m.pane_name(focused(&m)), "two");
+}

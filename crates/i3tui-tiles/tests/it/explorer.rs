@@ -4,7 +4,21 @@ use std::path::PathBuf;
 
 use i3tui_tiles::testing::Driver as _;
 
-use crate::support::{manager, press, screen, type_in};
+use crate::support::{manager, read_disk, screen};
+
+/// Each key pressed once the disk has answered the one before.
+fn press(m: &mut i3tui_tiles::Manager, keys: &str) {
+    for key in keys.split_whitespace() {
+        crate::support::press(m, key);
+        read_disk(m);
+    }
+}
+
+/// As [`press`], for text typed.
+fn type_in(m: &mut i3tui_tiles::Manager, text: &str) {
+    crate::support::type_in(m, text);
+    read_disk(m);
+}
 
 /// A folder `proj` with files in it, beside a folder `beside`.
 fn files() -> (tempfile::TempDir, PathBuf) {
@@ -31,6 +45,7 @@ fn explorer(root: &std::path::Path) -> i3tui_tiles::Manager {
     let mut m = manager();
     press(&mut m, "$mod+Return");
     m.explore(root.to_path_buf());
+    read_disk(&mut m);
     m
 }
 
@@ -164,6 +179,7 @@ fn a_link_to_a_folder_opens_as_a_folder() {
     );
     press(&mut m, "Escape");
     m.explore(root.clone());
+    read_disk(&mut m);
     press(&mut m, "slash");
     type_in(&mut m, "file");
     let shown = screen(&mut m, 80, 24);

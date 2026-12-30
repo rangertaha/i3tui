@@ -63,6 +63,7 @@ pub struct View<A: App = crate::NoApp> {
     pub(super) last_grip: Option<(std::time::Instant, PaneId)>,
     pub(super) lifted: Option<PaneId>,
     pub(super) edge_flash: Option<(PaneId, crate::tree::Direction, std::time::Instant)>,
+    pub(super) in_frame: super::InFrame,
 }
 
 impl<A: App> View<A> {
@@ -148,6 +149,7 @@ impl<A: App> Manager<A> {
             last_grip: None,
             lifted: None,
             edge_flash: None,
+            in_frame: super::InFrame::default(),
         }
     }
 
@@ -218,6 +220,7 @@ impl<A: App> Manager<A> {
         std::mem::swap(&mut self.last_grip, &mut view.last_grip);
         std::mem::swap(&mut self.lifted, &mut view.lifted);
         std::mem::swap(&mut self.edge_flash, &mut view.edge_flash);
+        std::mem::swap(&mut self.in_frame, &mut view.in_frame);
     }
 
     /// New panes numbered past every pane there is, in any view, and past

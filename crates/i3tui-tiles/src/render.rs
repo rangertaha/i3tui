@@ -210,6 +210,13 @@ impl<A: App> Manager<A> {
     /// Draws the whole screen into `area` of `buf`; gives where the text
     /// cursor is, when a line of text is being typed.
     pub fn render(&mut self, area: Rect, buf: &mut Buffer) -> Option<Position> {
+        self.frame_begins();
+        let cursor = self.render_frame(area, buf);
+        self.in_frame.finished = true;
+        cursor
+    }
+
+    fn render_frame(&mut self, area: Rect, buf: &mut Buffer) -> Option<Position> {
         // No file is read nor program started while the screen is drawn.
         let _frame = i3tui_text::render::Frame::enter();
         self.running_drawn.set(i3tui_core::usage::now_ms() / 1000);
@@ -259,7 +266,8 @@ impl<A: App> Manager<A> {
         if !screen.one_row() {
             on_canvas(buf, area, None, |canvas| {
                 let line = canvas.place(screen.line);
-                self.draw_line(line, &theme, canvas);
+                let own_row = !screen.line.intersects(screen.tiling);
+                self.draw_line(line, own_row, &theme, canvas);
             });
         }
         // A which-key panel, the leader's or a pane's: timed from when it
@@ -557,6 +565,7 @@ impl<A: App> Manager<A> {
         let _span = crate::trace::span_with("i3tui.shot", || format!("pane {id}"));
         pane.instance.set_theme(&theme);
         pane.instance.render(area, &mut shot, &view);
+        self.in_frame.drawn.insert(self.panes.pane_of(id));
         Some(shot)
     }
 
@@ -762,6 +771,14 @@ impl<A: App> Manager<A> {
         drawn: &std::collections::HashSet<PaneId>,
         recorded: Option<(Vec<Took>, std::time::Instant)>,
     ) {
+        for placed in &placement.panes {
+            let pane = self.panes.pane_of(placed.pane);
+            if drawn.contains(&placed.pane) {
+                self.in_frame.drawn.insert(pane);
+            } else if placed.frame == crate::layout::Frame::Compact {
+                self.in_frame.compact.insert(pane);
+            }
+        }
         self.kept
             .retain(|id, _| placement.panes.iter().any(|placed| placed.pane == *id));
         self.pans
@@ -2085,14 +2102,16 @@ impl<A: App> Manager<A> {
     }
 
     /// Draws the command line, idle: the message, or what the keys do
-    /// now.
-    fn draw_line(&self, area: Rect, theme: &Theme, buf: &mut Buffer) {
+    /// now. The simple keys' hints only on a row of its `own_row`: never
+    /// over the tiling's last row (a shell's prompt), where they'd stay
+    /// until each key is learned.
+    fn draw_line(&self, area: Rect, own_row: bool, theme: &Theme, buf: &mut Buffer) {
         if area.is_empty() {
             return;
         }
         // A message, else the keys typed so far in the pane (`5d…`); else
         // nothing: the tiling shows through.
-        let Some((text, style)) = self.idle_line(theme) else {
+        let Some((text, style)) = self.idle_line(own_row, theme) else {
             return;
         };
         crate::text::clear(buf, area);
@@ -2106,7 +2125,7 @@ impl<A: App> Manager<A> {
 
     /// What the command line says while nothing is typed in it, if
     /// anything.
-    fn idle_line(&self, theme: &Theme) -> Option<(String, Style)> {
+    fn idle_line(&self, own_row: bool, theme: &Theme) -> Option<(String, Style)> {
         if let Some(message) = self.message() {
             return Some((message.to_owned(), Style::from(theme.text)));
         }
@@ -2117,7 +2136,7 @@ impl<A: App> Manager<A> {
         if let Some(step) = self.tour_line() {
             return Some((step, Style::from(theme.focused)));
         }
-        self.start_hint().map(|hint| (hint, theme.dim()))
+        self.start_hint(own_row).map(|hint| (hint, theme.dim()))
     }
 
     /// Draws the screen's status line, when it has one, and gives the
@@ -2160,7 +2179,7 @@ impl<A: App> Manager<A> {
             .as_ref()
             .and_then(|overlay| overlay.on_line(self));
         let (text, style) = self
-            .idle_line(theme)
+            .idle_line(true, theme)
             .unwrap_or_else(|| (">".to_owned(), theme.dim()));
         let said = i3tui_text::cells::width(&text).get().saturating_add(1);
         let parts = self.screen_parts(theme);
@@ -2349,13 +2368,15 @@ impl<A: App> Manager<A> {
     }
 
     /// What the command line says to someone new, until a first `$mod`
-    /// key or the menu: the keys to begin with, as they are bound.
-    fn start_hint(&self) -> Option<String> {
+    /// key or the menu: the keys to begin with, as they are bound. The
+    /// simple keys' only on a row of the line's `own_row`, as they stay
+    /// until each is learned.
+    fn start_hint(&self, own_row: bool) -> Option<String> {
         if !self.config().hints {
             return None;
         }
         if self.config().home == crate::config::INPUT_MODE {
-            return self.basic_hints();
+            return self.basic_hints().filter(|_| own_row);
         }
         if self.guide != crate::tour::Guide::Greeting {
             return None;
