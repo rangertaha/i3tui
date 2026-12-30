@@ -29,6 +29,8 @@
   search filtered nothing until Enter.
 - i3tui-tiles: `workspace new` with every workspace in use is said to have
   failed.
+- A workspace renamed by hand kept that name when its own line in the config
+  changed.
 - `Config::extend_file` reads a config file over another config, the lines it
   doesn't use named by their own file and line.
 - i3tui-tiles: a pane opened with a name of its own was shown under the label

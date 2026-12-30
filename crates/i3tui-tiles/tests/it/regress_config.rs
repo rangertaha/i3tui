@@ -200,6 +200,11 @@ fn a_config_put_in_place_renames_only_what_it_changed() {
     // The same config again (a key bound by a program): the rename kept.
     m.set_config(m.config().clone());
     assert_eq!(name(&m, 1).as_deref(), Some("mine"));
+    // Its own line changed: the config's name.
+    let line = "workspace 1 uno\nworkspace 2 two\n";
+    m.set_config(crate::support::parse_i3(line).unwrap_or_else(|err| panic!("{err:?}")));
+    assert_eq!(name(&m, 1).as_deref(), Some("uno"));
+    let _ = m.run("rename workspace to mine");
     // A config that renames 2 and drops 1's line: 2 renamed, 1 kept as
     // renamed at runtime.
     let config =

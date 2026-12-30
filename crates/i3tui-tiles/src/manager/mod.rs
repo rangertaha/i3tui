@@ -5422,7 +5422,7 @@ fn overlay_chord(chord: Chord, passes: bool) -> Chord {
 /// `tree` as `config` has a tree: its workspaces named, and how a new
 /// one opens its panes.
 pub(super) fn configure_tree(tree: &mut Tree, config: &Config) {
-    tree.set_names(&config.workspaces);
+    tree.change_names(&config.workspaces);
     tree.set_new_workspace_layout(config.vertical, config.workspace_layout);
 }
 

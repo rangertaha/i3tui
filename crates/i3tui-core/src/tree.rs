@@ -697,6 +697,19 @@ impl Tree {
         }
     }
 
+    /// The config changed while its tree is used: as [`Self::set_names`],
+    /// and a workspace renamed since takes the name its own line now
+    /// gives it, when it gave another before.
+    pub fn change_names(&mut self, names: &BTreeMap<u16, String>) {
+        for (n, name) in names {
+            let changed = self.names.get(n).is_some_and(|was| was != name);
+            if let Some(ws) = self.workspaces.get_mut(n).filter(|_| changed) {
+                ws.name.clone_from(name);
+            }
+        }
+        self.set_names(names);
+    }
+
     /// Names workspace `n`, making it if it does not exist.
     pub fn name_workspace(&mut self, n: u16, name: &str) {
         self.ensure_workspace(n);
