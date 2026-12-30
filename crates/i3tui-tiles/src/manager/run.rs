@@ -981,7 +981,7 @@ impl<A: App> Manager<A> {
                     self.tree.show_workspace(n);
                     self.open(None);
                 }
-                None => self.message = Some("Every workspace is in use".to_owned()),
+                None => self.fail("Every workspace is in use"),
             },
         }
     }

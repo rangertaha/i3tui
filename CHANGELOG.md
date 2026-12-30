@@ -27,6 +27,8 @@
 - A FileBrowser's cursor stopped at the first of two names that show the same.
 - A Kanban drawn as tabs showed nothing of a collapsed column, and a second
   search filtered nothing until Enter.
+- i3tui-tiles: `workspace new` with every workspace in use is said to have
+  failed.
 - `Config::extend_file` reads a config file over another config, the lines it
   doesn't use named by their own file and line.
 - i3tui-tiles: a pane opened with a name of its own was shown under the label
