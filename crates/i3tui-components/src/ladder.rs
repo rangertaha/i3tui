@@ -91,6 +91,7 @@ pub struct FollowChanged {
 }
 
 /// A depth ladder.
+#[derive(Clone)]
 pub struct Ladder {
     props: Props,
     channel: Option<Channel>,
@@ -102,6 +103,8 @@ struct Props {
     symbol: String,
     depth: Feed,
     tick: Option<Finite>,
+    /// The places prices are said with, none by the tick.
+    decimals: Option<usize>,
     qty: u64,
     lot: u64,
     recentre: Recentre,
@@ -140,6 +143,7 @@ impl Ladder {
                 symbol: symbol.to_owned(),
                 depth: Feed::rows([]),
                 tick: None,
+                decimals: None,
                 qty: 100,
                 lot: 1,
                 recentre: Recentre::Last,
@@ -162,6 +166,14 @@ impl Ladder {
     #[must_use]
     pub fn feed(mut self, feed: Feed) -> Self {
         self.props.depth = feed;
+        self
+    }
+
+    /// The places its prices are said with, at most 10; none, as many as
+    /// the tick has.
+    #[must_use]
+    pub fn decimals(mut self, decimals: impl Into<Option<usize>>) -> Self {
+        self.props.decimals = decimals.into();
         self
     }
 
@@ -586,6 +598,7 @@ mod imp {
             };
             let tick_now = p.tick.or(book.tick());
             book.set_tick(tick_now);
+            book.set_decimals(p.decimals);
             let boxed =
                 Boxed::new(cx, &skin, p.border, Some(&symbol)).badge(depth.source_name().is_some());
 

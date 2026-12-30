@@ -33,6 +33,10 @@
   takes someone typing in INPUT there.
 - `floating back` gives a pane the size it had too.
 - A date picker left on its clock opens on its days.
+- `Candles`: `.last_line(true)` draws a dashed line at the last price (`.last`,
+  else the newest close) and marks it on the axis, `.decimals` sets the places
+  prices are said with and `.red_up(true)` draws gains red. `Ladder` takes
+  `.decimals` too.
 - A timer in a view not in use ends when it is due.
 - A mistyped `timezone` offset with a letter such as `字` in it is refused. It
   crashed.

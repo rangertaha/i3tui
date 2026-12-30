@@ -203,6 +203,7 @@ It takes no variant. Bids and asks use the table's `Buy` and `Sell` tones and yo
 | `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no book |
 | `.stream(s)` | `impl Stream<Item = Value>` | none | the same as the ladder's own changes |
 | `.json_lines(r)` | `impl Read` | none | the same as JSON lines |
+| `.decimals(n)` | `Option<usize>` | the tick's | the places its prices are said with, at most 10 |
 | `.tick(t)` | `f64` | the source's | the price step; one that isn't a number above 0 is ignored |
 | `.qty(n)` | `u64` | `100` | what a click or a key sends |
 | `.lot(n)` | `u64` | `1` | the step for `+` and `-` |

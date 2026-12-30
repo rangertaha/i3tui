@@ -78,6 +78,14 @@ struct Fed {
     symbol: Option<String>,
 }
 
+/// The last price: whether a line marks it, and what it is, none the
+/// newest close.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Last {
+    line: bool,
+    price: Option<Finite>,
+}
+
 #[derive(Clone, PartialEq)]
 struct Props {
     bars: Rc<[Ohlc]>,
@@ -87,6 +95,11 @@ struct Props {
     on_cursor: Option<Callback<Option<Ohlc>>>,
     on_submit: Option<Callback<Ohlc>>,
     report: Reporter,
+    /// The places prices are said with, none by their size.
+    decimals: Option<usize>,
+    /// Up red and down green, as in China, Japan and Korea.
+    red_up: bool,
+    last: Last,
     /// Fed by a source, so its badge needs room.
     fed: bool,
 }
@@ -120,6 +133,9 @@ impl Candles {
                 on_cursor: None,
                 on_submit: None,
                 report: Reporter::default(),
+                decimals: None,
+                red_up: false,
+                last: Last::default(),
                 fed: false,
             },
             fed: Fed::default(),
@@ -159,6 +175,39 @@ impl Candles {
     #[must_use]
     pub fn volume(mut self, volume: bool) -> Self {
         self.props.volume = volume;
+        self
+    }
+
+    /// The places its prices are said with, at most 10; none, by their
+    /// size and the axis's step.
+    #[must_use]
+    pub fn decimals(mut self, decimals: impl Into<Option<usize>>) -> Self {
+        self.props.decimals = decimals.into().map(|d| d.min(10));
+        self
+    }
+
+    /// Gains red and losses green, as markets in China, Japan and Korea
+    /// draw them. Off by default.
+    #[must_use]
+    pub fn red_up(mut self, red_up: bool) -> Self {
+        self.props.red_up = red_up;
+        self
+    }
+
+    /// A dashed line at the last price, the price marked on the axis. Off
+    /// by default.
+    #[must_use]
+    pub fn last_line(mut self, last_line: bool) -> Self {
+        self.props.last.line = last_line;
+        self
+    }
+
+    /// The last price, for [`Candles::last_line`]; none, the newest
+    /// close. One not finite is none.
+    #[must_use]
+    pub fn last(mut self, last: impl Into<Option<f64>>) -> Self {
+        let last = last.into().filter(|last| last.is_finite());
+        self.props.last.price = last.map(Finite::lossy);
         self
     }
 
@@ -267,6 +316,7 @@ mod imp {
     use i3tui_rows::plot;
     use i3tui_theme::{Role, Tone};
     use ratatui_core::layout::Rect;
+    use ratatui_core::style::Modifier;
 
     use super::{Looking, Props, places};
     use crate::base::{Skin, fire, put};
@@ -301,8 +351,19 @@ mod imp {
             let line = skin.ink(skin.theme().blended(skin.role(Role::Unfocused)));
             let (up, _) = skin.tone(Tone::Up, false);
             let (down, _) = skin.tone(Tone::Down, false);
+            let (up, down) = if p.red_up { (down, up) } else { (up, down) };
 
             let bars = &p.bars;
+            let last = p.last.price.or_else(|| bars.last().map(|b| b.close));
+            let last = last.filter(|_| p.last.line);
+            // As many places as asked, while they leave the candles room.
+            let most = (inner.width / 3).max(6);
+            let price_text = |price: f64, tick: f64| {
+                p.decimals
+                    .map(|places| num::fixed(price, places))
+                    .filter(|text| width(text).get() <= most)
+                    .unwrap_or_else(|| axis_number(price, tick))
+            };
             // The cursor's candle found by its time; gone, it follows the
             // newest.
             let at = look
@@ -316,8 +377,8 @@ mod imp {
                 let step = look.step.max(1);
                 // The axis's room is its widest label, and the labels
                 // follow the candles the room leaves in sight, so it's
-                // found again until it holds. A label is at most
-                // `AXIS_ROOM` wide, so it settles in a pass or two.
+                // found again until it holds: the room only grows, so it
+                // settles in a pass or two.
                 let mut room = 3;
                 let (plot, start, sight, lo, hi, tick, labels) = loop {
                     let plot = Rect::new(
@@ -333,6 +394,8 @@ mod imp {
                     let prices: Vec<f64> = sight
                         .iter()
                         .flat_map(|b| [b.low.get(), b.high.get()])
+                        // The last price in sight while the newest is.
+                        .chain(last.filter(|_| end == bars.len()).map(Finite::get))
                         .collect();
                     let (low, high) = num::range(&prices).unwrap_or((0.0, 1.0));
                     let steps = usize::from(rows);
@@ -342,12 +405,13 @@ mod imp {
                         .into_iter()
                         .map(|price| {
                             let row = plot::on_grid(price, lo, hi, steps);
-                            (u16::try_from(row).unwrap_or(0), axis_number(price, tick))
+                            (u16::try_from(row).unwrap_or(0), price_text(price, tick))
                         })
                         .collect();
                     let widest = labels
                         .iter()
                         .map(|(_, l)| width(l).get())
+                        .chain(last.map(|last| width(&price_text(last.get(), tick)).get()))
                         .max()
                         .unwrap_or(1)
                         + 2;
@@ -396,11 +460,31 @@ mod imp {
                         put(buf, whole, x, y, glyph, 1, style);
                     }
                 }
+                if let Some(last) = last.filter(|last| (lo..=hi).contains(&last.get())) {
+                    let y = row_of(last);
+                    for x in plot.x..plot.right() {
+                        if buf.cell((x, y)).is_some_and(|cell| cell.symbol() == " ") {
+                            put(buf, plot, x, y, "╌", 1, muted);
+                        }
+                    }
+                    let before = bars.len().checked_sub(2).and_then(|i| bars.get(i));
+                    let rose = before.is_none_or(|b| last >= b.close);
+                    let marked = if rose { up } else { down }.add_modifier(Modifier::REVERSED);
+                    let text = price_text(last.get(), tick);
+                    let w = width(&text).get() + 1;
+                    // The label of the axis on that row gives way.
+                    let axis = Rect::new(inner.x, y, plot.x - inner.x, 1);
+                    let blank = " ".repeat(usize::from(room));
+                    put(buf, axis, inner.x, y, &blank, room, muted);
+                    let x = (plot.x - 1).saturating_sub(w);
+                    put(buf, axis, x, y, &format!("{text} "), w, marked);
+                }
                 if p.volume {
                     put(buf, whole, plot.x - 1, plot.bottom(), "│", 1, line);
                 }
                 if wide && let Some(bar) = shown {
-                    let d = places(bar.close).max(tick_places(tick));
+                    let by_size = places(bar.close).max(tick_places(tick));
+                    let d = p.decimals.unwrap_or(by_size);
                     // Whole prices only: one with no room is left off, never
                     // cut into another number.
                     let mut said = String::new();

@@ -325,6 +325,12 @@ impl Book {
         self.tick = tick.filter(|t| *t > Finite::ZERO);
     }
 
+    /// Sets the places a price is shown to, at most 10; `None`, by the
+    /// tick.
+    pub fn set_decimals(&mut self, decimals: Option<usize>) {
+        self.decimals = decimals.map(|d| d.min(10));
+    }
+
     /// The bids, the best first.
     #[must_use]
     pub fn bids(&self) -> &[Level] {

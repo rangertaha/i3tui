@@ -58,6 +58,10 @@ Without `.volume(true)` the strip under the chart is gone and the price gets tha
 | `.symbol(s)` | `impl Into<String>` | all | only the rows whose `symbol` is this one, and those with none |
 | `.id(id)` | `impl Into<String>` | none | its config section, where `source = "…"` feeds it when the code gives no bars |
 | `.volume(b)` | `bool` | `false` | volume under the chart |
+| `.decimals(n)` | `Option<usize>` | by size | the places its prices are said with |
+| `.red_up(b)` | `bool` | `false` | gains red and losses green, as in China, Japan and Korea |
+| `.last_line(b)` | `bool` | `false` | a dashed line at the last price, marked on the axis |
+| `.last(price)` | `Option<f64>` | newest close | the last price, for the line |
 | `.title(s)` | `impl Into<String>` | none | its name, in its top line |
 | `.border(b)` | `Border` | `Auto` | its lines, as a [Card](card.md)'s |
 | `.on_cursor(f)` | `Fn(Option<&Ohlc>)` | none | called as the cursor moves |
