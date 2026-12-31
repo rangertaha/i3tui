@@ -247,6 +247,48 @@ fn resize_takes_a_pane_under_its_minimum_and_keeps_the_size_chosen() {
 }
 
 #[test]
+fn a_size_chosen_under_the_minimum_comes_back_with_its_pane() {
+    let narrowest = |m: &Manager| {
+        m.shown(ratatui::layout::Rect::new(0, 0, 80, 24))
+            .iter()
+            .map(|(_, area)| area.width)
+            .min()
+            .unwrap_or(0)
+    };
+    let mut m = manager_with("min_width 30\n");
+    press(&mut m, "$mod+Return $mod+Return");
+    let _ = screen(&mut m, 80, 24);
+    press(&mut m, "$mod+r l l l l l l Escape");
+    let _ = screen(&mut m, 80, 24);
+    let kept = narrowest(&m);
+    assert!(kept < 30, "{kept}");
+    // Stored, read back and restored: in another session as in this one.
+    let Some(stored) = m.state().to_json() else {
+        panic!("it stores");
+    };
+    let Ok(state) = i3tui_tiles::State::from_json(&stored) else {
+        panic!("it reads");
+    };
+    let mut other = manager_with("min_width 30\n");
+    assert!(other.restore(state).is_ok());
+    let _ = screen(&mut other, 80, 24);
+    assert_eq!(narrowest(&other), kept, "restored");
+    // Added as a layout, its panes under other ids.
+    let mut added = manager_with("min_width 30\n");
+    press(&mut added, "$mod+Return");
+    let _ = screen(&mut added, 80, 24);
+    assert!(added.add_layout(&m.layout()).is_ok());
+    let _ = screen(&mut added, 80, 24);
+    assert_eq!(narrowest(&added), kept, "added");
+    // Its workspace closed, and undone.
+    assert!(m.run("close workspace").is_ok(), "{:?}", m.message());
+    let _ = screen(&mut m, 80, 24);
+    assert!(m.run("undo").is_ok(), "{:?}", m.message());
+    let _ = screen(&mut m, 80, 24);
+    assert_eq!(narrowest(&m), kept, "undone");
+}
+
+#[test]
 fn the_config_sets_each_kind_of_pane_s_minimum() {
     // Every pane at least 30 cells across: in 80 columns two fit (31
     // each with its line), a third does not.

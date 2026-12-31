@@ -5154,6 +5154,8 @@ impl<A: App> Manager<A> {
             view: None,
             home: None,
             views: BTreeMap::new(),
+            sized: self.sizes(),
+            views_sized: BTreeMap::new(),
             // Only the places somewhere: one nothing reaches would be
             // refused when read back.
             places: self
@@ -5252,6 +5254,7 @@ impl<A: App> Manager<A> {
         // keyed by the replaced session's panes is kept, and new panes
         // are numbered past every pane stored (one kept unshown too).
         self.fresh_view(state.tree);
+        self.size_again(&state.sized, Some);
         self.focus_since = None;
         // The replaced session's notices are of its panes: their ids are
         // the restored panes' now, never theirs to weigh on.

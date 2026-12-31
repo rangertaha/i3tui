@@ -79,6 +79,21 @@ impl<A: App> View<A> {
         self.tree.leaf(id).is_some() || self.tree.float(id).is_some()
     }
 
+    /// The sizes the person gave its panes under their minimum, as
+    /// [`crate::state::State::sized`] stores them.
+    #[must_use]
+    pub fn sizes(&self) -> BTreeMap<PaneId, (u16, u16)> {
+        sizes_in(&self.tree, &self.sized)
+    }
+
+    /// Gives its panes the `sizes` stored of them.
+    pub fn set_sizes(&mut self, sizes: &BTreeMap<PaneId, (u16, u16)>) {
+        self.sized = sizes
+            .iter()
+            .map(|(place, (w, h))| (*place, ((*w).max(1), (*h).max(1))))
+            .collect();
+    }
+
     /// A copy of the view's arrangement, with nothing else of its state:
     /// another view's layout taken as one's own.
     #[must_use]
@@ -87,7 +102,35 @@ impl<A: App> View<A> {
     }
 }
 
+/// `sized` for the places `tree` shows.
+fn sizes_in(tree: &Tree, sized: &HashMap<PaneId, (u16, u16)>) -> BTreeMap<PaneId, (u16, u16)> {
+    sized
+        .iter()
+        .filter(|(place, _)| tree.leaf(**place).is_some() || tree.float(**place).is_some())
+        .map(|(place, size)| (*place, *size))
+        .collect()
+}
+
 impl<A: App> Manager<A> {
+    /// The sizes the person gave this view's panes under their minimum.
+    pub(super) fn sizes(&self) -> BTreeMap<PaneId, (u16, u16)> {
+        sizes_in(&self.tree, &self.sized)
+    }
+
+    /// Gives the places a restore, an undo or a layout brought back the
+    /// sizes `sizes` stored of them: each the place `now` says it is.
+    pub(super) fn size_again(
+        &mut self,
+        sizes: &BTreeMap<PaneId, (u16, u16)>,
+        now: impl Fn(PaneId) -> Option<PaneId>,
+    ) {
+        for (place, (w, h)) in sizes {
+            if let Some(place) = now(*place) {
+                self.sized.insert(place, ((*w).max(1), (*h).max(1)));
+            }
+        }
+    }
+
     /// A view arranged as `tree` (a saved view's), its other state fresh.
     #[must_use]
     pub fn view_of(&self, tree: Tree) -> View<A> {

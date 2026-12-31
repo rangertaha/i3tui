@@ -67,6 +67,7 @@ impl<A: App> Manager<A> {
             let fullscreen = ws.fullscreen.and_then(|pane| ids.get(&pane).copied());
             self.tree
                 .graft_workspace(next, shape.as_ref(), &floats, &ws.name, fullscreen);
+            self.size_again(&state.sized, |place| ids.get(&place).copied());
             // The focus where it was, a float's too.
             let focused = ws.float_focus.or_else(|| state.tree.focused_tiled(n));
             if let Some(pane) = focused.and_then(|pane| ids.get(&pane))

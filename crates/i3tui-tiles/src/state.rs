@@ -79,6 +79,13 @@ pub struct State {
     /// The other views' arrangements, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub views: BTreeMap<String, Tree>,
+    /// The size the person gave a pane or a place under its minimum
+    /// (`resize`), its minimum since: width and height, by its id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sized: BTreeMap<PaneId, (u16, u16)>,
+    /// The same of the other views, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub views_sized: BTreeMap<String, BTreeMap<PaneId, (u16, u16)>>,
     /// The places that show a pane again (the map's put): each place's
     /// id, the pane it shows.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

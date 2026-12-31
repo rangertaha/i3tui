@@ -1765,7 +1765,13 @@ impl<A: App> Manager<A> {
             self.tree.put_back(spot);
         }
         self.tree.tidy();
+        // At the sizes they had, before the room is looked at.
+        let sized = self.sized.clone();
+        self.size_again(&state.sized, |place| {
+            closed.contains(&place).then_some(place)
+        });
         if !self.fits() {
+            self.sized = sized;
             let why = self.no_room();
             self.tree = tree;
             self.put_pool_back(kept);
