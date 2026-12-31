@@ -1828,13 +1828,21 @@ impl<A: App> Manager<A> {
         for part in parts {
             // A host command that takes text takes the rest of the line
             // (`msg bob ok; q`: no `q` run).
-            let first = part.split_whitespace().next().unwrap_or_default();
-            let at = part.as_ptr() as usize - typed.as_ptr() as usize;
+            let mut first = part.split_whitespace().next().unwrap_or_default();
+            let mut said = &typed[part.as_ptr() as usize - typed.as_ptr() as usize..];
+            // So does one said to be the host's (`host msg bob ok; q`).
+            if first == "host"
+                && let Some(named) = part.split_whitespace().nth(1)
+            {
+                said = said.strip_prefix(first).unwrap_or_default().trim_start();
+                first = named;
+            }
             // Its name and nothing more (`chat; q`): another follows.
-            let after = typed[at..].strip_prefix(first).unwrap_or_default();
-            let alone = after.starts_with([';', ',']);
+            let alone = said
+                .strip_prefix(first)
+                .is_some_and(|after| after.starts_with([';', ',']));
             if !alone && pane_command(part).is_none() && text.iter().any(|name| name == first) {
-                commands.push(Command::Host(typed[at..].to_owned()));
+                commands.push(Command::Host(said.to_owned()));
                 break;
             }
             match self.resolve_one(part, pane)? {

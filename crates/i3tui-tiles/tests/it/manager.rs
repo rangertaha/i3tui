@@ -964,6 +964,11 @@ fn a_host_command_that_takes_text_takes_the_rest_of_the_line() {
         m.run("say ok; q"),
         Ok(vec![Effect::Host("say ok; q".to_owned()), Effect::Save])
     );
+    assert_eq!(
+        m.run("host say ok, q; q"),
+        Ok(vec![Effect::Host("say ok, q; q".to_owned()), Effect::Save]),
+        "said to be the host's, its text is text all the same"
+    );
     assert_eq!(m.tree().panes().len(), 2, "no pane closed");
     // After a command of i3tui's, it still takes all that follows it.
     let effects = m.run("split v; say a; b").unwrap_or_default();
