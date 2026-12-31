@@ -5,7 +5,7 @@ CARGO ?= cargo
 DOCS_PY ?= uv run -q --python 3.13 --with-requirements docs/requirements.txt python
 
 .DEFAULT_GOAL := help
-.PHONY: changed help build test component preview fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names docs-rs docs site i3-nested
+.PHONY: changed help build test component preview fuzz features bench perf-gate clippy fmt fmt-check example examples-list shots shots-check pictures crate-names package-check publish-list docs-rs docs site i3-nested
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make \033[36m<target>\033[0m [VAR=value]\n\n" } \
@@ -117,6 +117,12 @@ pictures: ## Draw the component and form pictures from the text mockups
 
 crate-names: ## Check crates.io will take every crate name we publish
 	python3 scripts/crate_names.py
+
+package-check: ## Build every crate from its package, as one taken from crates.io
+	scripts/package_check.sh
+
+publish-list: ## List the crates a release would publish, in order
+	python3 scripts/publish_crates.py
 
 # docs.rs builds on nightly with --cfg docsrs. 1.99 takes the same with
 # RUSTC_BOOTSTRAP, so a broken link or badge shows up here first.

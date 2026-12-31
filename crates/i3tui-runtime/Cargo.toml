@@ -41,7 +41,7 @@ pty = ["dep:portable-pty"]
 rustix = { workspace = true }
 
 [dev-dependencies]
-i3tui-kernel = { workspace = true, features = ["testing"] }
+i3tui-kernel = { path = "../i3tui-kernel", features = ["testing"] }
 tempfile.workspace = true
 
 [lints]

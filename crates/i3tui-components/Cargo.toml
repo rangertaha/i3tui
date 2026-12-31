@@ -77,15 +77,15 @@ rest-tls = ["rest", "ureq/rustls-no-provider", "ureq/rustls-webpki-roots", "dep:
 
 [dev-dependencies]
 # The kernel's test kit: a headless app and the checks after each step.
-i3tui-kernel = { workspace = true, features = ["testing"] }
+i3tui-kernel = { path = "../i3tui-kernel", features = ["testing"] }
 # Random sizes, data, keys and clicks thrown at every component.
 proptest.workspace = true
 # Files made for the file components' tests.
 tempfile.workspace = true
 # Runs a component's example on its own, full screen, with no tiling.
-i3tui-app.workspace = true
+i3tui-app = { path = "../i3tui-app" }
 # The REST service the data table's rest example asks.
-i3tui-serve.workspace = true
+i3tui-serve = { path = "../i3tui-serve" }
 
 # Each component's examples, examples/NAME/WHICH.rs, run with
 # make preview C=NAME E=WHICH.

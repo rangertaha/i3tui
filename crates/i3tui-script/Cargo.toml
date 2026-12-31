@@ -22,8 +22,8 @@ rune.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-i3tui-app.workspace = true
-i3tui-kernel = { workspace = true, features = ["testing"] }
+i3tui-app = { path = "../i3tui-app" }
+i3tui-kernel = { path = "../i3tui-kernel", features = ["testing"] }
 
 [lints]
 workspace = true

@@ -49,7 +49,7 @@ workspace = true
 [dev-dependencies]
 # The docs' Rust blocks are compiled as this crate's doctests, and the
 # pages about the i3 model name it.
-i3tui-core.workspace = true
+i3tui-core = { path = "../i3tui-core" }
 # What the tiling pages' blocks use besides.
 async-trait.workspace = true
 ratatui.workspace = true
@@ -58,11 +58,11 @@ serde_json.workspace = true
 serde.workspace = true
 tokio.workspace = true
 # The simulators page registers them.
-i3tui-sims.workspace = true
+i3tui-sims = { path = "../i3tui-sims" }
 # The data table's and the REST service's pages: a RestSource and the
 # server it asks.
-i3tui-components = { workspace = true, features = ["rest"] }
-i3tui-serve.workspace = true
+i3tui-components = { path = "../i3tui-components", features = ["rest"] }
+i3tui-serve = { path = "../i3tui-serve" }
 
 [package.metadata.docs.rs]
 all-features = true

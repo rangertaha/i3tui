@@ -54,22 +54,22 @@ ratatui-core.workspace = true
 [dev-dependencies]
 # The checks every layer's tests share, run together by the stack's
 # random driver.
-i3tui-tiles = { workspace = true, features = ["testing"] }
+i3tui-tiles = { path = "../i3tui-tiles", features = ["testing"] }
 # A config section in the builder's test.
 serde.workspace = true
 # The examples' components, and the docs' pictures of them: images and
 # highlighted text among them.
-i3tui-components = { workspace = true, features = ["images", "highlight"] }
+i3tui-components = { path = "../i3tui-components", features = ["images", "highlight"] }
 # The trading example's prices, held finite as the components hold them.
-i3tui-num.workspace = true
+i3tui-num = { path = "../i3tui-num" }
 # The coding example reads its folders and its Markdown preview through
 # the bounded readers the components use.
-i3tui-content.workspace = true
+i3tui-content = { path = "../i3tui-content", default-features = false }
 # The trading example's panes follow one FDC3 channel.
-i3tui-fdc3 = { workspace = true, features = ["kernel"] }
+i3tui-fdc3 = { path = "../i3tui-fdc3", default-features = false, features = ["kernel"] }
 # The trading example's simulators, built in for rust:market and
 # rust:broker.
-i3tui-sims.workspace = true
+i3tui-sims = { path = "../i3tui-sims" }
 # The gallery's parts, snapshot-tested.
 insta.workspace = true
 # A folder to save a session in, for the tests.
