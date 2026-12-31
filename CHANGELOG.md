@@ -37,6 +37,10 @@
   else the newest close) and marks it on the axis, `.decimals` sets the places
   prices are said with and `.red_up(true)` draws gains red. `Ladder` takes
   `.decimals` too.
+- `undo` brings back only what the person closed: a pane a program closed, or
+  one whose program ended, no longer comes first.
+- What follows a command that takes text is its text said to be the host's too
+  (`host msg bob ok, q`).
 - A timer in a view not in use ends when it is due.
 - A command that takes text, given none, no longer takes what follows it:
   `chat; split h` runs both.

@@ -485,8 +485,15 @@ fn a_pane_closed_by_a_program_closes_as_kill_does() {
     m.close_pane(first);
     assert!(!m.all_panes().contains(&first));
     assert_eq!(m.tree().focused(), Some(focused), "the focus stays");
+    let _ = m.run("undo");
+    assert!(m.take_failure().is_some(), "not the person's to undo");
+    assert_eq!(m.all_panes().len(), 1);
+    // Closed as the person's own act, it is.
+    m.set_person(true);
+    m.close_pane(focused);
+    m.set_person(false);
     ok(m.run("undo"), "undo");
-    assert_eq!(m.all_panes().len(), 2, "undo brings it back");
+    assert_eq!(m.all_panes(), [focused]);
 }
 
 #[test]

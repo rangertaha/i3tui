@@ -307,7 +307,26 @@ fn a_pane_deleted_in_one_view_and_shown_in_another_saves_a_readable_layout() {
     assert_eq!(read, Ok(()), "the saved layout refused");
 }
 
-/// A pane hidden behind a fullscreen pane, closed by a program, then
+/// A pane a program closes, or that ends, is not `undo`'s: that brings
+/// back what the person closed last, however long ago.
+#[test]
+fn undo_goes_past_a_pane_a_program_closed() {
+    let mut m = manager();
+    for line in ["open", "open", "open", "kill"] {
+        let _ = m.run(line);
+    }
+    let panes = m.tree().tiled(1);
+    assert_eq!(panes.len(), 2);
+    m.close_pane(panes[0]);
+    let _ = m.run("undo");
+    let back = m.tree().tiled(1);
+    assert_eq!(back.len(), 2, "{back:?}");
+    assert!(!back.contains(&panes[0]), "the one killed: {back:?}");
+    let _ = m.run("undo");
+    assert!(m.take_failure().is_some(), "nothing more to undo");
+}
+
+/// A pane hidden behind a fullscreen pane, closed not by its key, then
 /// undone: the focus and the fullscreen stay where they are.
 #[test]
 fn undo_of_a_hidden_pane_closed_keeps_the_fullscreen() {
@@ -317,7 +336,9 @@ fn undo_of_a_hidden_pane_closed_keeps_the_fullscreen() {
     }
     assert_eq!(now(m.tree()), "h[1 2*!]");
     let first = m.tree().tiled(1)[0];
+    m.set_person(true);
     m.close_pane(first);
+    m.set_person(false);
     assert_eq!(now(m.tree()), "h[2*!]");
     let _ = m.run("undo");
     assert_eq!(now(m.tree()), "h[1 2*!]");

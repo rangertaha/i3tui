@@ -679,7 +679,7 @@ impl<A: App> Manager<A> {
             .find(|pane| self.pane_component(*pane) == Some(crate::METRICS));
         if let Some(pane) = open {
             // Closed where it is: the focus and the workspace showing stay.
-            self.kill_of(pane);
+            self.kill_of(pane, true);
             self.metrics.set_on(false);
             self.message = Some("metrics: off".to_owned());
             return;
@@ -1606,24 +1606,26 @@ impl<A: App> Manager<A> {
     }
 
     pub(crate) fn kill(&mut self) -> Option<Note> {
-        self.killed(crate::tree::Tree::kill)
+        self.killed(crate::tree::Tree::kill, true)
     }
 
     /// Pane `id` closed as `kill` closes the focused one (undo, the
     /// groups it heads), nothing else moved: the focus, the fullscreen
     /// pane, the workspace gone back to stay unless they were on it.
-    pub(crate) fn kill_of(&mut self, id: PaneId) -> Option<Note> {
-        self.killed(|tree| tree.close_pane(id))
+    /// `undoes`: `undo` brings it back.
+    pub(crate) fn kill_of(&mut self, id: PaneId, undoes: bool) -> Option<Note> {
+        self.killed(|tree| tree.close_pane(id), undoes)
     }
 
     /// What `close` closes in the tree, done with what every close does
     /// besides: the panes dropped, the groups they head closed, an undo
-    /// kept.
+    /// kept when it `undoes`.
     fn killed(
         &mut self,
         close: impl FnOnce(&mut crate::tree::Tree) -> Option<Note>,
+        undoes: bool,
     ) -> Option<Note> {
-        let before = self.state();
+        let before = undoes.then(|| self.state());
         let groups = self.groups_now();
         let note = close(&mut self.tree)?;
         if let Note::Killed(panes, container) = &note {
@@ -1649,12 +1651,14 @@ impl<A: App> Manager<A> {
             } else {
                 "kill the pane".to_owned()
             };
-            self.undo.push(Undo {
-                label,
-                state: before,
-                closed,
-                whole: *container,
-            });
+            if let Some(state) = before {
+                self.undo.push(Undo {
+                    label,
+                    state,
+                    closed,
+                    whole: *container,
+                });
+            }
         }
         Some(note)
     }

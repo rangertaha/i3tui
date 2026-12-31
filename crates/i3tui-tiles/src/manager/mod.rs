@@ -3817,41 +3817,49 @@ impl<A: App> Manager<A> {
     }
 
     /// Closes the panes of `ended` ([`Self::ended_panes`]), the focus
-    /// kept where it was when that pane stays: whether any closed.
+    /// kept where it was when that pane stays: whether any closed. None is
+    /// `undo`'s to bring back: no one closed it.
     pub fn reap_these(&mut self, ended: Vec<PaneId>) -> bool {
-        if ended.is_empty() {
+        self.end_these(ended, false)
+    }
+
+    /// The panes of `ending` closed, every place that shows one too;
+    /// `undoes` as [`Self::close_one`]'s.
+    fn end_these(&mut self, ending: Vec<PaneId>, undoes: bool) -> bool {
+        if ending.is_empty() {
             return false;
         }
-        for id in ended {
-            // Its program ended: every place that shows it closes too.
+        for id in ending {
             for place in self.panes.places_of(id) {
-                self.close_one(place);
+                self.close_one(place, undoes);
             }
-            self.close_one(id);
+            self.close_one(id, undoes);
         }
         self.after();
         true
     }
 
-    /// Closes pane `id` as `kill` closes it (undo brings it back, the
-    /// groups it heads go with it), the focus kept where it was when
-    /// that pane stays: how a program closes a pane (`pane.close`), as a
-    /// pane's own end closes it.
+    /// Closes pane `id` as `kill` closes it (the groups it heads go with
+    /// it), the focus kept where it was when that pane stays: how a
+    /// program closes a pane (`pane.close`), as a pane's own end closes
+    /// it. `undo` brings it back only when the person did this
+    /// ([`Self::set_person`]).
     /// A place given closes alone, as `kill` on it does: the terminal
     /// it shows runs on in its other places.
     pub fn close_pane(&mut self, id: PaneId) {
         if self.panes.places().contains_key(&id) {
-            self.close_one(id);
+            self.close_one(id, self.person());
             self.after();
             return;
         }
-        self.reap_these(vec![id]);
+        self.end_these(vec![id], self.person());
     }
 
     /// Pane `id` closed as `kill` closes it, nothing else moved; one
-    /// this view does not show gone from the pool.
-    fn close_one(&mut self, id: PaneId) {
-        if self.kill_of(id).is_none() {
+    /// this view does not show gone from the pool. `undoes`: the person
+    /// closed it, and `undo` brings it back.
+    fn close_one(&mut self, id: PaneId, undoes: bool) {
+        if self.kill_of(id, undoes).is_none() {
             self.remove_pane(id);
         }
     }
