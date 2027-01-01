@@ -869,7 +869,17 @@ impl<H: Host> Ctl<H> {
     /// An action's form was sent with `values`.
     fn send_form(&self, values: Value) {
         let taken = {
+            let fed = self.fed.borrow();
             let mut kept = self.kept.borrow_mut();
+            // Its row went while it was filled: what was typed stays.
+            if let Some(actions) = kept.actions.as_mut()
+                && fed.model.get(actions.target.row()).is_none()
+            {
+                actions.gone = true;
+                drop(kept);
+                self.redraw();
+                return;
+            }
             let entry = kept.actions.as_mut().and_then(Actions::take_asked);
             let target = kept.actions.take().map(|a| a.target);
             entry.zip(target)
@@ -883,9 +893,7 @@ impl<H: Host> Ctl<H> {
     fn run(&self, target: Target, does: &Does, key: char, values: Option<Value>) {
         let (row, context, state, cells) = {
             let fed = self.fed.borrow();
-            let row = match &target {
-                Target::Row(row) | Target::Field { row, .. } => row,
-            };
+            let row = target.row();
             // A row that went takes no action.
             let Some(found) = fed.model.get(row) else {
                 self.redraw();
@@ -895,7 +903,12 @@ impl<H: Host> Ctl<H> {
                 Does::Schema(action) => action.next_state(found),
                 _ => None,
             };
-            (row.clone(), found.context.clone(), state, cells_of(found))
+            (
+                row.to_owned(),
+                found.context.clone(),
+                state,
+                cells_of(found),
+            )
         };
         let action = Some(key.to_string());
         let values = Some(values.unwrap_or_else(|| json!({})));

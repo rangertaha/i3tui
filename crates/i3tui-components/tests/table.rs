@@ -853,6 +853,42 @@ fn an_action_s_form_takes_typing_and_ctrl_s_sends_it() {
     );
 }
 
+/// A form sent for a row that went while it was filled closed without a
+/// word, and what was typed was lost.
+#[test]
+fn a_form_sent_after_its_row_went_stays_and_says_so() {
+    use i3tui_kernel::{KeyCode, Mods};
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<serde_json::Value>::new()));
+    let seen = std::rc::Rc::clone(&events);
+    let (out, changes) = i3tui_components::feed_channel();
+    out.send(
+        json!({"schema": {"columns": ["name"], "actions": [{"key": "e", "name": "Edit",
+        "fields": [{"name": "name", "label": "Name", "from": "name"}]}]}}),
+    );
+    out.send(json!({"upsert": [{"key": "a", "name": "Red"}]}));
+    let table = StreamTable::new(Vec::new())
+        .stream(changes)
+        .autofocus(true)
+        .on_event(move |e| {
+            seen.borrow_mut()
+                .push(serde_json::to_value(e).unwrap_or_default());
+        });
+    let mut t = app(table, 80, 24);
+    assert!(frames_until(&mut t, "Red"), "{}", t.screen());
+    for key in [KeyCode::Char('a'), KeyCode::Char('e'), KeyCode::Char('X')] {
+        t.press(key);
+        t.frame();
+    }
+    out.send(json!({"remove": ["a"]}));
+    t.frame();
+    t.press_with(KeyCode::Char('s'), Mods::CTRL);
+    t.frame();
+    let screen = t.screen();
+    assert!(screen.contains("is gone"), "{screen}");
+    assert!(screen.contains("RedX"), "{screen}");
+    assert!(events.borrow().iter().all(|e| e["event"] != "action"));
+}
+
 /// What's pushed before a frame is in it, however busy the machine is:
 /// the first rows as the table mounts, later ones, and a command sent
 /// after the row it's about.

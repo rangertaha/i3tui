@@ -178,6 +178,7 @@
 
 ### Changes
 
+- List and StreamTable: an action's form sent after its row went stays open and says it was not sent. It closed without a word, and what was typed was lost.
 - DatePicker: `PageUp` and `PageDown` go a year back and on while picking by month. They did nothing there.
 - DatePicker: with no `min` or `max` it stays within the years 1 to 9999. A day past them was written `+10000-01-01`, which no form reads back.
 - A config line that binds the `app_key` is listed as not used: the app key opens the leader before any mode sees it, and the binding was silently dead.

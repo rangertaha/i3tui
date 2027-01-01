@@ -40,6 +40,15 @@ pub(crate) enum Target {
     },
 }
 
+impl Target {
+    /// The key of the row it is, or is in.
+    pub(crate) fn row(&self) -> &str {
+        match self {
+            Self::Row(row) | Self::Field { row, .. } => row,
+        }
+    }
+}
+
 /// What an action does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Does {
@@ -120,6 +129,8 @@ pub(crate) struct Actions {
     /// The row's cells, for the fields that begin with one.
     cells: HashMap<String, Value>,
     asked: Option<Asked>,
+    /// Whether the form was sent after its row went: kept open, saying so.
+    pub(crate) gone: bool,
     /// Counts the forms opened, so each starts fresh.
     forms: u64,
     /// Why schema actions were left out of it, for the List to count.
@@ -226,6 +237,7 @@ impl Actions {
             at,
             cells,
             asked: None,
+            gone: false,
             forms: 0,
             skipped: Vec::new(),
         }
@@ -303,6 +315,7 @@ impl Actions {
             .collect();
         self.forms = self.forms.wrapping_add(1);
         self.asked = Some(Asked { entry, fields });
+        self.gone = false;
         Step::Held
     }
 
@@ -333,7 +346,11 @@ impl Actions {
             on: self.on,
             at: crate::layer::on_screen(self.at, area),
             form: self.asked.as_ref().map(|asked| AskedForm {
-                title: format!("{}  {}", asked.entry.label, self.title),
+                title: if self.gone {
+                    format!("Not sent, {} is gone", self.title)
+                } else {
+                    format!("{}  {}", asked.entry.label, self.title)
+                },
                 fields: asked.fields.clone(),
                 serial: self.forms,
             }),
