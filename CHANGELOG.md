@@ -178,6 +178,9 @@
 
 ### Changes
 
+- DatePicker: `PageUp` and `PageDown` go a year back and on while picking by month. They did nothing there.
+- DatePicker: with no `min` or `max` it stays within the years 1 to 9999. A day past them was written `+10000-01-01`, which no form reads back.
+- A config line that binds the `app_key` is listed as not used: the app key opens the leader before any mode sees it, and the binding was silently dead.
 - Tiling: `bind` and `define` take the host's own commands too, as the command line does; they were refused as no command.
 - Tiling: a pane that changed on a workspace not shown no longer keeps the host drawing at its full rate until it is shown again.
 - Tiling: `confirm_kill` names what a chain runs when it does something before its kill (`focus left; kill`). It named the pane focused, and `y` closed another. A pane's own command asks once for the whole chain.

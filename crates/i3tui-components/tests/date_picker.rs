@@ -102,3 +102,39 @@ fn it_opens_on_its_days_after_being_left_on_its_clock() {
     t.press(KeyCode::Enter);
     assert!(days(&mut t), "{}", t.screen());
 }
+
+/// On the months, `PageUp` and `PageDown` did nothing, listed as a year.
+#[test]
+fn the_page_keys_go_a_year_on_the_months() {
+    let day = Date::from_ymd_opt(2026, 7, 4).unwrap_or_default();
+    let mut t = app(DatePicker::new(day), 60, 16);
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    t.type_text("m");
+    t.press(KeyCode::PageDown);
+    t.frame();
+    assert!(t.screen().contains("2027"), "{}", t.screen());
+    t.press(KeyCode::PageUp);
+    t.press(KeyCode::PageUp);
+    t.frame();
+    assert!(t.screen().contains("2025"), "{}", t.screen());
+}
+
+/// A day past the year 9999 is written `+10000-01-01`, no date to a form.
+#[test]
+fn it_stops_at_the_last_day_of_9999() {
+    let day = Date::from_ymd_opt(9999, 12, 31).unwrap_or_default();
+    let chosen = std::rc::Rc::new(std::cell::Cell::new(None));
+    let told = std::rc::Rc::clone(&chosen);
+    let mut t = app(
+        DatePicker::new(day).on_change(move |d| told.set(Some(d))),
+        60,
+        16,
+    );
+    t.press(KeyCode::Tab);
+    t.press(KeyCode::Enter);
+    t.press(KeyCode::Right);
+    t.press(KeyCode::Enter);
+    t.frame();
+    assert_eq!(chosen.get(), Some(day));
+}

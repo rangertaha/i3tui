@@ -2152,6 +2152,7 @@ impl Config {
 
     /// The end of a text: a block left open is said.
     fn end(&mut self, mut place: Place) -> Result<(), ConfigError> {
+        self.bound_to_the_app_key();
         // An intent block left open with no run line launches nothing,
         // as one closed without it.
         if let Block::Intent(at) = place.block
@@ -3204,6 +3205,33 @@ impl Config {
         if !nop {
             self.reading.bound.push((mode.to_owned(), keys, line));
         }
+    }
+
+    /// Lists the keys the text just read binds that are the app key, which
+    /// opens the leader before any mode sees it.
+    fn bound_to_the_app_key(&mut self) {
+        let Some(app_key) = self.app_key else {
+            return;
+        };
+        let alt = self.modkey == ModKey::Alt;
+        let taken = |chord: &Chord| {
+            let app_key = if alt { as_mod(app_key) } else { app_key };
+            chord.normal() == app_key.normal()
+        };
+        let found: Vec<_> = self
+            .reading
+            .bound
+            .iter()
+            .filter(|(_, keys, _)| keys.iter().any(taken))
+            .map(|(mode, _, line)| {
+                let why = format!(
+                    "{app_key} in {} is not used: it is the app_key (app_key none frees it)",
+                    mode_word(mode)
+                );
+                (*line, why)
+            })
+            .collect();
+        self.ignored.extend(found);
     }
 
     /// The `$mod` keys taken from the programs in INPUT that a shell or
@@ -5043,6 +5071,23 @@ mod tests {
         );
         // A character with no US key under it still never arrives.
         assert!(Config::parse("bindsym Shift+question kill\n").is_err());
+    }
+
+    #[test]
+    fn a_binding_of_the_app_key_is_said() {
+        let said = |text: &str| {
+            let mut config = Config::default();
+            assert_eq!(config.extend(text), Ok(()));
+            config.ignored
+        };
+        let key = "app_key Ctrl+bracketright\n";
+        let found = said(&format!("bindsym Ctrl+bracketright kill\n{key}"));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, 1, "{found:?}");
+        assert!(found[0].1.contains("app_key none"), "{found:?}");
+        let none: [(usize, String); 0] = [];
+        assert_eq!(said(&format!("{key}bindsym $mod+t kill\n")), none);
+        assert_eq!(said("app_key none\nbindsym Ctrl+bracketright kill\n"), none);
     }
 
     #[test]

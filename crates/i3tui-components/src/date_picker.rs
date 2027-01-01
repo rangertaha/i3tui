@@ -225,6 +225,11 @@ impl<M> From<DatePicker<M>> for Element {
     }
 }
 
+/// The first and last days a picker with no `min` or `max` goes to: a year
+/// of other than four digits does not read back as a date.
+const YEAR_1: Option<Date> = Date::from_ymd_opt(1, 1, 1);
+const YEAR_9999: Option<Date> = Date::from_ymd_opt(9999, 12, 31);
+
 /// `day` moved by `n` days, kept on the calendar.
 fn add_days(day: Date, n: i64) -> Date {
     day.checked_add_signed(TimeDelta::days(n)).unwrap_or(day)
@@ -538,7 +543,10 @@ mod imp {
     use ratatui_core::style::Style;
 
     use super::draw::{Clock, Hit, Look, Month, Year, hit_of};
-    use super::{BOXED, Date, FIELD, Props, add_days, add_minutes, add_months, day_of, first_of};
+    use super::{
+        BOXED, Date, FIELD, Props, YEAR_1, YEAR_9999, add_days, add_minutes, add_months, day_of,
+        first_of,
+    };
     use crate::base::{
         ByWidth, Column, Flow, Outline, Shared, Skin, Strip, bold, fire, focus_style,
     };
@@ -603,7 +611,7 @@ mod imp {
             }
             let now = skin.zone.today();
             let clamp = {
-                let (min, max) = (p.min, p.max);
+                let (min, max) = (p.min.or(YEAR_1), p.max.or(YEAR_9999));
                 move |d: Date| {
                     let d = min.map_or(d, |m| d.max(m));
                     max.map_or(d, |m| d.min(m))
@@ -844,8 +852,8 @@ mod imp {
                             KeyCode::Char('l') | KeyCode::Right => go(add_months(at, 1)),
                             KeyCode::Char('k') | KeyCode::Up => go(add_months(at, -4)),
                             KeyCode::Char('j') | KeyCode::Down => go(add_months(at, 4)),
-                            KeyCode::Char('H') => go(add_months(at, -12)),
-                            KeyCode::Char('L') => go(add_months(at, 12)),
+                            KeyCode::Char('H') | KeyCode::PageUp => go(add_months(at, -12)),
+                            KeyCode::Char('L') | KeyCode::PageDown => go(add_months(at, 12)),
                             KeyCode::Enter | KeyCode::Esc | KeyCode::Char('m') => {
                                 face.set(Face::Days);
                             }
